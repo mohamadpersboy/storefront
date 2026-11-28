@@ -4982,3 +4982,18 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
   `api.vercel.com` دسترسی شبکه ندارد).
 - `next.config.ts` هنوز پیش‌فرض است — تنظیمات Image Domains برای
   Cloudinary باید موقع Feature Products اضافه شود.
+
+---
+
+## مهاجرت Docker/VPS — تصمیم‌ها و وضعیت (Nov 2026، Branch `docker-migration`)
+
+- **VPS:** iranicaserver.com، Ubuntu 22.04، ۶ vCPU، ۹.۷ GiB RAM، ۴ GiB Swap، یک دیسک ۸۹ GB، IP ثابت. روی همان سرور کاربر `shanilo` و یک `mongod` بومی (127.0.0.1:27017) برای پروژه‌ای دیگر هست. **دست نزن.** Mongo فروشگاه داخل Docker و شبکه داخلی است.
+- **داده:** Atlas و Cloudinary فقط داده ساختگی دارند. **انتقال داده لازم نیست.** DB روی VPS از صفر شروع می‌شود (ادمین اولیه در فاز ۶).
+- **دامنه:** `saghatchi.ir` (nic.ir، DNS همان‌جا). تصاویر: `media.saghatchi.ir` (ParsPack، ۱۰ گیگ).
+- **FTP ParsPack:** `3264450144.cloudydl.com` پورت 21 (ProFTPD). **FTPS صریح کار می‌کند** (`AUTH SSL` تأیید شد). تأیید گواهی و ورود: NOT VERIFIED (فاز ۷). رمز فقط در Secret روی سرور.
+- **Backup:** رمزنگاری‌شده (داده کاربران خصوصی است). تصاویر عمومی‌اند.
+- **انتقال Image:** Build در GitHub Actions، `docker save` و SSH مستقیم به VPS (`.github/workflows/deploy-vps.yml`، فقط دستی). کاربر `deploy` فقط یک دستور مجاز دارد (`receive <sha>`)، بدون Docker group و بدون sudo عمومی. Tag = SHA کامل. `latest` نداریم.
+- **Docker از ایران:** Docker Hub و `download.docker.com` مسدودند (403). Mirror `docker.arvancloud.ir` کار می‌کند (Digest پین شود). Docker از `apt` به‌روز نمی‌شود: **ریسک؛ به‌روزرسانی امنیتی دستی.**
+- **ساعت سرور:** UTC می‌ماند (Cronهای پروژه UTC‌اند). انحراف عمدی از مسترپرامپت.
+- **سپهر (NOT VERIFIED):** `mabna.shaparak.ir` از VPS روی DNSهای تست‌شده NXDOMAIN داد. در فاز ۱۱ حل شود. DNS سرور 1.1.1.1/8.8.8.8 است؛ Containerها هم همین را می‌گیرند.
+- **TODO فاز ۲:** Deploy Key فقط‌خواندنی برای Clone مخزن روی VPS؛ Secretهای `VPS_HOST`، `VPS_SSH_KEY`، `VPS_KNOWN_HOSTS` در Environment `vps-production`؛ Variables `NEXT_PUBLIC_*`؛ تمرین Deploy و Rollback؛ Revoke کردن Token شخصی.

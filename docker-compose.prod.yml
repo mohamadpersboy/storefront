@@ -1,0 +1,27 @@
+# Production compose (Phase 2: app only).
+# Phase 6 adds mongo, Phase 9 adds nginx + read_only.
+# Image tag = full commit SHA. There is no `latest` tag.
+services:
+  app:
+    image: storefront:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: storefront-app
+    restart: unless-stopped
+    env_file: /opt/storefront/.env.production
+    ports:
+      - "127.0.0.1:3000:3000"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
