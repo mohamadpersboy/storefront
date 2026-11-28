@@ -25,7 +25,7 @@
     "jose": "^6.2.9",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.33.0",
-    "mongoose": "^9.9.3",
+    "mongoose": "^9.13.1",
     "mongoose-paginate-v2": "^1.9.5",
     "next": "16.3.1",
     "react": "19.2.8",
