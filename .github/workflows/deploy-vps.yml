@@ -1,8 +1,13 @@
 name: Deploy to VPS
 
-# Manual only. Builds the image, then streams it to the VPS over SSH.
+# Builds the image, then streams it to the VPS over SSH.
 # The SSH key can run exactly one forced command on the VPS: `receive <sha>`.
+# TEMPORARY: runs on every push to docker-migration, because GitHub only allows
+# manual runs for workflows that exist on the default branch (main).
+# Before Cutover (phase 14) remove the `push` trigger and keep manual runs only.
 on:
+  push:
+    branches: [docker-migration]
   workflow_dispatch:
 
 permissions:
