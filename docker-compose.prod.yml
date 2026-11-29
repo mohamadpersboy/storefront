@@ -3,7 +3,7 @@
 # Image tag = full commit SHA. There is no `latest` tag.
 services:
   app:
-    image: storefront:${IMAGE_TAG:?IMAGE_TAG is required}
+    image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required}
     container_name: storefront-app
     restart: unless-stopped
     env_file: /opt/storefront/.env.production

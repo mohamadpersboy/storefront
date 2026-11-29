@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Deploy one image tag (full commit SHA) with health check and auto rollback.
-# Run as root on the VPS (called by receive-image.sh). Usage: deploy.sh <sha>
+# Deploy one image (full commit SHA) from GHCR with health check and auto rollback.
+# Run as root on the VPS. Usage: deploy.sh <sha>   (or: scripts/vps/update.sh)
 set -euo pipefail
 
 SHA="${1:?usage: deploy.sh <40-hex-sha>}"
@@ -15,7 +15,20 @@ mkdir -p "$STATE"
 exec 9>"$STATE/deploy.lock"
 flock -n 9 || { echo "another deploy is running" >&2; exit 3; }
 
-docker image inspect "storefront:$SHA" >/dev/null
+IMAGE_REPO="ghcr.io/mohamadpersboy/storefront"
+IMAGE="$IMAGE_REPO:$SHA"
+
+# CI may still be building this commit: retry the pull for a while.
+pull_image() {
+  local i
+  for ((i = 1; i <= ${PULL_RETRIES:-20}; i++)); do
+    docker pull -q "$IMAGE" >/dev/null && return 0
+    echo "image not available yet (try $i); waiting 15s" >&2
+    sleep 15
+  done
+  return 1
+}
+docker image inspect "$IMAGE" >/dev/null 2>&1 || pull_image || { echo "cannot pull $IMAGE" >&2; exit 4; }
 
 up() { IMAGE_TAG="$1" docker compose -p storefront -f "$COMPOSE" up -d app; }
 
@@ -38,15 +51,15 @@ if wait_healthy; then
   [ -n "$PREV" ] && [ "$PREV" != "$SHA" ] && echo "$PREV" > "$STATE/previous"
   echo "$SHA" > "$STATE/current"
   # keep the 3 newest images, remove older ones
-  docker image ls storefront --format '{{.CreatedAt}}|{{.Tag}}' | sort -r | tail -n +4 | cut -d'|' -f2 \
-    | while read -r t; do docker rmi "storefront:$t" >/dev/null 2>&1 || true; done
+  docker image ls "$IMAGE_REPO" --format '{{.CreatedAt}}|{{.Tag}}' | sort -r | tail -n +4 | cut -d'|' -f2 \
+    | while read -r t; do docker rmi "$IMAGE_REPO:$t" >/dev/null 2>&1 || true; done
   echo "deploy: OK"
   exit 0
 fi
 
 echo "deploy: health check FAILED" >&2
 docker logs --tail 30 storefront-app >&2 || true
-if [ -n "$PREV" ] && docker image inspect "storefront:$PREV" >/dev/null 2>&1; then
+if [ -n "$PREV" ] && docker image inspect "$IMAGE_REPO:$PREV" >/dev/null 2>&1; then
   echo "rollback to $PREV" >&2
   up "$PREV"
   wait_healthy && echo "rollback: OK" >&2 || echo "rollback: ALSO UNHEALTHY" >&2

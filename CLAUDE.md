@@ -4990,9 +4990,9 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **VPS:** iranicaserver.com، Ubuntu 22.04، ۶ vCPU، ۹.۷ GiB RAM، ۴ GiB Swap، یک دیسک ۸۹ GB، IP ثابت. روی همان سرور کاربر `shanilo` و یک `mongod` بومی (127.0.0.1:27017) برای پروژه‌ای دیگر هست. **دست نزن.** Mongo فروشگاه داخل Docker و شبکه داخلی است.
 - **داده:** Atlas و Cloudinary فقط داده ساختگی دارند. **انتقال داده لازم نیست.** DB روی VPS از صفر شروع می‌شود (ادمین اولیه در فاز ۶).
 - **دامنه:** `saghatchi.ir` (nic.ir، DNS همان‌جا). تصاویر: `media.saghatchi.ir` (ParsPack، ۱۰ گیگ).
-- **FTP ParsPack:** `3264450144.cloudydl.com` پورت 21 (ProFTPD). **FTPS صریح کار می‌کند** (`AUTH SSL` تأیید شد). تأیید گواهی و ورود: NOT VERIFIED (فاز ۷). رمز فقط در Secret روی سرور.
+- **FTP ParsPack:** نام سرور در یادداشت محلی/Secret (مخزن عمومی است؛ نام سرور اینجا نمی‌آید) — پورت 21 (ProFTPD). **FTPS صریح کار می‌کند** (`AUTH SSL` تأیید شد). تأیید گواهی و ورود: NOT VERIFIED (فاز ۷). رمز فقط در Secret روی سرور.
 - **Backup:** رمزنگاری‌شده (داده کاربران خصوصی است). تصاویر عمومی‌اند.
-- **انتقال Image:** Build در GitHub Actions، `docker save` و SSH مستقیم به VPS (`.github/workflows/deploy-vps.yml`، فقط دستی). کاربر `deploy` فقط یک دستور مجاز دارد (`receive <sha>`)، بدون Docker group و بدون sudo عمومی. Tag = SHA کامل. `latest` نداریم.
+- **انتقال Image (Pull، نه Push):** Runnerهای GitHub به پورت 22 VPS نمی‌رسند (Timeout؛ ترافیک ورودی از خارج احتمالاً فیلتر است، NOT VERIFIED). پس VPS خودش Image را از GHCR می‌کشد. `.github/workflows/publish-image.yml` برای هر Push روی `docker-migration` ایمیج `ghcr.io/mohamadpersboy/storefront:<SHA کامل>` را منتشر می‌کند. روی VPS: `sudo bash /opt/storefront/repo/scripts/vps/update.sh` (Pull مخزن، Pull ایمیج HEAD، Deploy با Health Check و Rollback خودکار). `latest` نداریم. GHCR از VPS در دسترس است (Tag لیست شد).
 - **Docker از ایران:** Docker Hub و `download.docker.com` مسدودند (403). Mirror `docker.arvancloud.ir` کار می‌کند (Digest پین شود). Docker از `apt` به‌روز نمی‌شود: **ریسک؛ به‌روزرسانی امنیتی دستی.**
 - **ساعت سرور:** UTC می‌ماند (Cronهای پروژه UTC‌اند). انحراف عمدی از مسترپرامپت.
 - **سپهر (NOT VERIFIED):** `mabna.shaparak.ir` از VPS روی DNSهای تست‌شده NXDOMAIN داد. در فاز ۱۱ حل شود. DNS سرور 1.1.1.1/8.8.8.8 است؛ Containerها هم همین را می‌گیرند.
