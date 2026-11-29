@@ -55,7 +55,10 @@ jobs:
       - name: TypeScript typecheck
         run: npm run typecheck
       - name: Vitest (unit)
-        run: npm test
+        run: npm test -- --reporter=default --reporter=json --outputFile.json=/tmp/unit.json
+      - name: Unit test summary
+        if: always()
+        run: python3 scripts/ci/test-summary.py /tmp/unit.json unit
       - name: Next.js build
         run: npm run build
       - name: Secret scan (gitleaks, pinned release + checksum)
@@ -92,9 +95,15 @@ jobs:
       - name: Start MongoDB single-node replica set
         run: bash scripts/ci/mongo-rs.sh
       - name: Integration tests (real MongoDB, replica set)
-        run: npm run test:integration
-      - name: Cart integration tests (were skipped without a real DB)
-        run: npx vitest run src/lib/cart/get-or-create-cart.integration.test.ts
+        run: npm run test:integration -- --reporter=default --reporter=json --outputFile.json=/tmp/integration.json
+      - name: Integration test summary
+        if: always()
+        run: python3 scripts/ci/test-summary.py /tmp/integration.json integration
+      - name: Cart integration tests (skipped without a real DB, so run here)
+        run: npx vitest run src/lib/cart/get-or-create-cart.integration.test.ts --reporter=default --reporter=json --outputFile.json=/tmp/cart.json
+      - name: Cart test summary
+        if: always()
+        run: python3 scripts/ci/test-summary.py /tmp/cart.json cart-integration
 
   image:
     needs: [quality, integration]
@@ -155,6 +164,13 @@ jobs:
 
       - name: Runtime smoke test (uid 1001, no npm, health, restart, no secrets in layers, size)
         run: bash scripts/ci/runtime-smoke.sh "$IMAGE"
+
+      - name: ISR / ISR_STRICT scenario on the real image + real MongoDB (DB up, down, up)
+        env:
+          MONGO_IMAGE: ${{ env.MONGO_IMAGE }}
+        run: |
+          bash scripts/ci/mongo-rs.sh
+          bash scripts/ci/isr-scenario.sh "$IMAGE"
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
