@@ -57,7 +57,7 @@ Payments، Coupons، Amazing Offers Dashboard) به کد منبع مراجعه �
 |---|---|---|
 | GET | `/api/v1/provinces` | عمومی |
 | GET | `/api/v1/cities?province={provinceId}` | عمومی |
-| POST | `/api/v1/provinces/import` | `LOCATIONS_MANAGE` (multipart Excel) |
+| POST | `/api/v1/provinces/import` | `LOCATIONS_MANAGE` (multipart Excel، فقط `.xlsx`؛ `.xls` پشتیبانی نمی‌شود) |
 
 `GET /provinces` پاسخ:
 ```json
@@ -66,7 +66,7 @@ Payments، Coupons، Amazing Offers Dashboard) به کد منبع مراجعه �
 
 `GET /cities?province=` همان شکل، فیلترشده روی استان.
 
-`POST /provinces/import`: فایل Excel با ستون‌های `Province`,
+`POST /provinces/import`: فایل Excel (فقط فرمت `.xlsx`؛ `.xls` قدیمی رد می‌شود) با ستون‌های `Province`,
 `Province Code`, `City`, `City Code`. سعی می‌کند به‌صورت
 Transactional اجرا شود (روی MongoDB Atlas؛ روی یک Mongo Standalone
 محلی Fallback غیر-Transactional می‌شود). پاسخ شامل تعداد

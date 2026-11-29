@@ -2074,7 +2074,7 @@ ESLint ✅، Vitest (۴۸۹) ✅، Build ✅.
     که ستون‌های `Province`/`Province Code`/`City`/`City Code` را
     Validate می‌کند، تشخیص Duplicate کد می‌دهد و شماره سطر واقعی Excel
     را گزارش می‌کند؛ کاملاً قابل Unit Test (۶ تست).
-  - `parse-excel.ts` — فقط I/O (خواندن Buffer با کتابخانه `xlsx`).
+  - `parse-excel.ts` — فقط I/O (خواندن Buffer با کتابخانه `exceljs`؛ فقط `.xlsx`).
   - `import-provinces-cities.ts` — Upsert در Mongo؛ ابتدا با
     `session.withTransaction` تلاش می‌کند (روی Atlas/Replica Set کار
     می‌کند)، و اگر Deployment از Transaction پشتیبانی نکند (مثلاً
@@ -4992,15 +4992,31 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **دامنه:** `saghatchi.ir` (nic.ir، DNS همان‌جا). تصاویر: `media.saghatchi.ir` (ParsPack، ۱۰ گیگ).
 - **FTP ParsPack:** نام سرور در یادداشت محلی/Secret (مخزن عمومی است؛ نام سرور اینجا نمی‌آید) — پورت 21 (ProFTPD). **FTPS صریح کار می‌کند** (`AUTH SSL` تأیید شد). تأیید گواهی و ورود: NOT VERIFIED (فاز ۷). رمز فقط در Secret روی سرور.
 - **Backup:** رمزنگاری‌شده (داده کاربران خصوصی است). تصاویر عمومی‌اند.
-- **انتقال Image (Pull، نه Push):** Runnerهای GitHub به پورت 22 VPS نمی‌رسند (Timeout؛ ترافیک ورودی از خارج احتمالاً فیلتر است، NOT VERIFIED). پس VPS خودش Image را از GHCR می‌کشد. `.github/workflows/publish-image.yml` برای هر Push روی `docker-migration` ایمیج `ghcr.io/mohamadpersboy/storefront:<SHA کامل>` را منتشر می‌کند. روی VPS: `sudo bash /opt/storefront/repo/scripts/vps/update.sh` (Pull مخزن، Pull ایمیج HEAD، Deploy با Health Check و Rollback خودکار). `latest` نداریم. GHCR از VPS در دسترس است (Tag لیست شد).
+- **انتقال Image (Pull، نه Push):** Runnerهای GitHub به پورت 22 VPS نمی‌رسند (Timeout؛ ترافیک ورودی از خارج احتمالاً فیلتر است، NOT VERIFIED). پس VPS خودش Image را از GHCR می‌کشد. `.github/workflows/ci.yml` (پس از عبور همه Gateها) برای هر Push روی `docker-migration` ایمیج `ghcr.io/mohamadpersboy/storefront:<SHA کامل>` را منتشر می‌کند. روی VPS: `sudo bash /opt/storefront/repo/scripts/vps/update.sh` (Pull مخزن، Pull ایمیج HEAD، Deploy با Health Check و Rollback خودکار). `latest` نداریم. GHCR از VPS در دسترس است (Tag لیست شد).
 - **Docker از ایران:** Docker Hub و `download.docker.com` مسدودند (403). Mirror `docker.arvancloud.ir` کار می‌کند (Digest پین شود). Docker از `apt` به‌روز نمی‌شود: **ریسک؛ به‌روزرسانی امنیتی دستی.**
 - **ساعت سرور:** UTC می‌ماند (Cronهای پروژه UTC‌اند). انحراف عمدی از مسترپرامپت.
 - **سپهر (NOT VERIFIED):** `mabna.shaparak.ir` از VPS روی DNSهای تست‌شده NXDOMAIN داد. در فاز ۱۱ حل شود. DNS سرور 1.1.1.1/8.8.8.8 است؛ Containerها هم همین را می‌گیرند.
 - **TODO فاز ۲:** Deploy Key فقط‌خواندنی برای Clone مخزن روی VPS؛ Secretهای `VPS_HOST`، `VPS_SSH_KEY`، `VPS_KNOWN_HOSTS` در Environment `vps-production`؛ Variables `NEXT_PUBLIC_*`؛ تمرین Deploy و Rollback؛ Revoke کردن Token شخصی.
 
-### وضعیت فاز ۲ و ۳ (به‌روز: 2026-11-29)
-- **فاز ۲ تمام شد:** Deploy واقعی از GHCR روی VPS (`healthy`) و Rollback خودکار تمرین شد. Token شخصی قدیمی باید Revoke شود.
-- **فاز ۳ (در جریان):** `npm audit --omit=dev` = ۰. next 16.4.6، mongoose 9.13.1، zod 4.6.7، sanitize-html 2.18.2. بسته `xlsx` به `exceljs` عوض شد؛ **Import استان/شهر فقط `.xlsx`** می‌پذیرد (`.xls` نه). `overrides`: `exceljs → uuid ^11.1.1`. `engines`: `node >=24 <25`.
-- **Known Issue (فقط ابزار توسعه):** ۳ High و ۹ Moderate در `vite`، `vitest`، `js-yaml`، `typescript-eslint`، `minimatch`. در Image اجرایی نیستند. `npm update` در محیط من با خطای `edgesOut` شکست می‌خورد؛ با Dependabot یا در محیط دیگر رفع شود.
-- **Major باز (دست‌نخورده):** eslint 10، typescript 7، vitest 5، @types/node 26، react 19.3، lucide-react و tiptap و ... Minor بزرگ.
-- **Trivy:** در `publish-image.yml` برای هر Image اجرا می‌شود؛ یافته‌ها Annotation می‌شوند.
+### وضعیت فاز ۲ و ۳ (به‌روز: 2026-11-29) — State Snapshot
+وضعیت هر مورد دقیقاً یکی از: VERIFIED، NOT VERIFIED، TODO، ACCEPTED RISK.
+
+| مورد | وضعیت | شاهد / توضیح |
+|---|---|---|
+| Deploy واقعی از GHCR روی VPS (`healthy`, `/api/health`) | VERIFIED | Image `8702f93`؛ خروجی ترمینال |
+| Rollback خودکار (Image خراب → برگشت) | VERIFIED | تمرین روی VPS، exit 1 و `healthy` |
+| Image جدید بدون npm/corepack/yarn روی VPS | NOT VERIFIED | در CI اجرا می‌شود؛ روی VPS هنوز نه (`update.sh`) |
+| `npm audit --omit=dev` | VERIFIED | ۰ آسیب‌پذیری |
+| Trivy روی Image نهایی (HIGH/CRITICAL، Secret) | VERIFIED | در `ci.yml` پیش از Push؛ ۰ یافته |
+| Digest پایه Node (64 hex کامل) | VERIFIED | `Dockerfile` خط ۸ |
+| Import استان/شهر فقط `.xlsx` | VERIFIED | کد، UI، README، API.md و تست‌ها |
+| آسیب‌پذیری ابزار توسعه (vite، vitest، js-yaml، typescript-eslint، minimatch، brace-expansion 5) | ACCEPTED RISK | جزئیات: `docs/SECURITY-DEBT.md`؛ در Runtime نیستند |
+| `npm update` با خطای `edgesOut` | TODO | روی ایستگاه دیگر/npm جدیدتر امتحان شود |
+| Major ها (eslint 10، typescript 7، vitest 5، @types/node 26) | TODO | عمداً دست‌نخورده |
+| Token شخصی قدیمی GitHub Revoke شود | TODO (کار کاربر) | تا انجام نشود ریسک باز است |
+| Docker روی VPS از apt به‌روز نمی‌شود (download.docker.com مسدود) | ACCEPTED RISK | به‌روزرسانی امنیتی دستی |
+| FTP ParsPack با FTPS | NOT VERIFIED | `AUTH SSL` پذیرفته شد؛ گواهی/ورود تست نشده (فاز ۷) |
+| `mabna.shaparak.ir` از VPS | NOT VERIFIED | NXDOMAIN روی DNSهای تست‌شده (فاز ۱۱) |
+| نام سرور FTP در تاریخچه Git عمومی | ACCEPTED RISK | از فایل حذف شد؛ در تاریخچه می‌ماند؛ رمز بعد از فاز ۷ عوض شود |
+
+- **Quality Gate (`.github/workflows/ci.yml`):** Image فقط وقتی منتشر می‌شود که ESLint، Typecheck، Vitest، Next Build، Secret Scan (gitleaks)، تست Integration روی Mongo واقعی، Docker Build، Trivy و Smoke Runtime همه موفق باشند. Image منتشرشده همان Image اسکن‌شده است؛ Tag = SHA کامل؛ `latest` ممنوع. Workflow `docker-image.yml` فقط برای `main` و PR است (اجرای تکراری برای `docker-migration` حذف شد).

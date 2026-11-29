@@ -28,7 +28,7 @@ Neshan Maps، Cart، Wallet ساده)، به‌علاوه ۴ API عمومی Stor
 - **Image Management:** Cloudinary
 - **SMS:** sms.ir
 - **Maps:** Neshan (`@neshan-maps-platform/leaflet`) — نقشه + Reverse Geocoding
-- **Excel Import:** `xlsx` (استان/شهر)
+- **Excel Import:** `exceljs` (استان/شهر؛ فقط `.xlsx`، نه `.xls`)
 - **Font:** IRANYekanX Pro
 
 جزئیات کامل نسخه‌ها در `CLAUDE.md` بخش «Tech Stack».
