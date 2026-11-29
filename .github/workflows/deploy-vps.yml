@@ -59,6 +59,15 @@ jobs:
           printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          set +e
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ConnectTimeout=20 -o ServerAliveInterval=15 \
-            "deploy@${VPS_HOST}" "receive ${GITHUB_SHA}" < image.tar.gz
+            "deploy@${VPS_HOST}" "receive ${GITHUB_SHA}" < image.tar.gz 2> ssh.err
+          rc=$?
+          set -e
+          cat ssh.err >&2
+          if [ "$rc" -ne 0 ]; then
+            # Show the last lines as annotations so the failure reason is visible without the full log.
+            tail -n 12 ssh.err | while IFS= read -r l; do echo "::error title=ssh rc=${rc}::${l//%/%25}"; done
+            exit "$rc"
+          fi
