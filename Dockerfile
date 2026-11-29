@@ -4,7 +4,8 @@
 # Node 24 (Active/maintenance LTS line supported by Next 16.3 and Mongoose 9;
 # package requirement: Node >=20.19). glibc (Debian) image is used because
 # sharp ships prebuilt glibc binaries.
-ARG NODE_IMAGE=node:24-bookworm-slim
+# Pinned by digest (resolved in CI on 2026-11-29). Bump deliberately; OS packages are patched in the runner stage.
+ARG NODE_IMAGE=node:24-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 
 # ── deps: install from lockfile only ──────────────────────────────
 FROM ${NODE_IMAGE} AS deps

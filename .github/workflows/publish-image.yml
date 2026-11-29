@@ -75,11 +75,3 @@ jobs:
           print(f"Trivy: {len(found)} HIGH/CRITICAL fixable findings")
           sys.exit(1 if found else 0)
           PY
-
-      - name: TEMP - print base image digests
-        if: always()
-        run: |
-          for img in node:24-bookworm-slim; do
-            d=$(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}')
-            echo "::notice title=digest $img::$d"
-          done
