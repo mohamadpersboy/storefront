@@ -4997,3 +4997,10 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **ساعت سرور:** UTC می‌ماند (Cronهای پروژه UTC‌اند). انحراف عمدی از مسترپرامپت.
 - **سپهر (NOT VERIFIED):** `mabna.shaparak.ir` از VPS روی DNSهای تست‌شده NXDOMAIN داد. در فاز ۱۱ حل شود. DNS سرور 1.1.1.1/8.8.8.8 است؛ Containerها هم همین را می‌گیرند.
 - **TODO فاز ۲:** Deploy Key فقط‌خواندنی برای Clone مخزن روی VPS؛ Secretهای `VPS_HOST`، `VPS_SSH_KEY`، `VPS_KNOWN_HOSTS` در Environment `vps-production`؛ Variables `NEXT_PUBLIC_*`؛ تمرین Deploy و Rollback؛ Revoke کردن Token شخصی.
+
+### وضعیت فاز ۲ و ۳ (به‌روز: 2026-11-29)
+- **فاز ۲ تمام شد:** Deploy واقعی از GHCR روی VPS (`healthy`) و Rollback خودکار تمرین شد. Token شخصی قدیمی باید Revoke شود.
+- **فاز ۳ (در جریان):** `npm audit --omit=dev` = ۰. next 16.4.6، mongoose 9.13.1، zod 4.6.7، sanitize-html 2.18.2. بسته `xlsx` به `exceljs` عوض شد؛ **Import استان/شهر فقط `.xlsx`** می‌پذیرد (`.xls` نه). `overrides`: `exceljs → uuid ^11.1.1`. `engines`: `node >=24 <25`.
+- **Known Issue (فقط ابزار توسعه):** ۳ High و ۹ Moderate در `vite`، `vitest`، `js-yaml`، `typescript-eslint`، `minimatch`. در Image اجرایی نیستند. `npm update` در محیط من با خطای `edgesOut` شکست می‌خورد؛ با Dependabot یا در محیط دیگر رفع شود.
+- **Major باز (دست‌نخورده):** eslint 10، typescript 7، vitest 5، @types/node 26، react 19.3، lucide-react و tiptap و ... Minor بزرگ.
+- **Trivy:** در `publish-image.yml` برای هر Image اجرا می‌شود؛ یافته‌ها Annotation می‌شوند.
