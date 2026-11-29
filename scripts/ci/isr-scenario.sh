@@ -44,11 +44,37 @@ for p in 3000 3001; do
   for i in $(seq 1 40); do [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:$p/api/health)" = 200 ] && break; sleep 2; done
 done
 
+diag() {
+  echo "=== DIAGNOSTICS ==="
+  echo "-- doc in DB:"; mongo_eval "JSON.stringify(db.getSiblingDB('$DB').aboutuses.findOne({_id:'about-us'}))"
+  for p in 3000 3001; do
+    echo "-- port $p headers /about:"; curl -si --max-time 20 "http://127.0.0.1:$p/about" | head -n 14 | cut -c1-160
+    echo "-- port $p body markers: V1=$(page $p | grep -c ISR-MARKER-V1) empty-state-guess=$(page $p | grep -c 'aspect-')"
+    echo "-- port $p /api/v1/about-us:"; curl -s --max-time 20 "http://127.0.0.1:$p/api/v1/about-us" | head -c 300; echo
+  done
+  echo "-- strict log tail:"; docker logs --tail 40 isr-strict 2>&1 | cut -c1-220
+  echo "-- control log tail:"; docker logs --tail 15 isr-control 2>&1 | cut -c1-220
+  echo "=== END DIAGNOSTICS ==="
+}
+
+# Logs are not readable from the API, so diagnostics are emitted as annotations (max 10 per step).
+emit_diag() {
+  diag > /tmp/diag.txt 2>&1
+  python3 - <<'PY'
+t = open("/tmp/diag.txt", errors="replace").read()
+for i in range(0, min(len(t), 8 * 1500), 1500):
+    c = t[i:i + 1500].replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    print(f"::notice title=isr-diag {i // 1500}::{c}")
+PY
+}
+
 # wait_for <port> <marker> <max-seconds>: request every 5 s (each request after expiry triggers regeneration)
 wait_for() { local end=$((SECONDS + $3)); while [ $SECONDS -lt $end ]; do page "$1" | grep -q "$2" && return 0; sleep 5; done; return 1; }
 
 echo "== A: DB up, V1"
-for p in 3000 3001; do wait_for $p ISR-MARKER-V1 180 && ok "A: port $p shows V1" || bad "A: port $p never showed V1"; done
+A_FAIL=0
+for p in 3000 3001; do wait_for $p ISR-MARKER-V1 ${A_WAIT:-120} && ok "A: port $p shows V1" || { bad "A: port $p never showed V1"; A_FAIL=1; }; done
+if [ "$A_FAIL" = 1 ]; then emit_diag; docker rm -f isr-strict isr-control >/dev/null 2>&1; exit 1; fi
 A_DONE=$SECONDS
 
 echo "== B: DB DOWN"
