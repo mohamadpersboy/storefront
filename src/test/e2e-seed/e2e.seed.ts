@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import mongoose from "mongoose";
+
+/**
+ * Seed for the Playwright smoke test. Uses the app's real models.
+ * Safety: refuses to run unless the URI is local and the DB is `carpet_e2e_test`.
+ */
+const uri = process.env.MONGODB_URI ?? "";
+const dbName = (/\/([^/?]+)(\?|$)/.exec(uri) ?? [])[1];
+const isLocal = /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(uri);
+
+describe("E2E seed", () => {
+  it("creates one category and one published product", async () => {
+    expect(isLocal).toBe(true);
+    expect(dbName).toBe("carpet_e2e_test");
+
+    // Env must exist before the app modules are imported.
+    const { connectToDatabase } = await import("@/lib/db/connect");
+    const { Category } = await import("@/models/Category");
+    const { Product } = await import("@/models/Product");
+    await connectToDatabase();
+    await mongoose.connection.dropDatabase();
+
+    const category = await Category.create({ name: "E2E Category", slug: "e2e-category" });
+    const product = await Product.create({
+      title: "E2E Test Rug",
+      slug: "e2e-test-rug",
+      category: category._id,
+      status: "published",
+      variants: [{ unit: "piece", price: 250000, stock: 10, isActive: true }],
+    });
+    expect(String(product.slug)).toBe("e2e-test-rug");
+    await mongoose.disconnect();
+  });
+});

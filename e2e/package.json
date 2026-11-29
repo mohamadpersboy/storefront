@@ -1,0 +1,13 @@
+{
+  "name": "storefront-e2e",
+  "private": true,
+  "description": "Playwright smoke test. Isolated from the app dependencies on purpose.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "typescript": "5.9.3"
+  }
+}

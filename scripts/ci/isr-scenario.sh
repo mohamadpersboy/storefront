@@ -2,7 +2,7 @@
 # ISR + ISR_STRICT scenario on the REAL image with a REAL MongoDB replica set.
 # Needs mongo-rs.sh to be running (container `mongo-rs`). Usage: isr-scenario.sh <image>
 #
-# Page: /about (revalidate = 60). Content comes from MongoDB (aboutuses).
+# Page: /about (revalidate = 60). Content comes from MongoDB (aboutus).
 #   A  DB up,   content V1      -> page shows V1                      (both apps)
 #   B  DB DOWN, page goes stale -> STRICT app keeps V1 (never empty); CONTROL app (ISR_STRICT=0) loses V1
 #   C  DB up,   content V2      -> page shows V2                      (both apps)
@@ -14,7 +14,7 @@ ok()   { echo "OK   $*"; }
 bad()  { echo "FAIL $*"; echo "::error title=isr::$*"; fail=1; }
 note() { echo "NOTE $*"; echo "::notice title=isr::$*"; }
 mongo_eval() { docker exec mongo-rs mongosh --quiet --eval "$1" 2>/dev/null; }
-set_about() { mongo_eval "db.getSiblingDB('$DB').aboutuses.updateOne({_id:'about-us'},{\$set:{title:'ISR title',content:'$1',imageUrl:''}},{upsert:true}).acknowledged" | grep -q true; }
+set_about() { mongo_eval "db.getSiblingDB('$DB').aboutus.updateOne({_id:'about-us'},{\$set:{title:'ISR title',content:'$1',imageUrl:''}},{upsert:true}).acknowledged" | grep -q true; }
 page()      { curl -s --max-time 40 "http://127.0.0.1:$1/about" || true; }
 primary_up() { mongo_eval 'db.hello().isWritablePrimary' | grep -q '^true$'; }
 
@@ -46,7 +46,7 @@ done
 
 diag() {
   echo "=== DIAGNOSTICS ==="
-  echo "-- doc in DB:"; mongo_eval "JSON.stringify(db.getSiblingDB('$DB').aboutuses.findOne({_id:'about-us'}))"
+  echo "-- doc in DB:"; mongo_eval "JSON.stringify(db.getSiblingDB('$DB').aboutus.findOne({_id:'about-us'}))"
   for p in 3000 3001; do
     echo "-- port $p headers /about:"; curl -si --max-time 20 "http://127.0.0.1:$p/about" | head -n 14 | cut -c1-160
     echo "-- port $p body markers: V1=$(page $p | grep -c ISR-MARKER-V1) empty-state-guess=$(page $p | grep -c 'aspect-')"
