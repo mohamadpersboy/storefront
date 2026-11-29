@@ -56,6 +56,14 @@ ENV NODE_ENV=production \
 # ISR regeneration is re-thrown, so Next.js keeps the last good page.
 # The builder stage does not set it, so the build works without MongoDB.
 
+# Security (Trivy): patch OS packages. The runtime only needs `node`, so drop
+# npm, npx, corepack and yarn from the image. They are unused and carry their own CVEs.
+RUN apt-get update \
+ && apt-get -y --no-install-recommends upgrade \
+ && rm -rf /var/lib/apt/lists/* \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+ && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
+
 RUN groupadd --system --gid 1001 nodejs \
  && useradd --system --uid 1001 --gid nodejs --home-dir /app nextjs
 

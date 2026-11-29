@@ -69,14 +69,15 @@ jobs:
           found = []
           for res in d.get("Results", []):
               for v in res.get("Vulnerabilities") or []:
-                  found.append((v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", "")))
-          for sev, vid, pkg, inst, fix in sorted(found)[:40]:
-              print(f"::error title=Trivy {sev}::{vid} {pkg} {inst} -> fix {fix}")
+                  found.append((v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v.get("PkgPath", res.get("Target", ""))))
+          for sev, vid, pkg, inst, fix, path in sorted(found)[:40]:
+              print(f"::error title=Trivy {sev}::{vid} {pkg} {inst} -> fix {fix} @ {path}")
           print(f"Trivy: {len(found)} HIGH/CRITICAL fixable findings")
           sys.exit(1 if found else 0)
           PY
 
       - name: TEMP - print base image digests
+        if: always()
         run: |
           for img in node:24-bookworm-slim; do
             d=$(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}')
