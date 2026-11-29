@@ -35,11 +35,11 @@ export async function POST(request: Request) {
 
   let rawRows: Record<string, unknown>[];
   try {
-    rawRows = parseExcelToRows(buffer);
+    rawRows = await parseExcelToRows(buffer);
   } catch {
     return apiError("فایل ارسال‌شده یک Excel معتبر نیست", {
       status: 422,
-      errors: { file: ["فایل قابل خواندن نیست؛ فرمت xlsx/xls ارسال کنید"] },
+      errors: { file: ["فایل قابل خواندن نیست؛ فرمت xlsx ارسال کنید"] },
     });
   }
 
