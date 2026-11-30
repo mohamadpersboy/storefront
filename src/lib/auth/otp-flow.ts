@@ -79,30 +79,46 @@ export async function issueOtp(
   return { expiresInSeconds: OTP_EXPIRY_SECONDS };
 }
 
+/**
+ * مصرف OTP. شمارنده تلاش «اتمیک» است: هر تلاش (درست یا غلط) اول با یک
+ * `findOneAndUpdate` شرطی (`attempts < سقف`) یک سهمیه می‌گیرد، سپس کد بررسی
+ * می‌شود. قبلاً `attempts += 1` + `save()` بود و درخواست‌های موازی همگی «۰» می‌دیدند و
+ * سقف تلاش دور زده می‌شد. مصرف موفق هم شرطی است (`consumedAt: null`)؛ پس دو تأیید
+ * هم‌زمان با کد درست، حداکثر یکی موفق می‌شود.
+ */
 export async function consumeOtp(phoneNumber: string, code: string): Promise<void> {
   const now = new Date();
   const otp = await Otp.findOne({
     phoneNumber,
     consumedAt: null,
     expiresAt: { $gt: now },
-  }).sort({ createdAt: -1 });
+  })
+    .sort({ createdAt: -1 })
+    .lean();
 
   if (!otp) {
     throw new OtpVerificationError("کد تأیید منقضی شده یا یافت نشد. دوباره درخواست دهید.", 400);
   }
 
-  if (otp.attempts >= OTP_MAX_ATTEMPTS) {
+  const claimed = await Otp.findOneAndUpdate(
+    { _id: otp._id, consumedAt: null, attempts: { $lt: OTP_MAX_ATTEMPTS } },
+    { $inc: { attempts: 1 } },
+    { returnDocument: "after" },
+  ).lean();
+
+  if (!claimed) {
     throw new OtpVerificationError("تعداد تلاش‌های مجاز به پایان رسیده. دوباره درخواست دهید.", 429);
   }
 
-  const isValid = verifyOtpHash(phoneNumber, code, otp.codeHash);
-
-  if (!isValid) {
-    otp.attempts += 1;
-    await otp.save();
+  if (!verifyOtpHash(phoneNumber, code, claimed.codeHash)) {
     throw new OtpVerificationError("کد تأیید نادرست است", 400);
   }
 
-  otp.consumedAt = now;
-  await otp.save();
+  const consumed = await Otp.updateOne(
+    { _id: otp._id, consumedAt: null },
+    { $set: { consumedAt: now } },
+  );
+  if (consumed.modifiedCount !== 1) {
+    throw new OtpVerificationError("کد تأیید منقضی شده یا یافت نشد. دوباره درخواست دهید.", 400);
+  }
 }
