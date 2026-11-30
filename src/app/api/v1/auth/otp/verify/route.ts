@@ -39,7 +39,10 @@ export async function POST(request: NextRequest) {
   let user = await User.findOne({ phoneNumber });
 
   if (!user) {
-    const isFirstAdmin = await claimFirstAdminSlot();
+    // «اولین کاربر = Super Admin» فقط وقتی که هیچ کاربری وجود ندارد. تکیه صرف بر
+    // Flag خطرناک است: Restore بدون `systemflags` یا حذف Flag، اولین مشتری جدید
+    // را Super Admin می‌کرد. Flag همچنان تنها برنده Race را تعیین می‌کند.
+    const isFirstAdmin = (await User.exists({})) ? false : await claimFirstAdminSlot();
     user = await User.create({
       phoneNumber,
       role: isFirstAdmin ? ROLES.SUPER_ADMIN : ROLES.CUSTOMER,
