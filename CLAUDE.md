@@ -4561,7 +4561,7 @@ Secretهای سرور را هم دارد) Import کند — حتی برای خو
   «رایگان» (یعنی همان `۰` واقعی فعلی) نشان می‌دهد و همیشه
   `shippingCost: 0` می‌فرستد — وقتی موتور محاسبه ساخته شد، همین یک
   خط UI باید به مقدار واقعی وصل شود.
-- **Race Condition واقعی Checkout هنوز به‌صورت کامل تحت بار همزمان
+- **(منسوخ — در کد رفع شده؛ تأیید Phase 5: `reserve-stock.ts` شرط `stock: {$gte}` را داخل Query دارد، `$elemMatch` اتمیک) Race Condition واقعی Checkout هنوز به‌صورت کامل تحت بار همزمان
   تست نشده:** کسر موجودی در `createOrder()` با `Product.updateOne`
   ساده انجام می‌شود (بدون شرط `stock >= quantity` در خود Query)؛ در
   عمل به دلیل چک قبلی همان تابع (`variant.stock < item.quantity`)
@@ -4582,7 +4582,7 @@ Secretهای سرور را هم دارد) Import کند — حتی برای خو
   UI (Dropdown وابسته `ProvinceCitySelect`) تضمین می‌شود؛ یک Client
   دستکاری‌شده می‌تواند تئوریاً ترکیب نامعتبر بفرستد.
 
-- **مهم — محدودیت هر کاربر (`perUserLimit`) Coupon داخل یک
+- **(منسوخ — در کد رفع شده؛ تأیید Phase 5: رزرو اتمیک با `CouponUserUsage`) مهم — محدودیت هر کاربر (`perUserLimit`) Coupon داخل یک
   Transaction نیست:** فقط یک‌بار قبل از رزرو ظرفیت بررسی می‌شود.
   **به‌روزرسانی:** از وقتی صفحه `/cart` ساخته شد، Coupon دیگر فقط از
   Dashboard در دسترس نیست — مشتریان واقعی هم‌زمان می‌توانند از
@@ -5039,3 +5039,65 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 | Playwright روی مرورگرهای غیر Chromium و دسکتاپ | TODO | فقط Chromium موبایل (390×844) |
 
 - **Quality Gate (`.github/workflows/ci.yml`):** Image فقط وقتی منتشر می‌شود که ESLint، Typecheck، Vitest، Next Build، Secret Scan (gitleaks)، تست Integration روی Mongo واقعی، Docker Build، Trivy و Smoke Runtime همه موفق باشند. Image منتشرشده همان Image اسکن‌شده است؛ Tag = SHA کامل؛ `latest` ممنوع. Workflow `docker-image.yml` فقط برای `main` و PR است (اجرای تکراری برای `docker-migration` حذف شد).
+
+---
+
+## فاز ۵ — ممیزی و رفع باگ (Dec 2026، Branch `docker-migration`)
+
+> وضعیت: کد و تست آماده؛ Commit/Push پس از تأیید گزارش. هیچ تغییری روی `main`، VPS یا دیتابیس زنده نبود.
+> محیط تست: Node 22 در Sandbox (پروژه Node 24)؛ تست Integration با Mongo واقعی در CI اجرا می‌شود (NOT VERIFIED تا آن زمان).
+
+### اصلاح‌شده (هر مورد: اول تست بازتولید، بعد اصلاح)
+| # | مورد | محل | شدت | تست |
+|---|------|-----|-----|-----|
+| F1 | ثبت برداشت: شکست ساخت درخواست بعد از کسر، پول را گم می‌کرد | `src/lib/wallet/create-withdrawal.ts`، `wallet/withdrawals/route.ts` | High | `create-withdrawal-route.test.ts` (۵) |
+| F2 | تعدیل دستی کیف پول Idempotent نبود | `wallets/[userId]/adjust/route.ts`، `wallet-keys.ts`، `wallet-manager.tsx` | High | `adjust-route.test.ts` (۸) |
+| F3 | درخواست ساخت پرداخت زرین‌پال Timeout نداشت | `src/lib/payment/zarinpal.ts` | Medium | `zarinpal-request-timeout.test.ts` (۳) |
+| S1 | شمارنده تلاش OTP غیراتمیک (دور زدن سقف با درخواست موازی) | `src/lib/auth/otp-flow.ts` | High | `otp-consume-race.test.ts` (۵) |
+| S2 | نبود هدرهای امنیتی پایه | `next.config.ts` | Medium | `security-headers.test.ts` (۳) |
+| S3 | «اولین کاربر = Super Admin» فقط به Flag تکیه داشت (خطر Cutover) | `otp/verify/route.ts` | High | `first-admin-role.test.ts` (۴) |
+
+نکات فنی:
+- F1: کسر و ساخت درخواست در یک Transaction. در Standalone جبران با `withdrawal-refund:<id>` فقط اگر کسر اعمال شده باشد. شکست جبران لاگ می‌شود (بدون اطلاعات کارت). باقی‌مانده: کرش دقیقاً بین کسر و ساخت (فقط بدون Transaction) یک کسر بدون درخواست می‌گذارد؛ شناسایی با کلید `withdrawal-debit:*` بدون `WithdrawalRequest`.
+- F2: `idempotencyKey` اختیاری (۱۶–۶۴ نویسه). کلید سرور = `manual-adjust:<userId>:<key>`. بدون کلید = رفتار قبلی. UI برای هر تلاش کلید می‌سازد و روی خطای ۵xx/شبکه نگه می‌دارد.
+- S2: HSTS و CSP عمداً اضافه نشد؛ HSTS با HTTPS در Nginx (فاز ۹)، CSP اول Report-Only (فاز ۹/۱۲).
+- مورد `alreadyPaid` و کلیدهای Idempotency کسر/استرداد در `initiate-order-payment` در کد فعلی رفع‌شده‌اند (قبل از فاز ۵). این بخش از فهرست «باز» حذف شد.
+
+### باز — نیازمند تصمیم Business (کد تغییر نکرده)
+| # | مورد | شدت | پیشنهاد |
+|---|------|-----|---------|
+| D1 | کد OTP فقط ۴ رقم (۹٬۰۰۰ حالت) | High | ۶ رقم (UI، تست، قالب پیامک) |
+| D2 | `appliedOperationKeys` بدون سقف رشد می‌کند و با هر خواندن کیف پول کامل بار می‌شود | Medium | نگه‌داشتن ۲۰۰ کلید آخر (`$slice`)؛ ردیف `WalletTransaction` محافظ قدیمی‌ها |
+| D3 | حد درخواست OTP فقط روی شماره؛ IP ذخیره می‌شود ولی اعمال نمی‌شود؛ `x-forwarded-for` پشت Nginx قابل جعل | Medium | حد IP + Nginx که هدر را بازنویسی کند (فاز ۹) |
+| D4 | `needsManualReview` در ۵ جا نوشته می‌شود (`process-gateway-callback`، `process-topup-callback`، `reconcile-topups`) ولی هیچ API/UI نمی‌خواندش | High | لیست فقط‌خواندنی در داشبورد؛ اقدام‌ها (تأیید/استرداد) نیاز به تصمیم |
+| D5 | ادمین با `useWallet` در `payments/initiate` از کیف پول مشتری کسر می‌کند | Low | تصمیم Business |
+| D6 | ثبت برداشت کلید Idempotency سمت کلاینت ندارد (دوبار کلیک = دو درخواست و دو کسر معتبر) | Medium | `clientRequestId` + Unique Index جزئی (تغییر Schema) |
+
+### باز — Low/Medium بدون نیاز به تصمیم (برنامه مشخص)
+- لاگ خطای پیامک ممکن است شماره موبایل را در متن sms.ir داشته باشد (Low). فاز ۱۲: فقط `name`/Status لاگ شود.
+- بدون بررسی `Origin` روی POSTها (Low). کوکی `SameSite=Lax` فعلاً محافظ است. فاز ۱۲.
+- Rate Limit فقط روی OTP؛ بقیه Routeها ندارند (Medium). فاز ۹ (Nginx `limit_req`).
+- Claim کهنه (TTL دو دقیقه) در `initiate-order-payment`: با Timeout ۱۰ ثانیه عملاً بسته شد. Timeout خود Mongo باقی است (Low).
+- شهر متعلق به استان در سرور اعتبارسنجی نمی‌شود (Low، از قبل).
+- `claimFirstAdminSlot` بعد از شکست ساخت User قفل می‌ماند (Low، پذیرفته‌شده).
+
+### ممیزی امنیتی — نتایج (از کد واقعی)
+- Routeها: ۱۰۳ فایل. همه متدهای بدون Guard عمومی به‌طراحی‌اند (داده عمومی، Auth، Callback درگاه) یا با Secret/Token (Cron، لینک پرداخت).
+- لینک پرداخت: توکن ۱۹۲ بیت تصادفی؛ `useWallet: false`.
+- مالکیت منابع: `cart/items`، `addresses`، `reviews`، `notifications` به مالک محدودند. `payments/initiate` فقط `PAYMENTS_MANAGE`.
+- کوکی: `HttpOnly`، `SameSite=Lax`، `Secure` در Production.
+- HTML اعلان‌ها: `sanitize.ts` وجود دارد. `dangerouslySetInnerHTML` فقط در ۲ مکان اعلان.
+- Regex جستجو Escape می‌شود.
+- NOT VERIFIED: رفتار Rate Limit و Race با Mongo واقعی، SSL/TLS، CSP.
+
+### وابستگی‌های Vercel (حذف نشده؛ فاز ۱۴/۱۵)
+| مورد | نوع | جایگزین | فاز |
+|------|-----|---------|-----|
+| `VERCEL_URL` در `src/config/env.ts` (Fallback آدرس) | کد | `NEXT_PUBLIC_APP_URL` اجباری | ۹ (تنظیم) / ۱۵ (حذف) |
+| `vercel.json` (۳ Cron) | تنظیم | systemd timer/crontab | ۸ (جایگزین) / ۱۵ (حذف) |
+| `scripts/vercel-env-sync.sh`، `.env.vercel.local.example`، بخش README | اسکریپت/مستند | `.env.production.example` | ۹ / ۱۵ |
+| تست‌های `wallet/__tests__/vercel-cron-schedule.test.ts` و `notifications/vercel-config.test.ts` (به `vercel.json` وابسته‌اند) | تست | با حذف `vercel.json` به تنظیم جدید Cron وصل شوند | ۸ / ۱۵ |
+
+### وضعیت دروازه خروج فاز ۵
+- Blocker باز: صفر **طبق دسته‌بندی بالا**. D4 (`needsManualReview` نامرئی) و D1 (OTP ۴ رقمی) را در سطح High گذاشته‌ام. اگر شما آن‌ها را Blocker بدانید، دروازه تا تصمیم بسته نمی‌شود.
+
