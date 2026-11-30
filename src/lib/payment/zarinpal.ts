@@ -64,6 +64,13 @@ interface ZarinpalVerifyFailure {
  */
 export const VERIFY_TIMEOUT_MS = 8000;
 
+/**
+ * سقف انتظار درخواست ساخت پرداخت. باید خیلی کمتر از عمر Claim شروع پرداخت
+ * (`PAYMENT_INITIATION_CLAIM_TTL_MS`، ۲ دقیقه) باشد تا یک درگاه کند، Claim را
+ * کهنه نکند. Timeout = خطای موقت (`code 0`)؛ سهم کیف پول با کلید یکتا برمی‌گردد.
+ */
+export const REQUEST_TIMEOUT_MS = 10_000;
+
 export function isRetryableVerifyCode(code: number): boolean {
   return !isUnconfirmedVerifyFailureCode(code);
 }
@@ -92,6 +99,7 @@ export async function requestZarinpalPayment(params: {
         callback_url: params.callbackUrl,
         metadata: params.mobile ? { mobile: params.mobile } : undefined,
       }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
 
     const body = await response.json();
