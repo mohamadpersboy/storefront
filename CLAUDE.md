@@ -5019,4 +5019,23 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 | `mabna.shaparak.ir` از VPS | NOT VERIFIED | NXDOMAIN روی DNSهای تست‌شده (فاز ۱۱) |
 | نام سرور FTP در تاریخچه Git عمومی | ACCEPTED RISK | از فایل حذف شد؛ در تاریخچه می‌ماند؛ رمز بعد از فاز ۷ عوض شود |
 
+
+### نتایج فاز ۴ — تست واقعی (CI، Commit `ce70f98`، 2026-11-30)
+
+| مورد | وضعیت | شاهد / توضیح |
+|---|---|---|
+| Vitest واحد روی Node 24 | VERIFIED | ۹۸۹ موفق، ۰ شکست، ۳ Skip |
+| Integration روی Mongo واقعی 8.0.4 (Replica Set تک‌نود، Primary تأییدشده) | VERIFIED | ۶ فایل، ۳۶ تست، ۳۶ موفق |
+| ۳ تست Skip‌شده = `get-or-create-cart.integration.test.ts` | VERIFIED | علت: بدون `CART_INTEGRATION_MONGODB_URI` عمداً Skip می‌شوند (شرط هنوز معتبر). در CI با DB واقعی اجرا شدند: ۳/۳ موفق |
+| Transaction واقعی (Commit، Isolation، Rollback، خطای دوم و Rollback اول) | VERIFIED | `transaction.itest.ts` (۴ تست): Session غیر null، تغییر قبل از Commit بیرون از Session دیده نمی‌شود، شمارنده‌های `serverStatus.transactions` زیاد می‌شوند |
+| ISR و `ISR_STRICT` روی Image واقعی + Mongo واقعی (DB وصل، قطع، وصل) | VERIFIED | `/about`: در قطع DB برنامه Strict در ۲۰ از ۲۰ نمونه محتوای قبلی را نگه داشت؛ برنامه شاهد (`ISR_STRICT=0`) محتوا را از دست داد؛ بعد از وصل DB و تغییر محتوا هر دو محتوای جدید را نشان دادند |
+| Docker Runtime: UID 1001، بدون npm/npx/corepack/yarn، Health، Restart، حجم، بدون Secret در لایه‌ها | VERIFIED | `scripts/ci/runtime-smoke.sh`؛ حجم Image ۱۰۵ MB؛ Trivy با `scanners: vuln,secret` هم ۰ یافته |
+| Playwright Smoke: ثبت‌نام/ورود با OTP، سبد، پرداخت، سفارش‌ها، حساب | VERIFIED با Mock | **Mock فقط:** SMS.ir و درخواست/تأیید Zarinpal Sandbox (`e2e/support/mock-externals.cjs`، فقط تست). **واقعی:** Next (Image تولید)، Mongo، Auth، سبد، سفارش، ثبت پرداخت، Route بازگشت از درگاه. Checkout از داخل مرورگر با API خود برنامه زده می‌شود، نه با فرم UI. این **تست E2E با درگاه/پیامک واقعی نیست** |
+| تست بار سبک (autocannon، ۱۰ اتصال، ۱۵ ثانیه، فقط GET) | VERIFIED | صفحه اصلی ۲۳۷۸ req/s، p99 = 8 ms؛ API سبد (احراز شده) ۶۱۴ req/s، p99 = 27 ms؛ ۰ خطا. روی Runner مشترک GitHub؛ ظرفیت VPS را نشان نمی‌دهد |
+| Quality Gate قبل از انتشار Image | VERIFIED | اجرای شکست‌خورده (ISR یا E2E) هیچ Image منتشر نکرد؛ اجرای سبز `ce70f98` Image را منتشر کرد |
+| Zarinpal/Sepehr/SMS.ir واقعی | NOT VERIFIED | فاز ۱۱ |
+| ISR و Transaction روی Mongo داخل VPS (Auth، Keyfile، rs0 فاز ۶) | NOT VERIFIED | فاز ۶ |
+| Image فاز ۳/۴ (بدون npm) روی VPS | NOT VERIFIED | کاربر باید `update.sh` را اجرا کند |
+| Playwright روی مرورگرهای غیر Chromium و دسکتاپ | TODO | فقط Chromium موبایل (390×844) |
+
 - **Quality Gate (`.github/workflows/ci.yml`):** Image فقط وقتی منتشر می‌شود که ESLint، Typecheck، Vitest، Next Build، Secret Scan (gitleaks)، تست Integration روی Mongo واقعی، Docker Build، Trivy و Smoke Runtime همه موفق باشند. Image منتشرشده همان Image اسکن‌شده است؛ Tag = SHA کامل؛ `latest` ممنوع. Workflow `docker-image.yml` فقط برای `main` و PR است (اجرای تکراری برای `docker-migration` حذف شد).
