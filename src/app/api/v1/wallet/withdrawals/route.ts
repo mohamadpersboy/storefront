@@ -4,7 +4,8 @@ import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { createWithdrawalRequestSchema } from "@/lib/validations/wallet";
 import { WithdrawalRequest } from "@/models/WithdrawalRequest";
 import { CustomerBankAccount } from "@/models/CustomerBankAccount";
-import { adjustWalletBalance, WalletAdjustmentError } from "@/lib/wallet/wallet-service";
+import { WalletAdjustmentError } from "@/lib/wallet/wallet-service";
+import { createWithdrawal } from "@/lib/wallet/create-withdrawal";
 
 /**
  * ثبت درخواست برداشت (بند «درخواست تسویه و واریز به کارت/شبا»).
@@ -40,35 +41,26 @@ export async function POST(request: Request) {
   }
 
   try {
-    await adjustWalletBalance({
+    const withdrawal = await createWithdrawal({
       userId: guard.user.id,
-      type: "debit",
       amount: parsed.data.amount,
-      reason: "درخواست برداشت — در انتظار بررسی و واریز توسط ادمین",
-      performedBy: guard.user.id,
+      destination: {
+        ownerName: bankAccount.ownerName,
+        cardNumber: bankAccount.cardNumber,
+        iban: bankAccount.iban,
+      },
     });
+    return apiSuccess(
+      { id: withdrawal.id, amount: withdrawal.amount, status: withdrawal.status },
+      { status: 201, message: "درخواست برداشت ثبت شد و در انتظار بررسی است" },
+    );
   } catch (error) {
     if (error instanceof WalletAdjustmentError) {
       return apiError(error.message, { status: 422 });
     }
-    throw error;
+    console.error("[withdrawal/create] failed:", (error as Error)?.name);
+    return apiError("ثبت درخواست برداشت ناموفق بود؛ موجودی کیف پول را بررسی کنید و دوباره تلاش کنید", { status: 500 });
   }
-
-  const withdrawal = await WithdrawalRequest.create({
-    user: guard.user.id,
-    amount: parsed.data.amount,
-    destination: {
-      ownerName: bankAccount.ownerName,
-      cardNumber: bankAccount.cardNumber,
-      iban: bankAccount.iban,
-    },
-    status: "pending",
-  });
-
-  return apiSuccess(
-    { id: withdrawal.id, amount: withdrawal.amount, status: withdrawal.status },
-    { status: 201, message: "درخواست برداشت ثبت شد و در انتظار بررسی است" },
-  );
 }
 
 export async function GET() {
