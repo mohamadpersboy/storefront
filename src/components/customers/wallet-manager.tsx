@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,8 @@ export function WalletManager({ userId }: Props) {
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // شناسه تلاش ثبت: با تلاش دوباره (قطع شبکه/دوبار کلیک) همان می‌ماند؛ با تغییر ورودی‌ها یا نتیجه قطعی عوض می‌شود.
+  const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
 
   function load() {
@@ -62,18 +64,30 @@ export function WalletManager({ userId }: Props) {
       return;
     }
 
+    const signature = `${type}|${numericAmount}|${reason.trim()}`;
+    if (!attempt.current || attempt.current.signature !== signature) {
+      attempt.current = { signature, key: crypto.randomUUID() };
+    }
     setSubmitting(true);
     try {
       const res = await fetch(`/api/v1/wallets/${userId}/adjust`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type, amount: numericAmount, reason: reason.trim() }),
+        body: JSON.stringify({
+          type,
+          amount: numericAmount,
+          reason: reason.trim(),
+          idempotencyKey: attempt.current.key,
+        }),
       });
       const body = await res.json();
       if (!res.ok || !body.success) {
+        // نتیجه قطعی (خطای اعتبارسنجی/موجودی): تلاش بعدی کلید تازه می‌گیرد. خطای ۵xx نامعلوم است: کلید می‌ماند.
+        if (res.status < 500) attempt.current = null;
         setFormError(body.message ?? "خطا در ثبت تعدیل");
         return;
       }
+      attempt.current = null;
       setAmount("");
       setReason("");
       load();

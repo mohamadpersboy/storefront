@@ -3,7 +3,8 @@ import { requireApiUser } from "@/lib/auth/api-guard";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { adjustWalletSchema } from "@/lib/validations/wallet";
-import { adjustWalletBalance, WalletAdjustmentError } from "@/lib/wallet/wallet-service";
+import { adjustWalletBalance, isWalletOperationApplied, WalletAdjustmentError } from "@/lib/wallet/wallet-service";
+import { manualAdjustKey } from "@/lib/wallet/wallet-keys";
 import { logActivity } from "@/lib/audit/log-activity";
 import { User } from "@/models/User";
 
@@ -33,13 +34,34 @@ export async function POST(
     return apiError("کاربر یافت نشد", { status: 404 });
   }
 
+  const idempotencyKey = parsed.data.idempotencyKey
+    ? manualAdjustKey(userId, parsed.data.idempotencyKey)
+    : undefined;
+
   try {
+    // تلاش تکراری که قبلاً اعمال شده: اثر مالی و لاگ فعالیت دوباره ساخته نمی‌شود.
+    if (idempotencyKey && (await isWalletOperationApplied(userId, idempotencyKey))) {
+      const current = await adjustWalletBalance({
+        userId,
+        type: parsed.data.type,
+        amount: parsed.data.amount,
+        reason: parsed.data.reason,
+        performedBy: actor.id,
+        idempotencyKey,
+      });
+      return apiSuccess(
+        { balance: current.balance, duplicate: true },
+        { message: "این تعدیل قبلاً ثبت شده است" },
+      );
+    }
+
     const wallet = await adjustWalletBalance({
       userId,
       type: parsed.data.type,
       amount: parsed.data.amount,
       reason: parsed.data.reason,
       performedBy: actor.id,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
     });
 
     await logActivity({

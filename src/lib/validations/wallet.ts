@@ -4,6 +4,14 @@ export const adjustWalletSchema = z.object({
   type: z.enum(["credit", "debit"]),
   amount: z.number().int().positive("مبلغ باید بزرگ‌تر از صفر باشد"),
   reason: z.string().trim().min(3, "دلیل تعدیل الزامی است").max(300),
+  /**
+   * اختیاری. شناسه یکتای «یک تلاش ثبت» که کلاینت می‌سازد؛ ارسال دوباره همان تلاش
+   * (دوبار کلیک، Retry بعد از قطع شبکه) فقط یک‌بار اثر مالی دارد. نبودن آن = رفتار قبلی.
+   */
+  idempotencyKey: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{16,64}$/, "شناسه تلاش معتبر نیست")
+    .optional(),
 });
 
 export const topupWalletSchema = z.object({
