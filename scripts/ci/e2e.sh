@@ -39,6 +39,11 @@ echo "== playwright"
 ( cd e2e && E2E_OUT_DIR="$OUT" E2E_JSON=/tmp/e2e.json npx playwright test ); rc=$?
 python3 scripts/ci/e2e-summary.py /tmp/e2e.json || rc=1
 
+if [ "$rc" = 0 ]; then
+  echo "== light load test (10 connections x 15 s per target, GET only)"
+  ( cd e2e && E2E_OUT_DIR="$OUT" node load/load.mjs ) || rc=1
+fi
+
 if [ "$rc" != 0 ]; then
   docker logs --tail 60 e2e-app > /tmp/e2e-app.log 2>&1
   python3 - <<'PY'

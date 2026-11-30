@@ -58,7 +58,7 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
     await page.locator('input[placeholder="----"]').fill(code);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL("**/account");
-    await expect(page.getByText("حساب من")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "حساب من" })).toBeVisible();
   });
 
   await test.step("wrong OTP is rejected for another session (negative check)", async () => {
@@ -128,9 +128,11 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
 
   await test.step("account dashboard loads for the logged-in user (UI)", async () => {
     await page.goto("/account");
-    await expect(page.getByText("حساب من")).toBeVisible();
-    await expect(page.getByText("سفارش‌های من")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "حساب من" })).toBeVisible();
+    await expect(page.getByText("سفارش‌های من").first()).toBeVisible();
   });
 
   expect(totalAmount).toBeGreaterThan(0);
+  // session for the light load test that runs after this spec
+  await page.context().storageState({ path: `${OUT}/state.json` });
 });
