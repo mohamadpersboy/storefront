@@ -5066,10 +5066,10 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 ### باز — نیازمند تصمیم Business (کد تغییر نکرده)
 | # | مورد | شدت | پیشنهاد |
 |---|------|-----|---------|
-| D1 | کد OTP فقط ۴ رقم (۹٬۰۰۰ حالت) | High | ۶ رقم (UI، تست، قالب پیامک) |
+| D1 | ~~کد OTP فقط ۴ رقم~~ | ✅ اجرا شد در فاز ۵.۱ (۶ رقم) | — | ← بخش «فاز ۵.۱» |
 | D2 | `appliedOperationKeys` بدون سقف رشد می‌کند و با هر خواندن کیف پول کامل بار می‌شود | Medium | نگه‌داشتن ۲۰۰ کلید آخر (`$slice`)؛ ردیف `WalletTransaction` محافظ قدیمی‌ها |
 | D3 | حد درخواست OTP فقط روی شماره؛ IP ذخیره می‌شود ولی اعمال نمی‌شود؛ `x-forwarded-for` پشت Nginx قابل جعل | Medium | حد IP + Nginx که هدر را بازنویسی کند (فاز ۹) |
-| D4 | `needsManualReview` در ۵ جا نوشته می‌شود (`process-gateway-callback`، `process-topup-callback`، `reconcile-topups`) ولی هیچ API/UI نمی‌خواندش | High | لیست فقط‌خواندنی در داشبورد؛ اقدام‌ها (تأیید/استرداد) نیاز به تصمیم |
+| D4 | ~~`needsManualReview` نامرئی~~ | ✅ نمای فقط‌خواندنی ساخته شد در فاز ۵.۱ | — | اقدام‌ها (تأیید/استرداد/تغییر وضعیت) **عمداً ممنوع**؛ ← بخش «فاز ۵.۱» |
 | D5 | ادمین با `useWallet` در `payments/initiate` از کیف پول مشتری کسر می‌کند | Low | تصمیم Business |
 | D6 | ثبت برداشت کلید Idempotency سمت کلاینت ندارد (دوبار کلیک = دو درخواست و دو کسر معتبر) | Medium | `clientRequestId` + Unique Index جزئی (تغییر Schema) |
 
@@ -5099,5 +5099,42 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 | تست‌های `wallet/__tests__/vercel-cron-schedule.test.ts` و `notifications/vercel-config.test.ts` (به `vercel.json` وابسته‌اند) | تست | با حذف `vercel.json` به تنظیم جدید Cron وصل شوند | ۸ / ۱۵ |
 
 ### وضعیت دروازه خروج فاز ۵
-- Blocker باز: صفر **طبق دسته‌بندی بالا**. D4 (`needsManualReview` نامرئی) و D1 (OTP ۴ رقمی) را در سطح High گذاشته‌ام. اگر شما آن‌ها را Blocker بدانید، دروازه تا تصمیم بسته نمی‌شود.
+- Blocker باز: صفر. D1 و D4 در فاز ۵.۱ (تأیید مالک) اجرا و بسته شدند.
+
+---
+
+## فاز ۵.۱ — نهایی‌سازی فاز ۵ (Dec 2026، Branch `docker-migration`)
+
+> فقط D1 و D4 طبق تصمیم مالک. D2، D3، D5 و D6 بدون تغییر باز ماندند (جدول بالا).
+> محیط تست: Node 22 در Sandbox؛ تست Integration با Mongo واقعی NOT VERIFIED تا اجرای CI.
+
+### D1 — OTP ۶ رقمی
+- `src/lib/auth/otp-constants.ts`: تنها منبع طول (`OTP_LENGTH = 6`) و `OTP_CODE_REGEX`؛ بدون `env` تا کلاینت هم وارد کند. `otp.ts` همان را Re-export می‌کند.
+- تولید: `crypto.randomInt` (CSPRNG)، رقم اول غیرصفر ← فضای ۹۰۰٬۰۰۰ حالت (قبلاً ۹٬۰۰۰).
+- اعتبارسنجی سرور: `otpVerifySchema` (هر دو Route ورود و تغییر شماره). UI: `otp-login-form`، `change-phone-form` (Placeholder، `maxLength`، پیام، `autoComplete="one-time-code"`).
+- بدون تغییر: انقضا ۱۲۰ ثانیه، Cooldown ارسال مجدد ۶۰ ثانیه، سقف ۵ درخواست در ساعت، سقف ۵ تلاش نادرست (شمارنده اتمیک فاز ۵). سیاست IP تغییر نکرد (D3، فاز ۹).
+- اثر استقرار: OTPهای ۴ رقمی صادرشده قبل از Deploy تا ۲ دقیقه پس از آن توسط Schema رد می‌شوند (کاربر یک‌بار دوباره کد می‌گیرد).
+- تست: `otp.test.ts`، `validations/auth.test.ts`، `otp-issue-consume.test.ts` (۱۰ مورد: صدور، Cooldown، سقف ساعتی، انقضا، مصرف یک‌باره، سقف تلاش، کد ۴ رقمی).
+- E2E: انتخابگر Placeholder به ۶ خط‌تیره و کد منفی به `000000` تغییر کرد (اجرای Playwright: NOT VERIFIED).
+- NOT VERIFIED: متن قالب پیامک در پنل sms.ir (اگر «۴ رقمی» نوشته، باید دستی اصلاح شود).
+
+### D4 — نمای فقط‌خواندنی `needsManualReview`
+- صفحه: `/dashboard/manual-review` (منو: «نیازمند بررسی دستی»). API: `GET /api/v1/reconciliation/manual-review` (فقط `GET`).
+- دسترسی: `payments.read` **و** `wallet.manage` (ادمین و سوپرادمین؛ کارمند ۴۰۳). Query: `page`، `pageSize` (≤۵۰)، `kind`، `reason`؛ سقف پنجره ۱۰۰۰.
+- فیلدهای حساس (`cardPan`، `gatewayToken`، `processingToken`) با `select` صریح هرگز خوانده نمی‌شوند.
+- پنج محل ثبت و نحوه نمایش:
+
+| # | کالکشن | تولیدکننده | دلیل (`reconciliationNote`) | فیلدهای نمایش |
+|---|--------|-----------|------------------------------|----------------|
+| 1 | Payment | `process-gateway-callback` | `digital_receipt_already_used` | مبلغ، سهم کیف پول، شماره سفارش، درگاه، شناسه تراکنش، رسید دیجیتال، زمان‌ها |
+| 2 | Payment | `process-gateway-callback` | `gateway_reported_failure_unconfirmed (code …)` | همان + کد/پیام خطا در یادداشت |
+| 3 | WalletTopup | `process-topup-callback` | `digital_receipt_already_used` | مبلغ، کاربر (نام/موبایل)، درگاه، رسید، تعداد تلاش |
+| 4 | WalletTopup | `process-topup-callback` | `gateway_reported_failure_unconfirmed (code …)` | همان + آخرین بررسی خودکار |
+| 5 | WalletTopup | `reconcile-topups` (Cron) | `unverified_after_max_age` | مبلغ، کاربر، تعداد تلاش، سن رکورد |
+
+- رکورد علامت‌خورده با دلیل ناشناخته یا بدون یادداشت با دلیل «other» نمایش داده می‌شود (هیچ رکوردی پنهان نمی‌ماند). فیلدی که در داده نیست، نمایش داده نمی‌شود.
+- **ممنوع و اثبات‌شده با تست:** تأیید عملیات، استرداد، تغییر وضعیت، حذف، اجرای دوباره. سرویس/Route/UI هیچ API نوشتن ندارند و هیچ ماژول `@/lib/wallet|payment` وارد نمی‌کنند؛ Fake Store هر نوشتن را ثبت و رد می‌کند.
+- تست: `reconciliation/__tests__/manual-review.test.ts` (پوشش هر پنج منبع، فیلتر، صفحه‌بندی، مجوز، Drift با پنج تولیدکننده، فقط‌خواندنی رفتاری) و `manual-review-readonly.test.ts` (ایستا).
+- ریسک باقی‌مانده: `Payment` برای `needsManualReview` ایندکس ندارد؛ کوئری Collection Scan می‌زند (ادمین‌محور و کم‌تکرار؛ ایندکس جزئی نیاز به تأیید Schema در فاز بعد دارد). ادغام دو کالکشن با پنجره محدود (۱۰۰۰) است.
+- NOT VERIFIED: رفتار Regex/ایندکس روی Mongo واقعی، ظاهر UI در مرورگر (فقط Build و تست منطق).
 
