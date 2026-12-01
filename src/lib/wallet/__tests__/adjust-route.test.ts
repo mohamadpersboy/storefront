@@ -77,7 +77,7 @@ vi.mock("@/models/WalletTransaction", () => ({
 
 import { POST } from "@/app/api/v1/wallets/[userId]/adjust/route";
 
-const KEY = "0f8fad5b-d9cb-469f-a165-70867728950e";
+const ATTEMPT_ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const call = (userId: string, body: Record<string, unknown>) =>
   POST(
     new Request(`http://localhost/api/v1/wallets/${userId}/adjust`, {
@@ -100,8 +100,8 @@ beforeEach(() => {
 
 describe("POST /wallets/[userId]/adjust — Idempotency", () => {
   it("1: ارسال تکراری با همان کلید فقط یک‌بار اعمال می‌شود (REPRO)", async () => {
-    const a = await call("u1", body({ idempotencyKey: KEY }));
-    const b = await call("u1", body({ idempotencyKey: KEY }));
+    const a = await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
+    const b = await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
     expect(a.status).toBe(200);
     expect(b.status).toBe(200);
     expect(bal("u1")).toBe(10_000);
@@ -109,20 +109,20 @@ describe("POST /wallets/[userId]/adjust — Idempotency", () => {
   });
 
   it("2: ارسال تکراری، لاگ فعالیت (Audit) دوباره نمی‌سازد", async () => {
-    await call("u1", body({ idempotencyKey: KEY }));
-    await call("u1", body({ idempotencyKey: KEY }));
+    await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
+    await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
     expect(logs).toHaveLength(1);
   });
 
   it("3: همان کلید برای کاربر دیگر اثر جداگانه دارد (کلید با کاربر ترکیب می‌شود)", async () => {
-    await call("u1", body({ idempotencyKey: KEY }));
-    await call("u2", body({ idempotencyKey: KEY }));
+    await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
+    await call("u2", body({ idempotencyKey: ATTEMPT_ID }));
     expect(bal("u1")).toBe(10_000);
     expect(bal("u2")).toBe(10_000);
   });
 
   it("4: کلیدهای متفاوت = دو تعدیل مستقل", async () => {
-    await call("u1", body({ idempotencyKey: KEY }));
+    await call("u1", body({ idempotencyKey: ATTEMPT_ID }));
     await call("u1", body({ idempotencyKey: "1a2b3c4d-0000-4000-8000-000000000001" }));
     expect(bal("u1")).toBe(20_000);
   });
@@ -141,8 +141,8 @@ describe("POST /wallets/[userId]/adjust — Idempotency", () => {
 
   it("7: کسر با کلید تکراری موجودی را دوباره کم نمی‌کند", async () => {
     wallets.get("w-u1")!.balance = 50_000;
-    await call("u1", body({ type: "debit", idempotencyKey: KEY }));
-    await call("u1", body({ type: "debit", idempotencyKey: KEY }));
+    await call("u1", body({ type: "debit", idempotencyKey: ATTEMPT_ID }));
+    await call("u1", body({ type: "debit", idempotencyKey: ATTEMPT_ID }));
     expect(bal("u1")).toBe(40_000);
   });
 

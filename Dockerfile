@@ -59,6 +59,9 @@ ENV NODE_ENV=production \
 
 # Security (Trivy): patch OS packages. The runtime only needs `node`, so drop
 # npm, npx, corepack and yarn from the image. They are unused and carry their own CVEs.
+# APT_REFRESH changes daily (set by CI). Without it, the GHA layer cache reuses an old
+# `apt-get upgrade` layer and a new OS CVE stays in the image although a fix exists.
+ARG APT_REFRESH=unset
 RUN apt-get update \
  && apt-get -y --no-install-recommends upgrade \
  && rm -rf /var/lib/apt/lists/* \
