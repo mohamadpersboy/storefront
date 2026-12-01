@@ -15,6 +15,7 @@ import {
   Landmark,
   Bell,
   MessageSquare,
+  TriangleAlert,
 } from "lucide-react";
 
 export interface DashboardNavItem {
@@ -37,6 +38,7 @@ export const dashboardNav: DashboardNavItem[] = [
   { label: "کدهای تخفیف", href: "/dashboard/coupons", icon: Ticket, enabled: true },
   { label: "تخفیف‌های شگفت‌انگیز", href: "/dashboard/amazing-offers", icon: Sparkles, enabled: true },
   { label: "درخواست‌های برداشت", href: "/dashboard/wallets/withdrawals", icon: Wallet, enabled: true },
+  { label: "نیازمند بررسی دستی", href: "/dashboard/manual-review", icon: TriangleAlert, enabled: true },
   { label: "چک‌های دریافتی", href: "/dashboard/checks", icon: Landmark, enabled: true },
   { label: "اطلاع‌رسانی", href: "/dashboard/notifications", icon: Bell, enabled: true },
   { label: "نظرات", href: "/dashboard/reviews", icon: MessageSquare, enabled: true },
