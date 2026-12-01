@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toPersianDigits } from "@/lib/utils/format";
+import { OTP_CODE_REGEX, OTP_LENGTH } from "@/lib/auth/otp-constants";
 
 type Step = "phone" | "otp";
 
@@ -70,8 +71,8 @@ export function OtpLoginForm() {
     e.preventDefault();
     setError(null);
 
-    if (!/^\d{4}$/.test(code)) {
-      setError("کد تأیید باید ۴ رقم باشد");
+    if (!OTP_CODE_REGEX.test(code)) {
+      setError(`کد تأیید باید ${toPersianDigits(OTP_LENGTH)} رقم باشد`);
       return;
     }
 
@@ -142,9 +143,10 @@ export function OtpLoginForm() {
           ref={otpInputRef}
           inputMode="numeric"
           dir="ltr"
-          placeholder="----"
+          placeholder={"-".repeat(OTP_LENGTH)}
+          autoComplete="one-time-code"
           value={code}
-          maxLength={4}
+          maxLength={OTP_LENGTH}
           onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, ""))}
           className="text-center text-lg tracking-[0.5em]"
         />

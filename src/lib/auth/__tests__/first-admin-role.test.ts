@@ -45,7 +45,7 @@ const verify = () =>
     new NextRequest("http://localhost/api/v1/auth/otp/verify", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ phoneNumber: "09121234567", code: "1234" }),
+      body: JSON.stringify({ phoneNumber: "09121234567", code: "123456" }),
     }),
   );
 

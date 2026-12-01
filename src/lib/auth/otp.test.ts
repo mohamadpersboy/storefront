@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   generateOtpCode,
   hashOtpCode,
@@ -11,6 +13,24 @@ describe("generateOtpCode", () => {
     const code = generateOtpCode();
     expect(code).toHaveLength(OTP_LENGTH);
     expect(code).toMatch(/^\d+$/);
+  });
+
+  it("D1: the configured length is exactly 6 digits", () => {
+    expect(OTP_LENGTH).toBe(6);
+    for (let i = 0; i < 300; i++) {
+      expect(generateOtpCode()).toMatch(/^[1-9]\d{5}$/);
+    }
+  });
+
+  it("D1: uses a CSPRNG (crypto.randomInt), never Math.random", () => {
+    const src = readFileSync(join(process.cwd(), "src/lib/auth/otp.ts"), "utf8");
+    expect(src).toMatch(/randomInt/);
+    expect(src).not.toMatch(/Math\.random/);
+  });
+
+  it("D1: codes are not trivially repeated (300 draws give many distinct values)", () => {
+    const set = new Set(Array.from({ length: 300 }, () => generateOtpCode()));
+    expect(set.size).toBeGreaterThan(280);
   });
 
   it("never generates a code with a leading zero", () => {

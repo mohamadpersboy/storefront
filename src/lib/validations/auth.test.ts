@@ -20,16 +20,16 @@ describe("otpRequestSchema", () => {
 });
 
 describe("otpVerifySchema", () => {
-  it("accepts a valid phone + 4-digit code", () => {
+  it("accepts a valid phone + 6-digit code", () => {
     expect(
       otpVerifySchema.safeParse({
         phoneNumber: "09121234567",
-        code: "1234",
+        code: "123456",
       }).success,
     ).toBe(true);
   });
 
-  it.each(["123", "12345", "abcd"])(
+  it.each(["123", "1234", "12345", "1234567", "12345a", "abcdef", "12 456"])(
     "rejects invalid OTP code: %s",
     (code) => {
       expect(
@@ -43,7 +43,7 @@ describe("otpVerifySchema", () => {
     expect(
       otpVerifySchema.safeParse({
         phoneNumber: "09121234567",
-        code: "1234",
+        code: "123456",
         referralCode: "AB12CD",
       }).success,
     ).toBe(true);
@@ -51,7 +51,7 @@ describe("otpVerifySchema", () => {
 
   it("accepts a missing referralCode", () => {
     expect(
-      otpVerifySchema.safeParse({ phoneNumber: "09121234567", code: "1234" })
+      otpVerifySchema.safeParse({ phoneNumber: "09121234567", code: "123456" })
         .success,
     ).toBe(true);
   });

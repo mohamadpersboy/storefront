@@ -55,14 +55,14 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
     await page.locator("#phoneNumber").fill(PHONE);
     await page.locator('button[type="submit"]').click();
     const code = await waitForOtp(PHONE);
-    await page.locator('input[placeholder="----"]').fill(code);
+    await page.locator('input[placeholder="------"]').fill(code);
     await page.locator('button[type="submit"]').click();
     await page.waitForURL("**/account");
     await expect(page.getByRole("heading", { name: "حساب من" })).toBeVisible();
   });
 
   await test.step("wrong OTP is rejected for another session (negative check)", async () => {
-    const res = await postJson(page, "/api/v1/auth/otp/verify", { phoneNumber: "09125556666", code: "0000" });
+    const res = await postJson(page, "/api/v1/auth/otp/verify", { phoneNumber: "09125556666", code: "000000" });
     expect(res.status).toBeGreaterThanOrEqual(400);
   });
 

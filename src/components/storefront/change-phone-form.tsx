@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Phone, ShieldCheck } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { OTP_LENGTH } from "@/lib/auth/otp-constants";
 
 type Step = "idle" | "input" | "otp";
 
@@ -159,10 +160,11 @@ export function ChangePhoneForm({ currentPhoneNumber }: { currentPhoneNumber: st
           <Input
             dir="ltr"
             inputMode="numeric"
-            maxLength={4}
+            maxLength={OTP_LENGTH}
+            autoComplete="one-time-code"
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/[^\d]/g, ""))}
-            placeholder="----"
+            placeholder={"-".repeat(OTP_LENGTH)}
           />
           {error && <p className="text-xs text-danger">{error}</p>}
           <div className="flex gap-2">
