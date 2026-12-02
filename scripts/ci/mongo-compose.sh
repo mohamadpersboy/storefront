@@ -10,8 +10,27 @@ BASE="-f $REPO/docker-compose.mongo.yml --env-file $STOREFRONT_DIR/mongo.compose
 CI="-f $REPO/docker-compose.mongo.yml -f $REPO/docker-compose.mongo.ci.yml --env-file $STOREFRONT_DIR/mongo.compose.env"
 SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
 step() { echo; echo "######## $*"; }
-on_fail() { echo "---- docker logs (last 80 lines) ----"; docker logs --tail 80 storefront-mongo 2>&1 || true; }
-trap 'rc=$?; [ $rc -ne 0 ] && on_fail; exit $rc' EXIT
+ALL_LOG="${RUNNER_TEMP:-/tmp}/mongo-compose-all.log"
+exec > >(tee "$ALL_LOG") 2>&1
+# On failure: surface the last lines as GitHub annotations (readable through the API, no log download needed).
+annotate() { python3 - "$1" "$2" <<'PY'
+import sys
+title, path = sys.argv[1], sys.argv[2]
+try: lines = open(path, errors="replace").read().splitlines()[-40:]
+except Exception as e: lines = [str(e)]
+msg = "\n".join(l[:300] for l in lines).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+print("::error title=%s::%s" % (title, msg[:6000]))
+PY
+}
+on_exit() {
+  rc=$?
+  if [ $rc -ne 0 ]; then
+    sleep 1; annotate "mongo-compose: last output (exit $rc)" "$ALL_LOG"
+    docker logs --tail 40 storefront-mongo > "$ALL_LOG.mongo" 2>&1 || true; annotate "mongo-compose: mongod container log" "$ALL_LOG.mongo"
+  fi
+  exit $rc
+}
+trap on_exit EXIT
 wait_healthy() { for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-mongo 2>/dev/null)" = healthy ] && return 0; sleep 3; done; return 1; }
 
 step "0. sizing formula fixtures"; bash scripts/vps/test-mongo-sizing.sh
