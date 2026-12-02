@@ -68,3 +68,12 @@ docker compose $BASE up -d --force-recreate mongo; wait_healthy
 sudo env STOREFRONT_DIR="$STOREFRONT_DIR" REHEARSAL=1 SEED=1 NEGATIVE_TEST=1 DOCS=25 OUT_DIR="$RUNNER_TEMP/rehearsal-out" MONGO_SECRETS_ENV="$STOREFRONT_DIR/secrets/mongo.secrets.env" bash scripts/mongo/rehearse.sh | tee /tmp/rehearsal.txt
 { echo "### Mongo compose rehearsal"; echo '```'; grep -E "^rehearsal|manifest:|dump:|restore:|SUMMARY|RESULT|NEGATIVE|REHEARSAL" /tmp/rehearsal.txt; cat /tmp/lock-measure.txt; echo '```'; } >> "$SUMMARY"
 echo; echo "mongo-compose: ALL STEPS PASSED"
+# Evidence as an annotation (notice), readable through the API even when the run is green.
+sleep 1; python3 - "$ALL_LOG" <<'PY'
+import re, sys
+lines = open(sys.argv[1], errors="replace").read().splitlines()
+keep = re.compile(r"^INFO  (mongod version|image|volume)|^PASS  (WiredTiger|oplog|authorization|keyFile|replSet|rs |hello|data survives|after a crash|no published|docker network|container is attached|27017|runs as|read-only|memory limit|all capabilities)|RESULT:|SUMMARY|lock-measure|^manifest:|^dump:|^restore:|NEGATIVE|^DIFF|Tests +\d|Test Files|collections=|\[seed\]|^OK   .*unique indexes|WalletTransaction\.idempotencyKey|content_checksums|REHEARSAL RESULT")
+out = [l[:240] for l in lines if keep.search(l)]
+msg = "\n".join(out[-60:]).replace("%", "%25").replace("\n", "%0A")
+print("::notice title=mongo-compose evidence::%s" % msg[:9000])
+PY
