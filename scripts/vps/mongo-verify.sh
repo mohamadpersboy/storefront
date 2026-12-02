@@ -64,8 +64,11 @@ if [ "$PERSIST" = 1 ]; then
   readm() { MONGO_MODE=read bash "$HERE/scripts/mongo/run-js.sh" marker.js 2>&1 | grep -q 'MARKER present'; }
   docker restart "$C" >/dev/null; wait_healthy && readm && pass "data survives docker restart" || fail "data after docker restart"
   docker stop -t 60 "$C" >/dev/null; docker start "$C" >/dev/null; wait_healthy && readm && pass "data survives clean stop/start (replica set re-elects itself, no re-initiate)" || fail "data after stop/start"
-  docker kill -s KILL "$C" >/dev/null; sleep 5
-  if wait_healthy 40 && readm; then pass "after SIGKILL (crash) Docker restarted it on its own (unless-stopped) and data survived"; else fail "crash recovery"; fi
+  # A real crash (OOM kill, segfault) is NOT a "manual stop", so the restart policy applies. `docker kill` IS treated as manual
+  # by Docker (policy ignored), so the crash is simulated by SIGKILL-ing the container's init process from the host.
+  PID="$(insp '{{.State.Pid}}')"; BEFORE="$(insp '{{.State.StartedAt}}')"
+  kill -9 "$PID"; sleep 5
+  if wait_healthy 40 && readm && [ "$(insp '{{.State.StartedAt}}')" != "$BEFORE" ]; then pass "after a crash (SIGKILL of mongod from the host) Docker restarted it on its own (unless-stopped), replica set healthy again, data survived"; else fail "crash recovery (not restarted or data lost)"; fi
   # shellcheck disable=SC2086
   docker compose $COMPOSE_ARGS up -d --force-recreate mongo >/dev/null 2>&1; wait_healthy 40 && readm && pass "data survives container re-creation (volume is separate from the container)" || fail "data after re-creation"
   echo "NOTE  a full VPS reboot / docker daemon restart was NOT performed (it would also restart the production app)."
