@@ -5138,3 +5138,115 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - ریسک باقی‌مانده: `Payment` برای `needsManualReview` ایندکس ندارد؛ کوئری Collection Scan می‌زند (ادمین‌محور و کم‌تکرار؛ ایندکس جزئی نیاز به تأیید Schema در فاز بعد دارد). ادغام دو کالکشن با پنجره محدود (۱۰۰۰) است.
 - NOT VERIFIED: رفتار Regex/ایندکس روی Mongo واقعی، ظاهر UI در مرورگر (فقط Build و تست منطق).
 
+---
+
+## فاز ۶ — MongoDB روی VPS (Dec 2026، Branch `docker-migration`)
+
+> وضعیت: همه چیز روی **Docker واقعی و Mongo 8.0.4 واقعی در CI (Node 24)** تأیید شد. اجرا روی خود VPS با ترمینال مالک است: **NOT VERIFIED** تا خروجی `scripts/vps/mongo-verify.sh` برسد.
+> هیچ سرویس Production به این Mongo وصل نیست. به `main`، دیتابیس زنده و DNS دست نخورد.
+> راهنمای گام‌به‌گام: `docs/MONGO-VPS-RUNBOOK.md`.
+
+### معماری
+- `docker-compose.mongo.yml`: سرویس `mongo` با Image پین‌شده `mongo:8.0.4` (روی VPS با Mirror آروان و بعد پین Digest با `mongo-setup.sh --pin-digest`).
+- `--auth` + `--keyFile` + Replica Set تک‌نود `rs0`. Member: `mongo:27017`.
+- **بدون `ports:`**. شبکه `storefront_db` با `internal: true` (نه انتشار پورت، نه اینترنت خروجی). برنامه (فاز ۹) به همین شبکه وصل می‌شود.
+- کانتینر: `user 999:999`، `read_only`، `cap_drop ALL`، `no-new-privileges`، `mem_limit`، `tmpfs /tmp`، `restart: unless-stopped`، `stop_grace_period 60s`، Healthcheck واقعی (`hello`: PRIMARY از `rs0`).
+- Volume: `storefront_mongo_data` و `storefront_mongo_config` (نام‌دار؛ مستقل از کانتینر). Oplog: ۱۰۲۴ MB.
+- Secrets روی VPS: `/opt/storefront/secrets/` (۰۷۰۰): `mongo-keyfile` (999:999، ۰۴۰۰) و `mongo.secrets.env` (۰۶۰۰، رمزهای تصادفی ۳۲ نویسه). مقدارهای غیرمحرمانه: `/opt/storefront/mongo.compose.env`. هیچ رمزی در Git، Compose، Env کانتینر یا Log نیست.
+- `docker-compose.mongo.ci.yml`: فقط CI (انتشار روی `127.0.0.1` برای Runner). هرگز روی VPS.
+
+### کاربران و دسترسی (Bootstrap ایدمپوتنت: `docker/mongo/bootstrap.js`)
+| کاربر | نقش | دسترسی |
+|-------|-----|--------|
+| `mongo_root` | `root` | فقط مدیریت/تمرین؛ برنامه هرگز استفاده نمی‌کند |
+| `storefront_app` | `storefrontApp` (سفارشی) | فقط DB برنامه: `find insert update remove createCollection createIndex listCollections listIndexes collStats dbStats killCursors`. بدون Drop/Rename/کاربر/DB دیگر/admin/serverStatus |
+| `storefront_backup` | `backup` (داخلی) | خواندن؛ `mongodump --oplog` کل Instance کار می‌کند؛ نوشتن/ساخت Index/حذف رد می‌شود |
+- اثبات (۳۰ بررسی مثبت/منفی، `docker/mongo/verify-access.js`، در CI و Sandbox): بدون ورود هیچ چیز؛ Transaction کاربر برنامه Commit و Rollback می‌شود؛ ارتقای دسترسی رد می‌شود.
+- **همه تست‌های Integration (۴۶ + ۳ سبد) با کاربر `storefront_app` پاس شدند.** تنها چیزی که رد شد `serverStatus` در کد *تست* بود (شمارنده Transaction)؛ تست‌ها حالا از اتصال نظارتی جدا (`INTEGRATION_STATS_URI`) می‌خوانند.
+
+### اندازه Cache (از RAM واقعی، نه حدس)
+- `scripts/vps/mongo-sizing.sh`: `budget = RAM − OS(1024) − app(1536) − edge(512) − mongod دیگر روی میزبان`؛ `cache = floor_0.25( 0.5 × (budget − 1 GiB) )`؛ `mem_limit = cache + 1 GiB`. تست با `/proc` ساختگی: `scripts/vps/test-mongo-sizing.sh` (۶ سناریو، با اعداد VPS).
+- روی VPS (۹.۷ GiB): اگر `mongod` میزبان Cache تنظیم‌شده نداشته باشد، تا ≈۴.۳۵ GB رشد می‌کند و حالت محافظه‌کارانه فقط **۰.۲۵ GB** برای Mongo جدید می‌گذارد. با `MONGO_SIZING_MODE=measured` (RSS فعلی) بیشتر می‌شود. **تصمیم مالک لازم است** بعد از دیدن خروجی واقعی اسکریپت (محدود کردن `mongod` میزبان، آزاد کردن RAM یا افزودن RAM).
+
+### Transaction — یافته و اصلاح
+- **باگ (روی Mongo واقعی بازتولید شد):** `runInTransaction` هر خطای `code === 20` را «Standalone» فرض می‌کرد و تابع را **بدون Session دوباره اجرا می‌کرد** (۲ بار اجرا، اثر ماندگار خارج از Transaction).
+- **اصلاح:** Fallback فقط با پیام مشخص Standalone **و** Topology بدون Replica Set؛ در هر حالت دیگر Rollback و بالا رفتن خطا؛ تشخیص Topology ناموفق = Fail-closed. با `REQUIRE_MONGO_TRANSACTIONS=1` (برای Production) هیچ Fallback‌ای نیست. تست: `transaction.test.ts` (۷) و `transaction-no-fallback.itest.ts` (۴، Mongo واقعی).
+- **ارزیابی مجدد ریسک پذیرفته‌شده فاز ۵ (کرش بین کسر و ثبت برداشت):** `withdrawal.itest.ts` (۶، Mongo واقعی): کسر و درخواست در یک Transaction؛ ValidationError واقعی و خطای دلخواه بعد از کسر ⇒ Rollback کامل؛ Transaction رهاشده و **`kill -9` واقعی وسط Transaction** ⇒ هیچ کسر یا درخواستی ماندگار نمی‌شود. بعد از کرش، نوشتن بعدی روی همان سند: ۶ ms (Mongo 8.3.7) و ۱ ms (8.0.4 در CI). **نتیجه: ریسک روی Replica Set بسته است**؛ باقی‌مانده فقط Standalone بدون `REQUIRE_MONGO_TRANSACTIONS`.
+
+### تمرین Migration/Restore (فقط داده مصنوعی)
+- `scripts/mongo/rehearse.sh` (+ `docker/mongo/*.js`): Seed مصنوعی (۴۳ Collection، ۸۲ Index، ۱۰۷۸ سند؛ فارسی، انواع عددی، تاریخ، ObjectId) ← پیش‌بررسی Index و تکراری‌ها ← Manifest (کاربر Backup) ← `mongodump` ← `mongorestore` ← مقایسه ← **تست منفی** (خرابی عمدی باید شناسایی شود).
+- مقایسه: تعداد دقیق هر Collection، امضای Indexها، ۳ سند اول و آخر، و **چک‌سام SHA-256 کل محتوای هر Collection** (`dbHash` استفاده نشد: نقش `backup` آن را ندارد و روی Atlas رایگان نیست).
+- نتیجه CI (Mongo 8.0.4): `collections_ok=43/43`، ۱۰۷۸ سند، ۲۵۸ نمونه، ۴۳ چک‌سام برابر، `RESULT: IDENTICAL`؛ تست منفی ۶ تفاوت را گرفت. Dump ۰.۲ s، Restore ۱.۱ s (حجم مصنوعی کوچک؛ زمان Cutover واقعی باید روی نسخه تمرینی داده واقعی اندازه‌گیری شود).
+- Guardهای سخت: `REHEARSAL=1`؛ Atlas/SRV همیشه رد؛ نام DB باید `*_rehearsal_src` / `*_rehearsal_dst` باشد؛ رمز Dump/Restore فقط از فایل ۰۶۰۰ در `tmpfs` (نه argv).
+
+### Indexها
+- فایل طلایی `docker/mongo/schema-indexes.json` از مدل‌های واقعی (۴۳ Collection، ۲۹ Unique) با تست Drift (`schema-indexes.test.ts`). منبع Seeder و `check-indexes.js`.
+- `WalletTransaction.idempotencyKey` = Unique **جزئی** فقط برای String (`$type: string`)؛ چند سند بدون کلید مجازند (اثبات‌شده).
+- پیش‌بررسی تکراری قبل از Unique Index: `check-indexes.js` (روی Mongo واقعی: `digitalReceipt` و `idempotencyKey` تکراری را می‌گیرد و اسناد بدون کلید را درست نادیده می‌گیرد).
+- `autoIndex`: `connect.ts` پیش‌فرض Mongoose (روشن) را دارد؛ برنامه با `createIndex` در Startup ساخته می‌شود (نقش برنامه آن را دارد). پیشنهاد (بدون تغییر): بعد از Restore داده واقعی، `check-indexes.js` اجرا شود.
+
+### پیشنهادها (تغییر داده نشد؛ نیازمند تأیید)
+- `Payment.needsManualReview`: ایندکس ندارد ⇒ نمای D4 روی `payments` Collection Scan می‌زند. پیشنهاد: Index جزئی `{needsManualReview:1, updatedAt:-1}` با `partialFilterExpression {needsManualReview:true}` (مثل `wallettopups`).
+- پنجره ۱۰۰۰ رکوردی D4: برای صف بزرگ‌تر، صفحه‌بندی با Cursor (`updatedAt`,`_id`) به‌جای `skip` پنجره‌ای.
+
+### وضعیت CI و Preflight
+- CI شاخه روی Node 24: `quality`، `integration` (Mongo 8.0.4 واقعی)، `mongo-compose` (Compose واقعی) و `image` سبز.
+- ۳ تست Skip‌شده: `get-or-create-cart.integration.test.ts` (نیاز به `CART_INTEGRATION_MONGODB_URI`)؛ در CI و Compose اجرا و ۳/۳ پاس شد.
+- **دو شکست CI فاز ۵ پیدا و رفع شد:** (۱) Gitleaks: UUID فیکسچر در تست با نام `KEY` ← مثبت کاذب؛ تست اصلاح و `.gitleaksignore` با دو اثر انگشت بازبینی‌شده. (۲) Trivy: CVE تازه `zlib1g` چون کش GHA لایه `apt-get upgrade` را قدیمی نگه می‌داشت ← `ARG APT_REFRESH` روزانه.
+- `npm audit` همین Branch: وابستگی‌های Production **۰**؛ همه (کل درخت): ۱ Critical (`cross-spawn`)، ۳ High (`brace-expansion`، `js-yaml`، `vite`)، ۹ Moderate؛ همه ابزار Dev (Lint/Test). عدد ۴۴ Dependabot مربوط به Branch پیش‌فرض است و تعمیم داده نشد. وابستگی‌ای به‌روز نشد.
+
+### باقی‌مانده / NOT VERIFIED
+- اجرای `mongo-setup/bootstrap/verify` روی خود VPS (شامل Cache واقعی، شبکه واقعی، Mirror آروان، Pin Digest).
+- Persistence بعد از **Reboot کامل VPS** یا Restart Docker (عمداً اجرا نمی‌شود؛ برنامه Production هم Restart می‌شود).
+- زمان Dump/Restore روی داده واقعی/تمرینی بزرگ.
+- هیچ تماس با Atlas یا Production.
+
+---
+
+## فاز ۶ — MongoDB روی VPS (Dec 2026، Branch `docker-migration`)
+
+> وضعیت: **کد، Compose و اسکریپت‌ها آماده و روی Docker واقعی (CI، `mongo:8.0.4`، Node 24) تأیید شده‌اند.**
+> اجرا روی خودِ VPS با ترمینال مالک است (Runbook: `docs/MONGO-VPS-RUNBOOK.md`) و تا چسباندن خروجی آن **NOT VERIFIED** است.
+> هیچ سرویسی به این Mongo وصل نشده؛ Atlas/Production دست نخورده؛ Cutover و فاز ۷ شروع نشده.
+
+### ساخته‌شده
+- `docker-compose.mongo.yml`: Image پین‌شده (`MONGO_IMAGE`)، `--auth`، `--keyFile`، `rs0` تک‌نود، **بدون `ports:`**، شبکه `storefront_db` با `internal: true`، Volume نام‌دار `storefront_mongo_data`، کاربر `999:999`، `cap_drop: ALL`، `read_only`، `no-new-privileges`، `mem_limit`، Healthcheck واقعی (فقط وقتی PRIMARY `rs0` است)، `restart: unless-stopped`.
+- `docker-compose.mongo.ci.yml`: فقط CI (انتشار روی `127.0.0.1`). هرگز روی VPS.
+- `scripts/vps/mongo-sizing.sh`: `wiredTigerCacheSizeGB` را از RAM واقعی و `mongod`های دیگر میزبان محاسبه می‌کند (همه ورودی‌ها چاپ می‌شود). تست فرمول: `test-mongo-sizing.sh`.
+- `scripts/vps/mongo-setup.sh`: Keyfile (`400`، `999:999`)، رمزهای تصادفی (`600`، root)، `mongo.compose.env` (غیر Secret). ایدمپوتنت؛ رمزی چاپ نمی‌کند.
+- `scripts/vps/mongo-bootstrap.sh` + `docker/mongo/bootstrap.js`: `rs.initiate`، کاربر Root، نقش حداقلی `storefrontApp`، کاربر `storefront_app` و `storefront_backup`. رمزها فقط از stdin. ایدمپوتنت (همگام‌سازی رمز/نقش)؛ با رمز Root اشتباه FATAL.
+- `scripts/vps/mongo-verify.sh [--persistence]`: سخت‌سازی (پورت، شبکه، مجوز فایل‌ها، Capability)، حقایق Runtime، دسترسی‌ها، Transaction/Rollback، و Persistence.
+- `scripts/mongo/rehearse.sh`: تمرین Migration (Seed مصنوعی ← پیش‌بررسی ← Manifest ← `mongodump` ← `mongorestore` ← مقایسه ← تست منفی). Guard: Atlas/SRV رد می‌شود؛ نام DB باید `*_rehearsal_src/dst`.
+- `docker/mongo/*.js` (mongosh): `seed-synthetic`، `check-indexes`، `migrate-manifest` (شمارش، Index، نمونه‌ها، **sha256 کل محتوا**)، `verify-access`، `runtime-facts`، `marker`، `damage-copy`.
+- `docker/mongo/schema-indexes.json` (فایل طلایی از مدل‌های واقعی؛ تست Drift در `src/models/__tests__/schema-indexes.test.ts`): ۴۳ Collection، ۸۲ Index، ۲۹ Unique.
+- CI: Job `mongo-compose` (`scripts/ci/mongo-compose.sh`) روی Docker واقعی.
+
+### نقش‌ها
+- `storefrontApp` (سفارشی): `find, insert, update, remove, createCollection, createIndex, listCollections, listIndexes, collStats, dbStats, killCursors` فقط روی DB برنامه. **رد می‌شود:** `drop*`، `rename*`، DBهای دیگر، `admin`/`local`، ساخت کاربر، افزایش دسترسی، `serverStatus`.
+- `storefront_backup`: نقش داخلی `backup` (فقط‌خواندنی؛ `mongodump --oplog` کل Instance تأیید شد). **رد می‌شود:** نوشتن، `createIndex`، `drop`، ساخت کاربر. `dbHash` را ندارد؛ مقایسه با sha256 سمت کلاینت انجام می‌شود.
+
+### کشف و رفع باگ (اول بازتولید روی Mongo واقعی)
+- `runInTransaction` هر خطای `code === 20` را «Mongo Standalone» می‌پنداشت و تابع را **دوباره بدون Session** اجرا می‌کرد (روی `rs0` اجرا ۲ بار، اثر ناقص ماندگار). اکنون: Fallback فقط با پیام مشخص Standalone **و** Topology غیر Replica Set؛ با `REQUIRE_MONGO_TRANSACTIONS=1` (Production) هرگز؛ تشخیص ناموفق = Fail-closed. تست: `transaction-no-fallback.itest.ts` (Mongo واقعی) و `db/transaction.test.ts`.
+- ریسک پذیرفته‌شده فاز ۵ (کرش بین کسر و ثبت برداشت): با `rs0` بسته شد. `withdrawal.itest.ts`: Commit واقعی، `ValidationError` واقعی بعد از کسر، Transaction رهاشده و `kill -9` واقعی پروسه وسط Transaction ← صفر اثر ماندگار. اندازه‌گیری: بعد از کرش، نوشتن روی همان سند ۱ تا ۶ ms معطل شد (۸.۰.۴ و ۸.۳.۷).
+- CI فاز ۵: Gitleaks (فیکسچر تست با نام `KEY`، مثبت کاذب؛ `.gitleaksignore` با اثر انگشت بازبینی‌شده) و Trivy (لایه `apt-get upgrade` از کش GHA قدیمی می‌ماند ← `ARG APT_REFRESH` روزانه).
+
+### نتایج Mongo واقعی (CI، `mongo:8.0.4`)
+- Replica Set `rs0`: ۱ عضو، PRIMARY؛ `authorization` فعال؛ `keyFile` فعال؛ Cache 0.50 GiB (برابر مقدار تنظیمی)؛ Oplog 1024 MB.
+- Persistence: `docker restart`، Stop/Start، کرش (SIGKILL از میزبان؛ Docker خودش دوباره بالا آورد)، بازسازی کانتینر ← داده سالم.
+  نکته: `docker kill` برای Docker «توقف دستی» است و سیاست Restart را اعمال نمی‌کند؛ کرش واقعی (OOM) اعمال می‌کند.
+- همه تست‌های Integration (۸ فایل) با کاربر **حداقلی** `storefront_app` (نه Root).
+- تمرین Migration (داده مصنوعی ۱٬۰۷۸ سند): ۴۳/۴۳ Collection یکسان؛ شمارش، Indexها، ۲۵۸ سند نمونه و sha256 هر ۴۳ Collection برابر؛ تست منفی هر سه نوع خرابی را شناسایی کرد.
+
+### Index
+- `WalletTransaction.idempotencyKey`: Unique **جزئی** (`$type: string`) تأیید شد؛ چند سند بدون کلید مجازند.
+- پیش‌بررسی تکراری برای هر ۲۹ Unique Index (با احترام به `partialFilterExpression`). ابزار روی داده تکراری عمدی تست و درست گزارش داد.
+- `autoIndex`: Mongoose پیش‌فرض (روشن)؛ برنامه با `createIndex` نقش خود Index می‌سازد (تأیید شد).
+- **پیشنهاد (اعمال نشده، نیازمند تأیید):** Index جزئی `{needsManualReview:1, updatedAt:-1}` روی `payments` (مشابه `wallettopups`)؛ سقف پنجره ۱۰۰۰ نمای D4 با صفحه‌بندی Cursor. فعلاً کوئری `payments` Collection Scan است.
+
+### باز / NOT VERIFIED
+- اجرای کل Runbook روی VPS (پورت‌ها، شبکه، مجوز، Cache از RAM واقعی، Persistence، Reboot).
+- **تصمیم Cache:** اگر `mongod` میزبان تنظیم Cache ندارد، در حالت محافظه‌کارانه فقط ۰.۲۵ GB می‌ماند (اعداد واقعی را `mongo-sizing.sh` روی VPS می‌دهد).
+- Reboot کامل VPS و Restart خود Docker (برنامه Production را هم Restart می‌کند؛ در پنجره تعمیر).
+- نسخه Sandbox (8.3.7) با Production (8.0.4) فرق دارد؛ شواهد رسمی از CI روی 8.0.4 است.
+- تصمیم‌های بازِ D2، D3، D5، D6 دست‌نخورده.
+
