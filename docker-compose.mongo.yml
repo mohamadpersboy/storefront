@@ -1,0 +1,62 @@
+# Phase 6 — MongoDB for the storefront. NOT connected to the production app yet (Phase 9 wires the app to the `db` network).
+#
+#   docker compose -f docker-compose.mongo.yml --env-file /opt/storefront/mongo.compose.env up -d
+#   sudo bash scripts/vps/mongo-bootstrap.sh        # one-time + idempotent: replica set rs0, root/app/backup users
+#
+# - Pinned image, auth + keyFile + replica set rs0, single node (a transaction needs a replica set).
+# - NO `ports:` on purpose. The `db` network is `internal: true`: no published ports, no outbound internet for mongod.
+#   The (future) app container joins `storefront_db` to reach `mongo:27017`.
+# - The keyFile is bind-mounted read-only from the host (owner 999:999, mode 0400). No password is in this file or in env.
+# - Values come from mongo.compose.env (NON-secret: image, cache size, memory limit). Secrets live in secrets/ (0700).
+name: storefront-mongo
+
+services:
+  mongo:
+    image: ${MONGO_IMAGE:?run scripts/vps/mongo-setup.sh first}
+    container_name: storefront-mongo
+    restart: unless-stopped
+    user: "999:999"
+    command:
+      - mongod
+      - --replSet=rs0
+      - --keyFile=/etc/mongo/keyfile
+      - --auth
+      - --bind_ip_all
+      - --port=27017
+      - --wiredTigerCacheSizeGB=${MONGO_WT_CACHE_GB:?run scripts/vps/mongo-setup.sh first}
+      - --oplogSize=${MONGO_OPLOG_MB:-1024}
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ${MONGO_KEYFILE:?run scripts/vps/mongo-setup.sh first}:/etc/mongo/keyfile:ro
+    tmpfs:
+      - /tmp
+    networks: [db]
+    mem_limit: ${MONGO_MEM_LIMIT:?run scripts/vps/mongo-setup.sh first}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      nofile: { soft: 64000, hard: 64000 }
+    stop_grace_period: 60s
+    healthcheck:
+      # hello is allowed without login; healthy only when this node is the writable PRIMARY of rs0
+      test: ["CMD", "mongosh", "--quiet", "--port", "27017", "--eval", "const h = db.hello(); if (!(h.isWritablePrimary && h.setName === 'rs0')) quit(1)"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+volumes:
+  mongo_data:
+    name: storefront_mongo_data
+  mongo_config:
+    name: storefront_mongo_config
+
+networks:
+  db:
+    name: storefront_db
+    internal: true

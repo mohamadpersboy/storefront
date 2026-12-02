@@ -1,0 +1,10 @@
+# CI ONLY (never on the VPS): lets the GitHub runner reach the otherwise internal Mongo on 127.0.0.1:27017
+# so the integration tests can run on the host. The production file has no `ports:` at all.
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:27017:27017"
+    networks: [db, ci_host]
+networks:
+  ci_host:
+    name: storefront_ci_host

@@ -1,0 +1,855 @@
+{
+  "generatedFrom": "src/models/*.ts",
+  "collections": {
+    "aboutus": {
+      "model": "AboutUs",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "activitylogs": {
+      "model": "ActivityLog",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "action": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "actor": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "createdAt": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "addresses": {
+      "model": "Address",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "amazingoffers": {
+      "model": "AmazingOffer",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "endAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "productId": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "variantId": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "banks": {
+      "model": "Bank",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "banners": {
+      "model": "Banner",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "brands": {
+      "model": "Brand",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "slug": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "cardaccounts": {
+      "model": "CardAccount",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "bank": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "carts": {
+      "model": "Cart",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "categories": {
+      "model": "Category",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "parentId": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "slug": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "checks": {
+      "model": "Check",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "bank": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "dueDate": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "receiver": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "sayadiId": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "cities": {
+      "model": "City",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "province": 1,
+            "name": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "colors": {
+      "model": "Color",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "name": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "contactus": {
+      "model": "ContactUs",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "counters": {
+      "model": "Counter",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "key": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "couponredemptions": {
+      "model": "CouponRedemption",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "coupon": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "order": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "coupons": {
+      "model": "Coupon",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "expiresAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "couponuserusages": {
+      "model": "CouponUserUsage",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "coupon": 1,
+            "user": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "customerbankaccounts": {
+      "model": "CustomerBankAccount",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "discountsettings": {
+      "model": "DiscountSettings",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "faqs": {
+      "model": "Faq",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "favorites": {
+      "model": "Favorite",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1,
+            "product": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "notificationreads": {
+      "model": "NotificationRead",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1,
+            "notification": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "user": 1,
+            "readAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "notifications": {
+      "model": "Notification",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "audience": 1,
+            "createdAt": -1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "audience": 1,
+            "status": 1,
+            "publishAt": -1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "dedupeKey": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "dedupeKey": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "key": {
+            "user": 1,
+            "status": 1,
+            "publishAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "orders": {
+      "model": "Order",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "customer": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "orderNumber": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "otps": {
+      "model": "Otp",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "expiresAt": 1
+          },
+          "options": {
+            "expireAfterSeconds": 0
+          }
+        },
+        {
+          "key": {
+            "phoneNumber": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "paymentlinks": {
+      "model": "PaymentLink",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "order": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "token": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "payments": {
+      "model": "Payment",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "authority": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "check": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "digitalReceipt": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "digitalReceipt": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "key": {
+            "order": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "posterminals": {
+      "model": "PosTerminal",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "bank": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "products": {
+      "model": "Product",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "brand": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "category": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "deletedAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "slug": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "sortOrder": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "title": "text"
+          },
+          "options": {}
+        }
+      ]
+    },
+    "provinces": {
+      "model": "Province",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "code": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "referrals": {
+      "model": "Referral",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "invitee": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "referrer": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "referralsettings": {
+      "model": "ReferralSettings",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "reviews": {
+      "model": "Review",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "product": 1,
+            "status": 1,
+            "createdAt": -1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1,
+            "createdAt": -1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "user": 1,
+            "createdAt": -1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "user": 1,
+            "product": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "deletedAt": {
+                "$type": "null"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "shippingsettings": {
+      "model": "ShippingSettings",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "sociallinks": {
+      "model": "SocialLinks",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "systemflags": {
+      "model": "SystemFlag",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "key": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "terms": {
+      "model": "Terms",
+      "autoIndex": null,
+      "indexes": []
+    },
+    "users": {
+      "model": "User",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "deletedAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "phoneNumber": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "referralCode": 1
+          },
+          "options": {
+            "unique": true,
+            "sparse": true
+          }
+        },
+        {
+          "key": {
+            "role": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "wallets": {
+      "model": "Wallet",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
+    "wallettopups": {
+      "model": "WalletTopup",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "authority": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "digitalReceipt": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "digitalReceipt": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "key": {
+            "needsManualReview": 1,
+            "createdAt": -1
+          },
+          "options": {
+            "partialFilterExpression": {
+              "needsManualReview": true
+            }
+          }
+        },
+        {
+          "key": {
+            "status": 1,
+            "createdAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "status": 1,
+            "lastReconcileAt": 1,
+            "createdAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "wallettransactions": {
+      "model": "WalletTransaction",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "idempotencyKey": 1
+          },
+          "options": {
+            "unique": true,
+            "partialFilterExpression": {
+              "idempotencyKey": {
+                "$type": "string"
+              }
+            }
+          }
+        },
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "wallet": 1
+          },
+          "options": {}
+        }
+      ]
+    },
+    "withdrawalrequests": {
+      "model": "WithdrawalRequest",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "status": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "user": 1
+          },
+          "options": {}
+        }
+      ]
+    }
+  }
+}

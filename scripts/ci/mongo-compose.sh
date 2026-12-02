@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Phase 6 CI — brings up the REAL docker-compose.mongo.yml on a real Docker daemon and proves it end to end:
+# setup scripts -> compose -> bootstrap -> hardening/persistence checks -> integration tests as the least-privilege
+# app user -> migration rehearsal with a negative test. The same scripts are what the VPS runs.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+REPO="$PWD"; export STOREFRONT_DIR="${STOREFRONT_DIR:-${RUNNER_TEMP:-/tmp}/storefront}"
+IMAGE_TAG="${MONGO_IMAGE:-mongo:8.0.4}"; IMAGE_TAG="${IMAGE_TAG#mongo:}"
+BASE="-f $REPO/docker-compose.mongo.yml --env-file $STOREFRONT_DIR/mongo.compose.env"
+CI="-f $REPO/docker-compose.mongo.yml -f $REPO/docker-compose.mongo.ci.yml --env-file $STOREFRONT_DIR/mongo.compose.env"
+SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/null}"
+step() { echo; echo "######## $*"; }
+on_fail() { echo "---- docker logs (last 80 lines) ----"; docker logs --tail 80 storefront-mongo 2>&1 || true; }
+trap 'rc=$?; [ $rc -ne 0 ] && on_fail; exit $rc' EXIT
+wait_healthy() { for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-mongo 2>/dev/null)" = healthy ] && return 0; sleep 3; done; return 1; }
+
+step "0. sizing formula fixtures"; bash scripts/vps/test-mongo-sizing.sh
+step "1. mongo-setup (secrets, keyfile, compose env)"
+sudo -E env FORCE_CACHE_GB=0.5 MONGO_APP_DB=carpet_integration_test bash scripts/vps/mongo-setup.sh --dir "$STOREFRONT_DIR" --version "$IMAGE_TAG"
+sudo -E stat -c '%a %u:%g %n' "$STOREFRONT_DIR/secrets/mongo-keyfile"
+step "2. the production compose file publishes NO ports and the network is internal"
+docker compose $BASE config --format json | python3 -c "
+import json,sys
+c=json.load(sys.stdin); m=c['services']['mongo']
+assert not m.get('ports'), 'ports must not be published: %r' % m.get('ports')
+assert c['networks']['db'].get('internal') is True, 'db network must be internal'
+print('config OK: no ports, internal network, image', m['image'])"
+step "3. up (production topology) + bootstrap"
+docker compose $BASE up -d
+sudo -E bash scripts/vps/mongo-bootstrap.sh
+step "4. verify (hardening, runtime facts, access, transactions) + persistence (stop/start, SIGKILL, re-create)"
+sudo -E env COMPOSE_ARGS="$BASE" bash scripts/vps/mongo-verify.sh --persistence
+step "5. switch to the CI override (loopback publish only for the runner) — same volume, so this also re-proves persistence"
+docker compose $CI up -d --force-recreate mongo; wait_healthy
+grep -q ' mongo$' /etc/hosts || echo "127.0.0.1 mongo" | sudo tee -a /etc/hosts >/dev/null
+APP_PW="$(sudo sed -n 's/^MONGO_APP_PASSWORD=//p' "$STOREFRONT_DIR/secrets/mongo.secrets.env")"; ROOT_PW="$(sudo sed -n 's/^MONGO_ROOT_PASSWORD=//p' "$STOREFRONT_DIR/secrets/mongo.secrets.env")"
+echo "::add-mask::$APP_PW"; echo "::add-mask::$ROOT_PW"
+export MONGODB_URI="mongodb://storefront_app:${APP_PW}@127.0.0.1:27017/carpet_integration_test?replicaSet=rs0&authSource=admin"
+export CART_INTEGRATION_MONGODB_URI="$MONGODB_URI" ZARINPAL_MODE=sandbox
+export INTEGRATION_STATS_URI="mongodb://mongo_root:${ROOT_PW}@127.0.0.1:27017/admin?replicaSet=rs0&authSource=admin"
+step "6. ALL integration tests as the LEAST-PRIVILEGE app user (storefront_app) on auth + keyfile + rs0"
+npm run test:integration -- --reporter=default
+npx vitest run src/lib/cart/get-or-create-cart.integration.test.ts
+step "7. crash lock measurement (kill -9 in the middle of a transaction)"
+node scripts/mongo/lock-measure.mjs | tee /tmp/lock-measure.txt
+step "8. migration rehearsal: synthetic data -> dump (backup user) -> restore -> verify -> negative test"
+docker compose $BASE up -d --force-recreate mongo; wait_healthy
+sudo -E env REHEARSAL=1 SEED=1 NEGATIVE_TEST=1 DOCS=25 OUT_DIR="$RUNNER_TEMP/rehearsal-out" MONGO_SECRETS_ENV="$STOREFRONT_DIR/secrets/mongo.secrets.env" bash scripts/mongo/rehearse.sh | tee /tmp/rehearsal.txt
+{ echo "### Mongo compose rehearsal"; echo '```'; grep -E "^rehearsal|manifest:|dump:|restore:|SUMMARY|RESULT|NEGATIVE|REHEARSAL" /tmp/rehearsal.txt; cat /tmp/lock-measure.txt; echo '```'; } >> "$SUMMARY"
+echo; echo "mongo-compose: ALL STEPS PASSED"
