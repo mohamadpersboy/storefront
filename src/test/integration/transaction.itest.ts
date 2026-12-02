@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import mongoose from "mongoose";
+import { txStats } from "./tx-stats";
 import { connectToDatabase } from "@/lib/db/connect";
 import { runInTransaction } from "@/lib/db/transaction";
 
@@ -13,13 +14,6 @@ const A = "tx_probe_a";
 const B = "tx_probe_b";
 const col = (name: string) => mongoose.connection.collection(name);
 
-async function txStats() {
-  const s = await mongoose.connection.db!.admin().command({ serverStatus: 1 });
-  return {
-    committed: Number(s.transactions.totalCommitted),
-    aborted: Number(s.transactions.totalAborted),
-  };
-}
 
 beforeAll(async () => {
   await connectToDatabase();
