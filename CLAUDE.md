@@ -5250,3 +5250,35 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - نسخه Sandbox (8.3.7) با Production (8.0.4) فرق دارد؛ شواهد رسمی از CI روی 8.0.4 است.
 - تصمیم‌های بازِ D2، D3، D5، D6 دست‌نخورده.
 
+---
+
+## فاز ۶.۱ — VPS Preflight و آمادگی نهایی (Dec 2026، Branch `docker-migration`)
+
+> فقط بررسی، تحلیل و آماده‌سازی. هیچ تغییری روی VPS، Production یا دیتابیس زنده. من به VPS دسترسی ندارم؛ بخش‌های «روی VPS» با ترمینال مالک اجرا می‌شوند (`docs/MONGO-VPS-RUNBOOK.md`).
+
+### ساخته‌شده
+- `scripts/vps/preflight.sh`: گزارش **فقط‌خواندنی** VPS (سیستم، RAM، `mongod` میزبان فقط از `/proc`/Config/حجم داده، Docker، دیسک، شبکه، Firewall، پورت‌ها، Mirror). Pull نمی‌کند، چیزی نمی‌سازد. تست: `test-preflight-mirror.sh` (Registry ساختگی)؛ CI آن را روی Docker و Docker Hub واقعی اجرا و «هیچ تغییری در Docker نداد» را ثابت می‌کند.
+- `mongo-sizing.sh`: حالت `bounded` (سقف = ۴× حجم داده + ۰.۵ GiB) کنار `conservative` (پیش‌فرض) و `measured`. فرمول با اعداد VPS تست شده (۸ سناریو).
+- باگ رفع‌شده: `mongo-setup.sh --resize` پین Digest و Mirror را به `mongo:8.0.4` برمی‌گرداند. اکنون Image حفظ می‌شود مگر `--version/--registry` صریح باشد. تست: `test-mongo-setup.sh` (۱۲ مورد).
+- `docker/mongo/cleanup-rehearsal.js`: فقط DBهای `*_rehearsal_src/dst` (پیش‌فرض فقط فهرست).
+- `docs/MONGO-VPS-RUNBOOK.md`: مراحل A تا J با «تغییر روی VPS»، معیار توقف و بازگشت.
+- `src/test/integration/manual-review.itest.ts`: نمای D4 روی **Mongo واقعی** (Regex، `$not`، Sort، Count) ۶/۶.
+
+### وضعیت D1 و D4 (فاز ۵.۱)
+- **D1 (OTP ۶ رقمی): کامل.** `OTP_LENGTH=6` یک منبع؛ ۴۴ تست؛ E2E در CI با Placeholder ۶ خط‌تیره پاس. باقی: متن قالب پیامک در پنل sms.ir (NOT VERIFIED).
+- **D4 (نمای فقط‌خواندنی): کامل در کد.** ۴۰ تست Fake + ۶ تست Mongo واقعی، Build، مسیر در منو. باقی: نمایش در مرورگر (NOT VERIFIED).
+
+### تحلیل پیشنهادها (اندازه‌گیری روی Mongo واقعی؛ اعمال نشده)
+- **Index `payments`** (۲۰۰ هزار سند، ۲۰ علامت‌دار): `find` نمای D4 ۱۲۸ ms ← ۴.۶ ms؛ ۸ شمارش خلاصه ۷۸۶ ms ← ۱۸ ms؛ Index ۲۰ KB. فقط طرح `{needsManualReview:1, updatedAt:-1, _id:-1}` با `partialFilterExpression:{needsManualReview:true}` کمک می‌کند؛ طرح بدون `needsManualReview` در کلید برای شمارش‌ها بی‌اثر بود.
+- **Cursor Pagination:** با Index، پنجره ۱۰۰۰ ارزان است (حداکثر ۲٬۰۰۰ سند). اولویت پایین؛ فقط اگر علامت‌دارها از ۱۰۰۰ بگذرند (که خودش حادثه است).
+- **`autoIndex`:** با داده تکراری، ساخت Unique Index با `E11000` رد می‌شود و **بی‌صدا** می‌ماند: Index وجود ندارد و DB سومین تکراری را می‌پذیرد (مثلاً `digitalReceipt`، `idempotencyKey`). راه: پیش‌بررسی (موجود) + مرحله صریح `check-indexes.js` در Deploy؛ در صورت تأیید `autoIndex:false`. ساخت ۸۲ Index روی DB تازه ≈ ۵۴۴ ms.
+- **وابستگی CI:** `mongo-compose` در ۳.۳ تا ۳.۸ دقیقه تمام می‌شود، هم‌زمان با `quality`؛ `needs` فقط ۶ تا ۲۴ ثانیه به انتشار `image` اضافه می‌کند.
+
+### تصحیح گزارش قبل
+- `live-restore` روشن است: Restart خود Docker کانتینرها را نمی‌خواباند. فقط Reboot کامل VPS اختلال دارد.
+- CI برای Commit مستندات فاز ۶ (`bd9ed23`) موفق شد.
+
+### NOT VERIFIED
+- هر چه فقط روی VPS قابل اثبات است (RAM و `mongod` میزبان، Docker، دیسک، Firewall، Mirror آروان، Preflight واقعی).
+- متن قالب sms.ir؛ ظاهر UI در مرورگر.
+

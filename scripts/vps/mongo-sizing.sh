@@ -6,7 +6,9 @@
 #   budget = MemTotal - OS/Docker reserve - app reserve - edge reserve - OTHER mongod processes already on the host
 #   cache  = floor_to_0.25GB( 0.5 * (budget - 1 GiB) ), clamped to [0.25, 8]      mem_limit = cache + 1 GiB (connections, sorts, oplog)
 # "conservative" (default) counts another host mongod at its POTENTIAL size (its configured/default cache + 0.5 GiB),
-# because its cache grows when data grows; MONGO_SIZING_MODE=measured counts only its current RSS.
+# because its cache grows when data grows; MONGO_SIZING_MODE=measured counts only its current RSS;
+# MONGO_SIZING_MODE=bounded counts max(RSS, min(potential, 4 x its on-disk data + 0.5 GiB)): a WiredTiger cache cannot hold
+# more than the data it serves (compressed data expands ~2-4x in memory), so a small database cannot fill a 4 GB cache.
 # Overrides: RESERVE_OS_MB(1024) RESERVE_APP_MB(1536) RESERVE_EDGE_MB(512) FORCE_CACHE_GB (CI/tests only)
 set -euo pipefail
 PROC="${PROC_ROOT:-/proc}"   # PROC_ROOT only for the fixture tests
@@ -33,8 +35,16 @@ for d in "$PROC"/[0-9]*; do
   src="configured"
   if [ -z "$cache_gb" ]; then cache_gb="$(awk -v t="$TOTAL_MB" 'BEGIN{c=0.5*(t/1024-1); if(c<0.25)c=0.25; printf "%.2f", c}')"; src="DEFAULT (50% of RAM-1GiB; nothing configured)"; fi
   potential_mb=$(awk -v c="$cache_gb" 'BEGIN{printf "%d", c*1024+512}')
-  use_mb=$potential_mb; [ "$MODE" = "measured" ] && use_mb=$rss_mb
-  say "host mongod pid $pid: RSS ${rss_mb} MiB, WT cache ${cache_gb} GB ($src) -> potential ${potential_mb} MiB, counted ${use_mb} MiB [${MODE}]"
+  dbpath="$(printf '%s' "$args" | sed -n 's/.*--dbpath[= ]\([^ ]*\).*/\1/p')"
+  if [ -z "$dbpath" ]; then cfg2="$(printf '%s' "$args" | sed -n 's/.*\(--config\|-f\)[= ]\([^ ]*\).*/\2/p')"; [ -n "$cfg2" ] && [ -r "$cfg2" ] && dbpath="$(sed -n 's/^[[:space:]]*dbPath:[[:space:]]*\([^ #]*\).*/\1/p' "$cfg2" | head -1)"; fi
+  data_mb=""; [ -n "$dbpath" ] && [ -d "$dbpath" ] && data_mb="$(du -sm "$dbpath" 2>/dev/null | cut -f1)"
+  use_mb=$potential_mb
+  if [ "$MODE" = "measured" ]; then use_mb=$rss_mb
+  elif [ "$MODE" = "bounded" ]; then
+    if [ -n "$data_mb" ]; then use_mb=$(awk -v p="$potential_mb" -v d="$data_mb" -v r="$rss_mb" 'BEGIN{b=4*d+512; if(b>p)b=p; if(b<r)b=r; printf "%d", b}')
+    else say "  (data size of the host mongod unreadable: run as root; falling back to potential)"; fi
+  fi
+  say "host mongod pid $pid: RSS ${rss_mb} MiB, data ${data_mb:-unknown} MiB, WT cache ${cache_gb} GB ($src) -> potential ${potential_mb} MiB, counted ${use_mb} MiB [${MODE}]"
   OTHER_MB=$(( OTHER_MB + use_mb ))
 done
 [ "$OTHER_MB" -gt 0 ] || say "no other host mongod found"
