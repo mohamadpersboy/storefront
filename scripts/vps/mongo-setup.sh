@@ -11,9 +11,9 @@
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
 HERE="$(cd "$(dirname "$0")" && pwd)"
-DIR="${STOREFRONT_DIR:-/opt/storefront}"; VERSION="8.0.4"; REGISTRY=""; RESIZE=0; PIN=0
+DIR="${STOREFRONT_DIR:-/opt/storefront}"; VERSION="8.0.4"; REGISTRY=""; RESIZE=0; PIN=0; EXPLICIT_IMAGE=0
 while [ $# -gt 0 ]; do case "$1" in
-  --version) VERSION="$2"; shift;; --registry) REGISTRY="$2"; shift;; --dir) DIR="$2"; shift;;
+  --version) VERSION="$2"; EXPLICIT_IMAGE=1; shift;; --registry) REGISTRY="$2"; EXPLICIT_IMAGE=1; shift;; --dir) DIR="$2"; shift;;
   --resize) RESIZE=1;; --pin-digest) PIN=1;; *) echo "unknown option $1" >&2; exit 1;; esac; shift; done
 SEC="$DIR/secrets"; ENVF="$DIR/mongo.compose.env"
 install -d -m 0755 "$DIR"; install -d -m 0700 "$SEC"
@@ -45,11 +45,14 @@ else echo "secrets file exists (kept)"; fi
 chown root:root "$SEC/mongo.secrets.env"; chmod 0600 "$SEC/mongo.secrets.env"
 
 if [ ! -f "$ENVF" ] || [ "$RESIZE" = 1 ]; then
+  IMAGE="${REGISTRY}mongo:${VERSION}"
+  # --resize must NOT undo the mirror prefix or the digest pin: keep the existing image unless --version/--registry was given.
+  if [ -f "$ENVF" ] && [ "$EXPLICIT_IMAGE" = 0 ]; then prev="$(sed -n 's/^MONGO_IMAGE=//p' "$ENVF")"; [ -n "$prev" ] && IMAGE="$prev"; fi
   SIZING="$(bash "$HERE/mongo-sizing.sh")"          # report goes to stderr, KEY=VALUE to stdout
   cache="$(sed -n 's/^MONGO_WT_CACHE_GB=//p' <<<"$SIZING")"; limit="$(sed -n 's/^MONGO_MEM_LIMIT=//p' <<<"$SIZING")"
   {
     echo "# NON-secret compose values (generated $(date -u +%FT%TZ)). Re-run with --resize after RAM or neighbours change."
-    echo "MONGO_IMAGE=${REGISTRY}mongo:${VERSION}"
+    echo "MONGO_IMAGE=${IMAGE}"
     echo "MONGO_WT_CACHE_GB=$cache"; echo "MONGO_MEM_LIMIT=$limit"; echo "MONGO_OPLOG_MB=1024"
     echo "MONGO_KEYFILE=$SEC/mongo-keyfile"
   } > "$ENVF"; chmod 0644 "$ENVF"; echo "compose env written: $ENVF"
