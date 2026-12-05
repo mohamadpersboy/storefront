@@ -4,7 +4,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")/../.." && pwd)"; PORT="${PORT:-18765}"; T="$(mktemp -d)"
 cleanup() { [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null || true; rm -rf "$T"; }; trap cleanup EXIT
-python3 - "$PORT" <<'PY' &
+REQ_LOG="$T/req.log" python3 - "$PORT" <<'PY' &
 import json, sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 PORT = int(sys.argv[1]); BLOB = b"x" * 3_000_000
@@ -12,8 +12,13 @@ IDX = {"manifests": [{"digest": "sha256:attest", "platform": {"os": "unknown", "
                      {"digest": "sha256:arm", "platform": {"os": "linux", "architecture": "arm64"}},
                      {"digest": "sha256:amd64", "platform": {"os": "linux", "architecture": "amd64"}}]}
 MAN = {"layers": [{"digest": "sha256:small", "size": 1000}, {"digest": "sha256:big", "size": len(BLOB)}]}
+import os
+REQ_LOG = os.environ.get("REQ_LOG", "")
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
+    def handle_one_request(self):
+        super().handle_one_request()
+        if REQ_LOG and getattr(self, "path", None): open(REQ_LOG, "a").write(self.command + " " + self.path + (" RANGE" if self.headers.get("Range") else "") + "\n")
     def send(self, code, body=b"", ctype="application/json", extra=()):
         self.send_response(code); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body)))
         for k, v in extra: self.send_header(k, v)
@@ -34,14 +39,28 @@ class H(BaseHTTPRequestHandler):
 HTTPServer(("127.0.0.1", PORT), H).serve_forever()
 PY
 SRV=$!; sleep 1
-OUT="$(PREFLIGHT_OUT="$T/r.txt" bash "$HERE/scripts/vps/preflight.sh" --mirror "127.0.0.1:$PORT" --http 2>&1)"
-sec="$(printf '%s\n' "$OUT" | sed -n '/8. IMAGE MIRROR/,/9. SUMMARY/p')"
+export PREFLIGHT_DIR="$T/priv"; mkdir -m 700 "$T/priv"
+run() { PREFLIGHT_DIR="$T/priv" bash "$HERE/scripts/vps/preflight.sh" --mirror "127.0.0.1:$PORT" --http --no-probe "$@" 2>&1; }
+sect() { printf '%s\n' "$1" | sed -n '/8. IMAGE MIRROR/,/9. SUMMARY/p'; }
 fail=0
-chk() { if printf '%s' "$sec" | grep -qE "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
-chk "401 + WWW-Authenticate discovered"            "HTTP/1.0 401|HTTP/1.1 401"
-chk "anonymous token obtained"                      "token: obtained"
-chk "manifest digest read from HEAD"                "sha256:index123"
-chk "linux/amd64 chosen (not arm64/attestation)"    "linux/amd64 image: 2 layers"
-chk "largest layer found (2 MiB)"                   "largest layer 2 MiB"
-chk "range download works (HTTP 206, 20 MiB capped)" "http=206 downloaded=3000000B"
+chk() { if printf '%s' "$2" | grep -qE "$3"; then echo "PASS  $1"; else echo "FAIL  $1"; fail=1; fi; }
+
+: > "$T/req.log"; OUT1="$(run)"; sec1="$(sect "$OUT1")"
+echo "== default run: metadata only =="
+chk "401 + WWW-Authenticate discovered"            "$sec1" "HTTP/1.0 401|HTTP/1.1 401"
+chk "anonymous pull authorization obtained"       "$sec1" "anonymous pull authorization: obtained"
+chk "manifest digest read from HEAD"               "$sec1" "sha256:index123"
+chk "linux/amd64 chosen (not arm64/attestation)"   "$sec1" "linux/amd64 image: 2 layers"
+chk "largest layer found (2 MiB)"                  "$sec1" "largest layer 2 MiB"
+chk "8. layer download is skipped by default"      "$sec1" "layer download speed test: skipped \\(default\\)"
+if grep -q '/blobs/' "$T/req.log"; then echo "FAIL  8b. the default run sent a /blobs/ request"; fail=1; else echo "PASS  8b. the default run sent NO /blobs/ request (registry saw: $(wc -l < "$T/req.log") metadata requests)"; fi
+if printf '%s' "$OUT1" | grep -q 'SYNTH\|T0KEN'; then echo "FAIL  the auth value was printed"; fail=1; else echo "PASS  the anonymous auth value is never printed"; fi
+
+: > "$T/req.log"; OUT2="$(run --blob-test)"; sec2="$(sect "$OUT2")"
+echo "== --blob-test: one ranged layer download, discarded =="
+chk "10. range download works (HTTP 206)"          "$sec2" "http=206 downloaded=3000000B"
+n="$(grep -c '/blobs/.* RANGE' "$T/req.log")"; [ "$n" = 1 ] && echo "PASS  exactly one ranged blob request was made" || { echo "FAIL  blob requests with Range: $n"; fail=1; }
+: > "$T/req.log"; OUT3="$(run --no-mirror)"
+chk "--no-mirror skips every registry request"     "$(sect "$OUT3")" "skipped \\(--no-mirror"
+[ ! -s "$T/req.log" ] && echo "PASS  --no-mirror: the registry saw zero requests" || { echo "FAIL  --no-mirror still contacted the registry"; fail=1; }
 exit $fail

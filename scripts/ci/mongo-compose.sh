@@ -35,12 +35,18 @@ trap on_exit EXIT
 wait_healthy() { for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-mongo 2>/dev/null)" = healthy ] && return 0; sleep 3; done; return 1; }
 
 step "0. sizing formula fixtures + setup-script regression tests"; bash scripts/vps/test-mongo-sizing.sh; sudo bash scripts/vps/test-mongo-setup.sh
-step "0b. preflight (READ-ONLY) on a real Docker host against the real Docker Hub registry; fixture test of the registry logic"
+step "0b. preflight hardening tests (synthetic credentials) + registry fixture test"
+bash scripts/vps/test-preflight-hardening.sh
 bash scripts/vps/test-preflight-mirror.sh
+step "0c. preflight on a REAL Docker host and the REAL Docker Hub registry: defaults first, then the opt-in checks"
 BEFORE="$(docker ps -aq | wc -l) $(docker volume ls -q | wc -l) $(docker network ls -q | wc -l)"
-sudo env PREFLIGHT_OUT="${RUNNER_TEMP:-/tmp}/preflight.txt" bash scripts/vps/preflight.sh --mirror registry-1.docker.io --image-tag "$IMAGE_TAG"
+echo "---- default run (no compose check, no layer download, no SSH probe) ----"
+sudo bash scripts/vps/preflight.sh --mirror registry-1.docker.io --image-tag "$IMAGE_TAG"
+echo "---- opt-in run (--compose-check --blob-test) ----"
+sudo bash scripts/vps/preflight.sh --mirror registry-1.docker.io --image-tag "$IMAGE_TAG" --compose-check --blob-test --no-probe
 AFTER="$(docker ps -aq | wc -l) $(docker volume ls -q | wc -l) $(docker network ls -q | wc -l)"
 [ "$BEFORE" = "$AFTER" ] && echo "PASS  preflight changed nothing (containers/volumes/networks: $BEFORE -> $AFTER)" || { echo "FAIL  preflight changed docker state: $BEFORE -> $AFTER"; exit 1; }
+sudo sh -c 'for f in /root/vps-preflight/preflight-*.txt; do [ "$(stat -c %a "$f")" = 600 ] || { echo "FAIL  report mode of $f"; exit 1; }; done; echo "PASS  every report is mode 0600 outside the repository"'
 step "1. mongo-setup (secrets, keyfile, compose env)"
 sudo env FORCE_CACHE_GB=0.5 MONGO_APP_DB=carpet_integration_test bash scripts/vps/mongo-setup.sh --dir "$STOREFRONT_DIR" --version "$IMAGE_TAG"
 sudo stat -c '%a %u:%g %n' "$STOREFRONT_DIR/secrets/mongo-keyfile"
@@ -78,7 +84,7 @@ echo; echo "mongo-compose: ALL STEPS PASSED"
 sleep 1; python3 - "$ALL_LOG" <<'PY'
 import re, sys
 lines = open(sys.argv[1], errors="replace").read().splitlines()
-keep = re.compile(r"^INFO  (mongod version|image|volume)|^PASS  (WiredTiger|oplog|authorization|keyFile|replSet|rs |hello|data survives|after a crash|no published|docker network|container is attached|27017|runs as|read-only|memory limit|all capabilities)|RESULT:|SUMMARY|lock-measure|^manifest:|^dump:|^restore:|NEGATIVE|^DIFF|Tests +\d|Test Files|collections=|token:|docker-content-digest|linux/amd64 image|http=206|speed=|CONFLICT|ok: no|exit=0|LiveRestore|preflight changed|PASS  (401|anonymous|manifest|linux/amd64|largest|range)|\[seed\]|^OK   .*unique indexes|WalletTransaction\.idempotencyKey|content_checksums|REHEARSAL RESULT")
+keep = re.compile(r"^INFO  (mongod version|image|volume)|^PASS  (WiredTiger|oplog|authorization|keyFile|replSet|rs |hello|data survives|after a crash|no published|docker network|container is attached|27017|runs as|read-only|memory limit|all capabilities)|RESULT:|SUMMARY|lock-measure|^manifest:|^dump:|^restore:|NEGATIVE|^DIFF|Tests +\d|Test Files|collections=|anonymous pull authorization|docker-content-digest|linux/amd64 image|http=206|speed=|CONFLICT|ok: no|exit=0|LiveRestore|preflight changed|PASS  (401|anonymous|manifest|linux/amd64|largest|range|[0-9]+\\.|[a-z0-9]+\\. )|PASS  every report|skipped \\(default\\)|\[seed\]|^OK   .*unique indexes|WalletTransaction\.idempotencyKey|content_checksums|REHEARSAL RESULT")
 out = [l[:240] for l in lines if keep.search(l)]
 msg = "\n".join(out[-60:]).replace("%", "%25").replace("\n", "%0A")
 print("::notice title=mongo-compose evidence::%s" % msg[:9000])

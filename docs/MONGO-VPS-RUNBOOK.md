@@ -20,7 +20,7 @@
 ## نمای کلی مراحل
 | مرحله | چه می‌کند | تغییر روی VPS | اختلال برای Production |
 |---|---|---|---|
-| A | Preflight | **هیچ** (فقط‌خواندنی) | ندارد |
+| A | Preflight سخت‌شده | یک فایل گزارش `0600` در `/root/vps-preflight/` | ندارد |
 | B | محاسبه Cache | **هیچ** (من محاسبه می‌کنم) | ندارد |
 | C | `vm.max_map_count` (اختیاری) | یک تنظیم کرنل | ندارد |
 | D | فایل‌ها و Secretها | فایل زیر `/opt/storefront` | ندارد |
@@ -33,17 +33,57 @@
 
 ---
 
-## مرحله A — Preflight (فقط‌خواندنی)
+## مرحله A — Preflight سخت‌شده (فقط‌خواندنی)
+**دستور دقیق (امن‌ترین پیش‌فرض):**
 ```bash
-cd /opt/storefront/repo && sudo git pull --ff-only
-sudo bash scripts/vps/preflight.sh
+sudo bash /opt/storefront/repo/scripts/vps/preflight.sh
 ```
-- نمی‌سازد، حذف نمی‌کند، Pull نمی‌کند، به `mongod` میزبان وصل نمی‌شود.
-- خروجی در `./preflight-<زمان>.txt` (مجوز `0600`) ذخیره می‌شود. IP سرور در آن هست؛ رمز ندارد.
-- Mirror دیگر: `--mirror HOST`. بدون تست شبکه: `--no-mirror`.
+- گزارش در `/root/vps-preflight/preflight-<زمان>.txt` ذخیره می‌شود (پوشه `0700`، فایل `0600`، **خارج از Git**). خواندنش: `sudo cat /root/vps-preflight/preflight-*.txt`.
+- نمی‌سازد، حذف نمی‌کند، Pull نمی‌کند، به `mongod` میزبان **وصل نمی‌شود**، `/opt/storefront/secrets` را **نمی‌خواند**، Environment را **چاپ نمی‌کند**.
 
-**معیار توقف:** `CONFLICT:` برای نام کانتینر/شبکه/Volume، یا `exit=` غیر صفر برای بررسی Compose.
-**چه بفرستم:** کل خروجی (می‌توانی بخش ۹ را جدا بفرستی).
+### گزینه‌ها و پیش‌فرض‌ها
+| گزینه | پیش‌فرض | اثر |
+|---|---|---|
+| `--compose-check` | **خاموش** | اجرای `docker compose config -q` با مقدار ساختگی (فقط بررسی نحو؛ به Daemon و شبکه کاری ندارد) |
+| `--blob-test` | **خاموش** | دانلود ۲۰ MiB از بزرگ‌ترین لایه Image و دور ریختن آن، برای برآورد سرعت. **Pull نیست** و چیزی ذخیره نمی‌شود |
+| `--probe-ports 80,443` | `80,443,3000,27017` | پورت‌های تست اتصال TCP. **پورت ۲۲ هرگز تست نمی‌شود** مگر اینکه صریح بنویسی |
+| `--no-probe` | — | هیچ تست اتصالی نمی‌فرستد |
+| `--no-mirror` | — | هیچ درخواستی به Registry نمی‌فرستد |
+| `--mirror HOST` / `--image-tag TAG` | `docker.arvancloud.ir` / `8.0.4` | Registry و تگ |
+| `--print-report-path` | — | فقط مسیر گزارش را چاپ می‌کند و هیچ‌چیز نمی‌نویسد |
+
+### محل گزارش
+- پیش‌فرض: `/root/vps-preflight/` (کاربر غیر root: `~/.local/state/vps-preflight/`). `PREFLIGHT_DIR=<پوشه>` پوشه و `PREFLIGHT_OUT=<فایل>` فایل را عوض می‌کند.
+- مسیر صریح فقط وقتی پذیرفته می‌شود که: مطلق باشد، **داخل هیچ مخزن Git نباشد**، پوشه‌اش برای گروه یا دیگران قابل نوشتن نباشد (پس `/tmp` رد می‌شود)، مالکش root یا خودت باشد، فایل **از قبل وجود نداشته باشد** و Symlink نباشد. هیچ فایلی بازنویسی نمی‌شود.
+- مجوز فایل بعد از ساخت `0600` بررسی و چاپ می‌شود.
+
+### اثر شبکه‌ای (خارجی)
+- **Registry** (مگر `--no-mirror`): `GET /v2/`، یک درخواست احراز هویت ناشناس (بدون هیچ Credential)، و دریافت Manifest. با `--blob-test` یک `GET` Range برای ۲۰ MiB.
+- **تست اتصال:** یک SYN به `<IP عمومی خودِ سرور>:<پورت>` و بستن فوری؛ هیچ داده‌ای نمی‌فرستد. ممکن است در لاگ Firewall یا IDS دیده شود. روی ۸۰ و ۴۴۳ ممکن است یک خط خطای «اتصال بدون درخواست» در لاگ وب‌سرور بنویسد. (۲۲ به این دلیل پیش‌فرض نیست: یک خط `preauth` در لاگ SSH می‌نویسد و ممکن است برای `fail2ban` رویداد بسازد.)
+- هیچ‌چیز دیگری از سرور خارج نمی‌شود.
+
+### تضمین‌های امنیتی
+- **پروسه‌ها:** فقط PID، کاربر، نام فایل اجرایی (`comm`)، RSS، CPU و Thread. **هیچ آرگومان خط فرمانی چاپ نمی‌شود.**
+- **`mongod` میزبان:** فقط مقدار `--dbpath`، `--port`، `--bind_ip`، `--wiredTigerCacheSizeGB`، `--replSet`، `--config` و فقط وقتی شکل بی‌خطر دارند (حروف، رقم، `. / , : - _`). تعداد بقیه آرگومان‌ها چاپ می‌شود، نه خودشان. کلیدهای مجاز Config: `dbPath`، `cacheSizeGB`، `bindIp`، `bindIpAll`، `port`، `authorization`، `engine`، `replSetName`، `oplogSizeMB`، `enabled`.
+- **`/etc/docker/daemon.json`:** هرگز خام چاپ نمی‌شود. فقط فیلدهای تأییدشده (`live-restore`، `log-driver`، `log-opts.max-size/max-file`، `storage-driver`، `data-root`، `iptables` و…). Mirrorها فقط `scheme://host`. بقیه کلیدها **فقط نام** (مثلاً `proxies`، `auths`) بدون مقدار.
+- **شبکه ایمنی:** کل خروجی از یک فیلتر عبور می‌کند که Credential در URI، مقدار `token/password/secret/api-key` و هدر `Bearer/Basic` را `***` می‌کند. این فیلتر **لایه دوم** است، نه کنترل اصلی.
+
+### محدودیت‌ها (صادقانه)
+- فیلتر Regex هر شکل ممکن Secret را نمی‌گیرد؛ به همین دلیل Allowlist کنترل اصلی است.
+- خروجی شامل IP سرور، نام کانتینرها، شبکه‌ها و Volumeها و پورت‌های شنود است. **قبل از چسباندن در چت یک‌بار بخوانش.**
+- `docker compose version` و `docker info` اجرا می‌شوند (فقط خواندن). `docker stats` چند ثانیه طول می‌کشد.
+- فقط یک بار اجرا و Snapshot است؛ مصرف در اوج بار را نشان نمی‌دهد.
+- فایل Config و حجم پوشه داده `mongod` میزبان (فقط اندازه) خوانده می‌شود؛ به خود Mongo هیچ اتصالی نیست.
+
+### گزینه‌های اختیاری (فقط با تأیید من)
+```bash
+sudo bash /opt/storefront/repo/scripts/vps/preflight.sh --compose-check          # بررسی نحو Compose
+sudo bash /opt/storefront/repo/scripts/vps/preflight.sh --blob-test              # تست سرعت دانلود
+sudo bash /opt/storefront/repo/scripts/vps/preflight.sh --probe-ports 80,443     # فهرست دلخواه پورت
+```
+
+**معیار توقف:** `CONFLICT:` برای نام کانتینر/شبکه/Volume، یا `exit=` غیر صفر برای بررسی Compose (اگر فعال شد).
+**چه بفرستم:** کل گزارش (بخش ۹ را می‌توانی جدا بفرستی).
 
 ## مرحله B — محاسبه Cache (بدون تغییر)
 - من از بخش ۲، ۳ و ۴ خروجی A استفاده می‌کنم. سه دید چاپ می‌شود:

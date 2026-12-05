@@ -5282,3 +5282,11 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - هر چه فقط روی VPS قابل اثبات است (RAM و `mongod` میزبان، Docker، دیسک، Firewall، Mirror آروان، Preflight واقعی).
 - متن قالب sms.ir؛ ظاهر UI در مرورگر.
 
+### فاز ۶.۱.۱ — سخت‌سازی Preflight (Dec 2026)
+- فقط کد/سند؛ روی VPS چیزی اجرا نشده. `scripts/vps/preflight.sh` بازنویسی شد: فهرست مجاز به‌جای Mask کردن Regex.
+- پروسه‌ها: فقط PID/کاربر/نام اجرایی/RSS/CPU. `mongod` میزبان: فقط Flagهای مجاز با الگوی بی‌خطر. `daemon.json`: فقط فیلدهای تأییدشده؛ بقیه فقط نام. فیلتر خروجی (URI، token/password، Bearer) به‌عنوان لایه دوم.
+- گزارش: پیش‌فرض `/root/vps-preflight/` (`0700`/`0600`)، خارج از Git؛ مسیر صریح فقط در پوشه خصوصی، بدون بازنویسی و Symlink.
+- پیش‌فرض **خاموش**: `--compose-check`، `--blob-test`. پورت ۲۲ هرگز تست نمی‌شود مگر صریح. `du` فقط `/opt/storefront/repo`.
+- تست‌ها با اعتبارنامه ساختگی: `test-preflight-hardening.sh` (۳۴ مورد، شامل Listener واقعی روی ۲۲)، `test-preflight-mirror.sh` (۱۲ مورد)؛ هر دو در CI.
+- NOT VERIFIED: اجرا روی VPS واقعی.
+
