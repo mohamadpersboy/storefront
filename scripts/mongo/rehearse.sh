@@ -41,6 +41,10 @@ step() { echo; echo "### $*"; }
 put_cfg() { printf 'uri: "mongodb://%s:%s@%s/?authSource=admin&replicaSet=%s"\n' "$1" "$2" "$HOSTS" "$RS" | $PREFIX sh -c 'umask 077; cat > /tmp/rehearse-cfg.yml'; }
 rm_cfg()  { $PREFIX sh -c 'rm -f /tmp/rehearse-cfg.yml' || true; }
 trap rm_cfg EXIT
+# Convert common termination signals into a normal exit so the EXIT trap removes the tmpfs credential file.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 echo "rehearsal $TS  src=$SRC_DB dst=$DST_DB hosts=$HOSTS"; T0=$(now)
 
