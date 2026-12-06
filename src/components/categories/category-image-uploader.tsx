@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { ImageCropModal } from "@/components/products/image-crop-modal";
-import { buildBlurDataUrl } from "@/lib/utils/build-blur-data-url";
+import { uploadImage } from "@/lib/media/upload-client";
 
 export interface CategoryImageValue {
   imageUrl: string | null;
@@ -15,7 +15,7 @@ export interface CategoryImageValue {
 /**
  * آپلودر تصویر اختیاری دسته‌بندی سطح اول — مربعی (۱:۱)، با همان
  * الگوی Crop محصولات (`ImageCropModal`، فقط با نسبت متفاوت) و همان
- * الگوی Mesh Blur بنرها (`buildBlurDataUrl`). فقط باید در فرم برای
+ * الگوی Mesh Blur بنرها (server-generated blur placeholder). فقط باید در فرم برای
  * دسته‌بندی‌های بدون والد (سطح اول) رندر شود — این کامپوننت خودش
  * این قانون را اجرا نمی‌کند، مسئولیت `category-form.tsx` است.
  */
@@ -47,38 +47,11 @@ export function CategoryImageUploader({
     setError(null);
 
     try {
-      const signRes = await fetch("/api/v1/uploads/sign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target: "category-image" }),
-      });
-      const signBody = await signRes.json();
-      if (!signRes.ok || !signBody.success) {
-        throw new Error(signBody.message ?? "خطا در آماده‌سازی آپلود");
-      }
-      const { timestamp, signature, apiKey, cloudName, folder } = signBody.data;
-
-      const formData = new FormData();
-      formData.append("file", blob);
-      formData.append("api_key", apiKey);
-      formData.append("timestamp", String(timestamp));
-      formData.append("signature", signature);
-      formData.append("folder", folder);
-
-      const uploadRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        { method: "POST", body: formData },
-      );
-      const uploadBody = await uploadRes.json();
-      if (!uploadRes.ok) {
-        throw new Error(uploadBody.error?.message ?? "آپلود تصویر ناموفق بود");
-      }
-
-      const imageBlurDataUrl = await buildBlurDataUrl(uploadBody.secure_url);
+      const uploaded = await uploadImage(blob, "category-image");
       onChange({
-        imageUrl: uploadBody.secure_url,
-        imagePublicId: uploadBody.public_id,
-        imageBlurDataUrl,
+        imageUrl: uploaded.url,
+        imagePublicId: uploaded.publicId,
+        imageBlurDataUrl: uploaded.imageBlurDataUrl ?? null,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "آپلود تصویر ناموفق بود");

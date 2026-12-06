@@ -310,7 +310,7 @@ Atomic کسر می‌شود؛ رد کردن آن را برمی‌گرداند.
 
 `GET`/`PATCH` بدنه: `{ title, content, imageUrl }`. `imageUrl`
 اختیاری (رشته خالی یا URL معتبر) — فعلاً فقط یک لینک ساده است، بدون
-آپلود اختصاصی به Cloudinary (خارج از Scope این کار).
+آپلود اختصاصی از طریق ParsPack media route (خارج از Scope این API).
 
 مدل Singleton `AboutUs` (`src/models/AboutUs.ts`)، دقیقاً الگوی
 `getSocialLinks()`/`getDiscountSettings()` — سند به‌صورت Atomic در
@@ -369,9 +369,8 @@ Check ↔ Payment ↔ Order (پرداخت ترکیبی سفارش‌ها با چ
 | POST | `/api/v1/banks` | `BANKS_MANAGE` |
 | PATCH | `/api/v1/banks/:id` | `BANKS_MANAGE` |
 
-بدنه: `{ name, logoUrl?, logoPublicId?, isActive? }`. لوگو از همان
-مکانیزم Signed Upload به Cloudinary پروژه استفاده می‌کند (پوشه
-`saghchi-carpet/banks`، جدا از پوشه محصولات).
+بدنه: `{ name, logoUrl?, logoPublicId?, isActive? }`. لوگو با Route
+`POST /api/v1/uploads` و هدف `bank-logo` در پوشه رسانهٔ بانک‌ها ذخیره می‌شود.
 
 مدل `Bank` (`src/models/Bank.ts`): `{ name (unique), logoUrl,
 logoPublicId, isActive, sortOrder }`. حذف (DELETE) ندارد — بانک با
@@ -453,7 +452,8 @@ UI: `/dashboard/checks` (لیست با Search/Filter/Pagination)،
 ## Environment Variables جدید این سند
 
 هیچ Environment Variable جدیدی برای Phase 1 مدیریت مالی لازم نبود —
-لوگوی بانک از همان متغیرهای Cloudinary موجود پروژه استفاده می‌کند.
+آپلود رسانه از متغیرهای `FTP_HOST`, `FTP_PORT`, `FTP_USER`,
+`FTP_PASSWORD`, `FTP_ROOT_DIR` و `FTP_PUBLIC_BASE_URL` استفاده می‌کند.
 
 برای بخش قبلی (Audit/Storefront prep)، به `.env.example` مراجعه کنید. خلاصه:
 
@@ -488,4 +488,4 @@ UI: `/dashboard/checks` (لیست با Search/Filter/Pagination)،
 `publishAt`/`expiresAt` در `manage` یا `YYYY-MM-DD` (تفسیر با Time Zone کسب‌وکار:
 شروع = ابتدای روز، پایان = انتهای روز) یا زمان کامل ISO هستند. `publishAt` ≤ اکنون
 هنگام انتشار به «اکنون» تبدیل می‌شود؛ بعد از زنده شدن اعلان، انتقال آن به آینده
-۴۲۲ می‌دهد. تصاویر داخل `content` فقط از `https://res.cloudinary.com`.
+۴۲۲ می‌دهد. تصاویر داخل `content` فقط از `https://media.saghatchi.ir`.

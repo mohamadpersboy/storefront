@@ -15,9 +15,9 @@ describe("sanitizeNotificationHtml (XSS)", () => {
 
   it("removes event handler attributes", () => {
     const out = sanitizeNotificationHtml(
-      '<img src="https://res.cloudinary.com/demo/a.png" onerror="alert(1)">',
+      '<img src="https://media.saghatchi.ir/demo/a.png" onerror="alert(1)">',
     );
-    expect(out).toContain('src="https://res.cloudinary.com/demo/a.png"');
+    expect(out).toContain('src="https://media.saghatchi.ir/demo/a.png"');
     expect(out).not.toContain("onerror");
   });
 
@@ -32,16 +32,16 @@ describe("sanitizeNotificationHtml (XSS)", () => {
     expect(sanitizeNotificationHtml('<img src="http://x.test/a.png">')).not.toContain("src=");
   });
 
-  it("allows images only from https://res.cloudinary.com", () => {
-    expect(sanitizeNotificationHtml('<img src="https://res.cloudinary.com/demo/image/upload/a.jpg">')).toContain(
+  it("allows images only from the site media host", () => {
+    expect(sanitizeNotificationHtml('<img src="https://media.saghatchi.ir/demo/a.jpg">')).toContain(
       "<img",
     );
     for (const src of [
       "https://example.com/image.jpg",
-      "http://res.cloudinary.com/demo/a.jpg",
-      "https://res.cloudinary.com.evil.test/a.jpg",
-      "https://evil.test/https://res.cloudinary.com/a.jpg",
-      "//res.cloudinary.com/a.jpg",
+      "http://media.saghatchi.ir/demo/a.jpg",
+      "https://media.saghatchi.ir.evil.test/a.jpg",
+      "https://evil.test/https://media.saghatchi.ir/a.jpg",
+      "//media.saghatchi.ir/a.jpg",
       "/local.jpg",
     ]) {
       expect(sanitizeNotificationHtml(`<p>x</p><img src="${src}">`)).toBe("<p>x</p>");

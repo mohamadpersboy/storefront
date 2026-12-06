@@ -24,10 +24,18 @@ const envSchema = z.object({
     .string()
     .min(32, "OTP_HASH_SECRET must be at least 32 chars"),
 
-  // Cloudinary
-  CLOUDINARY_CLOUD_NAME: z.string().min(1),
-  CLOUDINARY_API_KEY: z.string().min(1),
-  CLOUDINARY_API_SECRET: z.string().min(1),
+  // ParsPack FTP media storage. Plain FTP is the only supported transport.
+  FTP_HOST: z.string().min(1).refine((value) => !/[\r\n\0\s]/.test(value), "FTP_HOST is invalid"),
+  FTP_PORT: z.coerce.number().int().min(1).max(65535).default(21),
+  FTP_USER: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_USER contains invalid characters"),
+  FTP_PASSWORD: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_PASSWORD contains invalid characters"),
+  FTP_ROOT_DIR: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value) && !value.split("/").includes(".."), "FTP_ROOT_DIR is invalid"),
+  FTP_PUBLIC_BASE_URL: z.string().url().refine((value) => {
+    try {
+      const url = new URL(value);
+      return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
+    } catch { return false; }
+  }, "FTP_PUBLIC_BASE_URL must be a clean HTTPS URL"),
 
   // SMS.ir
   SMS_IR_API_KEY: z.string().min(1),
@@ -90,8 +98,8 @@ const envSchema = z.object({
   // عمداً NEXT_PUBLIC (نه یک متغیر Server-only مثل NESHAN_API_KEY):
   // ویجت نقشه Neshan (بر پایه Leaflet/MapLibre) برای گرفتن Tile ذاتاً
   // در مرورگر اجرا می‌شود و باید مستقیماً به این Key دسترسی داشته
-  // باشد؛ Proxy کردن هر درخواست Tile از سرور (مثل الگوی امضای
-  // Cloudinary) عملاً غیرقابل قبول است چون هر Pan/Zoom چند ده درخواست
+  // باشد؛ Proxy کردن هر درخواست Tile از سرور عملاً غیرقابل قبول است،
+  // چون هر Pan/Zoom چند ده درخواست
   // موازی می‌سازد و از سرورلس Vercel عبور دادنشان تأخیر و هزینه
   // غیرضروری اضافه می‌کند. مدل امنیتی Neshan برای همین دقیقاً طراحی
   // شده: Key توسط Referrer/Domain در پنل Neshan محدود می‌شود، نه با

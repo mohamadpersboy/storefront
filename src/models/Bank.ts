@@ -9,7 +9,7 @@ import mongoose, { Schema, type Model, type HydratedDocument } from "mongoose";
 export interface IBank {
   name: string;
   logoUrl: string | null;
-  logoPublicId: string | null; // Cloudinary public_id — needed to replace/delete the logo later
+  logoPublicId: string | null; // Media key, retained for possible later cleanup
   isActive: boolean;
   sortOrder: number;
   createdAt: Date;

@@ -21,10 +21,10 @@ describe("isSafeNotificationLink", () => {
 });
 
 describe("isSafeNotificationImageUrl", () => {
-  it("accepts only https Cloudinary URLs", () => {
-    expect(isSafeNotificationImageUrl("https://res.cloudinary.com/x.jpg")).toBe(true);
+  it("accepts only https media-host URLs", () => {
+    expect(isSafeNotificationImageUrl("https://media.saghatchi.ir/x.jpg")).toBe(true);
     expect(isSafeNotificationImageUrl("https://evil.test/a.jpg")).toBe(false);
-    expect(isSafeNotificationImageUrl("http://res.cloudinary.com/a.jpg")).toBe(false);
+    expect(isSafeNotificationImageUrl("http://media.saghatchi.ir/a.jpg")).toBe(false);
     expect(isSafeNotificationImageUrl("/local.jpg")).toBe(false);
   });
 });

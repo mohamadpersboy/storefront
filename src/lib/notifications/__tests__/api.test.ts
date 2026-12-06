@@ -242,18 +242,18 @@ describe("admin API — fix batch (server-side, not just frontend)", () => {
     expect(createNotification.mock.calls[0][0].expiresAt).toEqual(new Date("2026-10-02T20:29:59.999Z"));
   });
 
-  it("POST: rich-text images are limited to Cloudinary (external image removed server-side)", async () => {
+  it("POST: rich-text images are limited to FTP media storage (external image removed server-side)", async () => {
     await managePOST(
       json({
         ...body,
         content:
-          '<p>x</p><img src="https://example.com/a.jpg"><img src="https://res.cloudinary.com/demo/a.jpg"><img src="http://res.cloudinary.com/a.jpg">',
+          '<p>x</p><img src="https://example.com/a.jpg"><img src="https://media.saghatchi.ir/demo/a.jpg"><img src="http://media.saghatchi.ir/a.jpg">',
       }),
     );
     const stored = createNotification.mock.calls[0][0].content as string;
-    expect(stored).toContain("https://res.cloudinary.com/demo/a.jpg");
+    expect(stored).toContain("https://media.saghatchi.ir/demo/a.jpg");
     expect(stored).not.toContain("example.com");
-    expect(stored).not.toContain("http://res.cloudinary.com");
+    expect(stored).not.toContain("http://media.saghatchi.ir");
   });
 
   it("Low 3: PATCH cannot move a live notification's publishAt into the future (422, nothing saved)", async () => {

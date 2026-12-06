@@ -14,12 +14,12 @@ export function isSafeNotificationLink(value: string): boolean {
   }
 }
 
-/** تصویر شاخص اعلان فقط از Cloudinary پروژه (next/image فقط همین Host را مجاز می‌کند). */
+/** تصویر اعلان فقط از دامنه رسانهٔ سایت مجاز است. */
 export function isSafeNotificationImageUrl(value: string): boolean {
   if (value.length === 0 || value.length > 500) return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "res.cloudinary.com";
+    return url.protocol === "https:" && url.hostname === "media.saghatchi.ir";
   } catch {
     return false;
   }

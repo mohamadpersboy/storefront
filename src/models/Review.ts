@@ -20,7 +20,7 @@ import {
 export interface IReviewImage {
   url: string;
   publicId: string;
-  // ابعاد واقعی از Cloudinary Admin API — نه از Client.
+  // ابعاد واقعی از پردازش سرور/FTP — نه از Client.
   width: number;
   height: number;
 }

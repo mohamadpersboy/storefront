@@ -102,9 +102,9 @@ describe("createReview — verified buyer snapshot", () => {
 });
 
 describe("createReview — images", () => {
-  const img = [{ url: "https://res.cloudinary.com/test/image/upload/a.jpg", publicId: "a" }];
+  const img = [{ url: "https://media.saghatchi.ir/test/image/upload/a.jpg", publicId: "a" }];
 
-  it("rejects images from a non-buyer without touching Cloudinary", async () => {
+  it("rejects images from a non-buyer without touching FTP media storage", async () => {
     expect(await createReview(USER, input(img))).toMatchObject({ ok: false, status: 403 });
     expect(validateImages).not.toHaveBeenCalled();
   });
@@ -167,7 +167,7 @@ describe("delete", () => {
 
   it("does not fail the delete when image cleanup fails", async () => {
     reviewFindOneAndUpdate.mockResolvedValue({ id: RID, images: [{ publicId: "a" }] });
-    cleanup.mockRejectedValue(new Error("cloudinary down"));
+    cleanup.mockRejectedValue(new Error("FTP media storage unavailable"));
     expect((await deleteOwnReview(USER, RID)).ok).toBe(true);
   });
 

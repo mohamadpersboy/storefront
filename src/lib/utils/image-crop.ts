@@ -18,7 +18,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 /**
  * Crops `imageSrc` to the given pixel area and returns a JPEG Blob.
  * Used to enforce the 3:4 product image ratio (Master Prompt section
- * 42) before the file is uploaded to Cloudinary.
+ * 42) before the file is uploaded to the media storage API.
  */
 export async function getCroppedImageBlob(
   imageSrc: string,

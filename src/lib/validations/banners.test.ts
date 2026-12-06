@@ -4,7 +4,7 @@ import { createBannerSchema, updateBannerSchema } from "./banners";
 const validPayload = {
   title: "جشنواره پاییزه فرش",
   href: "/categories",
-  imageUrl: "https://res.cloudinary.com/demo/image/upload/banner.jpg",
+  imageUrl: "https://media.saghatchi.ir/demo/image/upload/banner.jpg",
   imagePublicId: "saghchi-carpet/banners/abc123",
 };
 

@@ -9,7 +9,7 @@ import {
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, "شناسه نامعتبر است");
 
-/** فقط url + publicId از Client قبول می‌شود؛ ابعاد را سرور از Cloudinary می‌خواند. */
+/** فقط url + publicId از Client قبول می‌شود؛ ابعاد را سرور از فایل FTP می‌خواند. */
 export const reviewImageInputSchema = z.object({
   url: z.string().trim().min(1, "آدرس تصویر لازم است").max(500),
   publicId: z.string().trim().min(1, "شناسه تصویر لازم است").max(300),

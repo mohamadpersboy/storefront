@@ -115,10 +115,10 @@ export default function RichTextEditor({
           aria-label="افزودن تصویر"
           className={btn(false)}
           onClick={() => {
-            const url = window.prompt("آدرس تصویر (فقط https://res.cloudinary.com)", "https://res.cloudinary.com/")?.trim();
+            const url = window.prompt("آدرس تصویر (فقط https://media.saghatchi.ir)", "https://media.saghatchi.ir/")?.trim();
             if (!url) return;
             if (!isSafeNotificationImageUrl(url)) {
-              window.alert("فقط تصویر آپلودشده در Cloudinary مجاز است");
+              window.alert("فقط تصویر آپلودشده در فضای رسانه سایت مجاز است");
               return;
             }
             editor.chain().focus().setImage({ src: url }).run();

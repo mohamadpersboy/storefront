@@ -52,7 +52,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 - **Vercel:** Build بدون `DOCKER_BUILD` همان قبلی است (`.next/standalone` ساخته نمی‌شود — اجرا و تأیید شد).
 - **Build Env:** مقادیر Dummy فقط در Stage `builder` با `ENV` هستند (به Runner نمی‌رسند). `NEXT_PUBLIC_NESHAN_API_KEY` و `NEXT_PUBLIC_APP_URL` در زمان Build داخل Bundle کلاینت Inline می‌شوند؛ Workflow آن‌ها را از Repository Variables (نه Secret) می‌گیرد. اگر Variable تنظیم نشود، Image مقدار Dummy می‌گیرد و نقشه کار نمی‌کند.
 - **ریسک شناخته‌شده:** صفحات ISR (`revalidate=60`) در Build با DB Dummy، خالی Prerender می‌شوند؛ اولین درخواست بعد از شروع Container محتوای خالی می‌بیند و تا بازسازی (با DB واقعی) همان می‌ماند. تصمیم لازم قبل از Cutover.
-- **Runtime Env:** همهٔ متغیرهای `.env.example` (به‌جز Cloudinary که تا حذف کامل لازم است) باید هنگام اجرای Container داده شوند؛ `env.ts` بدون آن‌ها Throw می‌کند.
+- **Runtime Env:** همهٔ متغیرهای `.env.example` (شامل تنظیمات FTP رسانه) باید هنگام اجرای Container داده شوند؛ `env.ts` بدون آن‌ها Throw می‌کند.
 - **NOT VERIFIED:** `docker build`/اجرای Container/کاربر Non-root/اندازه Image (Docker Hub از این محیط مسدود)، Push به GHCR و Visibility، ISR با DB واقعی، اسکن Git History (Clone سطحی).
 
 ---
@@ -5207,7 +5207,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 
 > وضعیت: **کد، Compose و اسکریپت‌ها آماده و روی Docker واقعی (CI، `mongo:8.0.4`، Node 24) تأیید شده‌اند.**
 > اجرا روی خودِ VPS با ترمینال مالک است (Runbook: `docs/MONGO-VPS-RUNBOOK.md`) و تا چسباندن خروجی آن **NOT VERIFIED** است.
-> هیچ سرویسی به این Mongo وصل نشده؛ Atlas/Production دست نخورده؛ Cutover و فاز ۷ شروع نشده.
+> هیچ سرویسی به این Mongo وصل نشده؛ Atlas/Production دست نخورده. دادهٔ Atlas طبق تصمیم مالک به VPS منتقل نمی‌شود؛ Cutover جداگانه است. پیاده‌سازی محلی فاز ۷ در ادامه ثبت شده.
 
 ### ساخته‌شده
 - `docker-compose.mongo.yml`: Image پین‌شده (`MONGO_IMAGE`)، `--auth`، `--keyFile`، `rs0` تک‌نود، **بدون `ports:`**، شبکه `storefront_db` با `internal: true`، Volume نام‌دار `storefront_mongo_data`، کاربر `999:999`، `cap_drop: ALL`، `read_only`، `no-new-privileges`، `mem_limit`، Healthcheck واقعی (فقط وقتی PRIMARY `rs0` است)، `restart: unless-stopped`.
@@ -5249,6 +5249,18 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - Reboot کامل VPS و Restart خود Docker (برنامه Production را هم Restart می‌کند؛ در پنجره تعمیر).
 - نسخه Sandbox (8.3.7) با Production (8.0.4) فرق دارد؛ شواهد رسمی از CI روی 8.0.4 است.
 - تصمیم‌های بازِ D2، D3، D5، D6 دست‌نخورده.
+
+## فاز ۷ — پیاده‌سازی محلی FTP ParsPack (Dec 2026)
+
+> وضعیت: **کد روی checkout محلی `docker-migration` در حال آماده‌سازی است؛ هنوز Commit/Push/Deploy نشده و هیچ دستور FTP یا تغییری روی VPS انجام نشده است.**
+
+- تصمیم مالک: Cloudinary و MongoDB Atlas فقط داده‌های ساختگی/بی‌ارزش دارند؛ هیچ تصویر، فایل یا سند قدیمی منتقل نمی‌شود. DB مقصد تازه می‌ماند.
+- UIها از مسیر امضای Cloudinary به `POST /api/v1/uploads` منتقل شده‌اند. Route، قبل از خواندن بدنه، Permission/خریدار واجدشرایط را بررسی می‌کند؛ کل درخواست و فایل ۱۰ MiB سقف دارند؛ `sharp` فرمت واقعی را decode، ابعاد را محدود، EXIF را حذف و WebP تولید می‌کند.
+- `basic-ftp` به ParsPack FTP ساده وصل می‌شود؛ timeout پانزده ثانیه، logging خاموش، فایل با UUID و پسوند WebP ابتدا با نام موقت فرستاده و بعد rename می‌شود. حساب FTP اختصاصی آماده است، اما آدرس سرور، مسیر مقصد و ورود/آپلود واقعی هنوز از ترمینال VPS تأیید نشده‌اند.
+- متغیرهای Runtime: `FTP_HOST`, `FTP_PORT`, `FTP_USER`, `FTP_PASSWORD`, `FTP_ROOT_DIR`, `FTP_PUBLIC_BASE_URL`. رمز و فایل‌ها روی FTP بدون رمزنگاری منتقل می‌شوند (ریسک پذیرفته‌شده طبق تصمیم میزبانی). اعتبارنامه‌ها در Git/Chat وارد نشوند.
+- Review images: مسیر شخصی، وجود فایل روی FTP، decode سروری و نسبت ۳:۴ دوباره بررسی می‌شود؛ حذف Review پاک‌سازی Best-effort دارد. حذف محصول همچنان Soft Delete است و تصویر را نگه می‌دارد.
+- Blur placeholder روی سرور ساخته می‌شود؛ نمایش عمومی از `media.saghatchi.ir` با HTTPS انجام می‌شود. تطبیق مسیر FTP با Document Root سایت و دریافت واقعی HTTPS هنوز NOT VERIFIED است.
+- TypeScript `npm run typecheck` موفق شد. تست‌ها عمداً اجرا نشده‌اند. برای عبور CI و ورود به Deploy، تست‌های پروژه، Lint، Build و اسکن Image باید کامل شوند.
 
 ---
 

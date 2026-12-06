@@ -5,7 +5,7 @@ import { isSafeNotificationImageUrl } from "./links";
  * Allowlist مشخص برای محتوای Rich Text اعلان. هر تگ/ویژگی/Scheme
  * خارج از این فهرست حذف می‌شود؛ `<script>`، `on*=`، `javascript:` و
  * `data:` هرگز عبور نمی‌کنند. لینک‌ها همیشه `noopener noreferrer`.
- * تصویر فقط از Cloudinary پروژه.
+ * تصویر فقط از دامنه رسانهٔ سایت.
  */
 const HTML_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: [
@@ -36,7 +36,7 @@ const HTML_OPTIONS: sanitizeHtml.IOptions = {
   allowedSchemesByTag: { img: ["https"] },
   allowProtocolRelative: false,
   disallowedTagsMode: "discard",
-  // تصویر فقط از Cloudinary پروژه (https://res.cloudinary.com)؛ هر منبع
+  // تصویر فقط از دامنه رسانهٔ سایت؛ هر منبع
   // دیگر (Host دیگر، http، نسبی، خالی، data:) کل تگ را حذف می‌کند.
   exclusiveFilter: (frame) =>
     frame.tag === "img" && !isSafeNotificationImageUrl(frame.attribs.src ?? ""),

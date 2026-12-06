@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { buildBlurDataUrl } from "@/lib/utils/build-blur-data-url";
+import { uploadImage } from "@/lib/media/upload-client";
 
 export interface BannerFormValues {
   id?: string;
@@ -48,37 +48,10 @@ export function BannerFormModal({
     setUploading(true);
     setError(null);
     try {
-      const signRes = await fetch("/api/v1/uploads/sign", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target: "banner-image" }),
-      });
-      const signBody = await signRes.json();
-      if (!signRes.ok || !signBody.success) {
-        throw new Error(signBody.message ?? "خطا در آماده‌سازی آپلود");
-      }
-      const { timestamp, signature, apiKey, cloudName, folder } = signBody.data;
-
-      const formData = new FormData();
-      formData.append("file", file);
-      formData.append("api_key", apiKey);
-      formData.append("timestamp", String(timestamp));
-      formData.append("signature", signature);
-      formData.append("folder", folder);
-
-      const uploadRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        { method: "POST", body: formData },
-      );
-      const uploadBody = await uploadRes.json();
-      if (!uploadRes.ok) {
-        throw new Error(uploadBody.error?.message ?? "آپلود تصویر ناموفق بود");
-      }
-
-      setImageUrl(uploadBody.secure_url);
-      setImagePublicId(uploadBody.public_id);
-      const blurDataUrl = await buildBlurDataUrl(uploadBody.secure_url);
-      setImageBlurDataUrl(blurDataUrl);
+      const uploaded = await uploadImage(file, "banner-image");
+      setImageUrl(uploaded.url);
+      setImagePublicId(uploaded.publicId);
+      setImageBlurDataUrl(uploaded.imageBlurDataUrl ?? null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "آپلود تصویر ناموفق بود");
     } finally {

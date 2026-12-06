@@ -38,7 +38,7 @@ const doc = {
   text: "عالی",
   recommendation: "recommend",
   isVerifiedBuyer: true,
-  images: [{ url: "https://res.cloudinary.com/x/a.jpg", publicId: "p/a", width: 600, height: 800 }],
+  images: [{ url: "https://media.saghatchi.ir/x/a.jpg", publicId: "p/a", width: 600, height: 800 }],
   createdAt: new Date("2026-09-30T10:00:00Z"),
   status: "approved",
   order: "o1",
@@ -65,7 +65,7 @@ describe("GET /api/v1/reviews (public)", () => {
         recommendation: "recommend",
         text: "عالی",
         isVerifiedBuyer: true,
-        images: [{ url: "https://res.cloudinary.com/x/a.jpg", width: 600, height: 800 }],
+        images: [{ url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800 }],
         createdAt: "2026-09-30T10:00:00.000Z",
       },
     ]);

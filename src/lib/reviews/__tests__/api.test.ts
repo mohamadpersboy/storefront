@@ -6,7 +6,6 @@ const createReview = vi.fn();
 const deleteOwnReview = vi.fn();
 const adminDeleteReview = vi.fn();
 const moderateReview = vi.fn();
-const checkUpload = vi.fn();
 const listAdmin = vi.fn();
 const getDetail = vi.fn();
 const logActivity = vi.fn();
@@ -19,30 +18,17 @@ vi.mock("@/lib/reviews/service", () => ({
   deleteOwnReview: (...a: unknown[]) => deleteOwnReview(...a),
   adminDeleteReview: (...a: unknown[]) => adminDeleteReview(...a),
   moderateReview: (...a: unknown[]) => moderateReview(...a),
-  checkReviewImageUploadEligibility: (...a: unknown[]) => checkUpload(...a),
 }));
 vi.mock("@/lib/reviews/queries", () => ({
   listAdminReviews: (...a: unknown[]) => listAdmin(...a),
   getAdminReviewDetail: (...a: unknown[]) => getDetail(...a),
 }));
-vi.mock("@/lib/cloudinary/config", () => ({
-  cloudinary: { utils: { api_sign_request: () => "sig" } },
-  PRODUCT_IMAGES_FOLDER: "p",
-  BANK_LOGOS_FOLDER: "b",
-  BANNER_IMAGES_FOLDER: "n",
-  CATEGORY_IMAGES_FOLDER: "c",
-  BRAND_IMAGES_FOLDER: "br",
-  NOTIFICATION_IMAGES_FOLDER: "no",
-  REVIEW_IMAGES_FOLDER: "saghchi-carpet/reviews",
-}));
-
 import { POST as createPOST } from "@/app/api/v1/reviews/route";
 import { DELETE as ownDELETE } from "@/app/api/v1/reviews/[id]/route";
 import { GET as adminGET } from "@/app/api/v1/reviews/admin/route";
 import { GET as detailGET, DELETE as adminDELETE } from "@/app/api/v1/reviews/admin/[id]/route";
 import { POST as approvePOST } from "@/app/api/v1/reviews/admin/[id]/approve/route";
 import { POST as rejectPOST } from "@/app/api/v1/reviews/admin/[id]/reject/route";
-import { POST as signPOST } from "@/app/api/v1/uploads/sign/route";
 
 const PRODUCT = "64b7f0c2a1b2c3d4e5f60718";
 const RID = "64b7f0c2a1b2c3d4e5f60888";
@@ -57,7 +43,7 @@ const post = (body: unknown, raw?: string) =>
 const valid = { productId: PRODUCT, text: "خوب", rating: 5, recommendation: "recommend" };
 
 beforeEach(() => {
-  for (const f of [getCurrentUser, createReview, deleteOwnReview, adminDeleteReview, moderateReview, checkUpload, listAdmin, getDetail, logActivity]) f.mockReset();
+  for (const f of [getCurrentUser, createReview, deleteOwnReview, adminDeleteReview, moderateReview, listAdmin, getDetail, logActivity]) f.mockReset();
   getCurrentUser.mockResolvedValue(null);
 });
 
@@ -161,38 +147,5 @@ describe("admin API authorization", () => {
     getCurrentUser.mockResolvedValue(user("staff"));
     expect((await adminGET(new NextRequest("http://localhost/x?rating=9"))).status).toBe(422);
     expect((await adminGET(new NextRequest("http://localhost/x?status=bogus"))).status).toBe(422);
-  });
-});
-
-describe("POST /uploads/sign — review-image target", () => {
-  const sign = (body: unknown) => signPOST(post(body));
-
-  it("requires login", async () => {
-    expect((await sign({ target: "review-image", productId: PRODUCT })).status).toBe(401);
-  });
-
-  it("does not hand out signatures without eligibility (not just any customer)", async () => {
-    getCurrentUser.mockResolvedValue(user("customer"));
-    checkUpload.mockResolvedValue({ ok: false, status: 403, message: "no" });
-    expect((await sign({ target: "review-image", productId: PRODUCT })).status).toBe(403);
-  });
-
-  it("validates productId", async () => {
-    getCurrentUser.mockResolvedValue(user("customer"));
-    expect((await sign({ target: "review-image" })).status).toBe(422);
-    expect(checkUpload).not.toHaveBeenCalled();
-  });
-
-  it("signs into the user's own review folder for an eligible buyer", async () => {
-    getCurrentUser.mockResolvedValue(user("customer"));
-    checkUpload.mockResolvedValue({ ok: true, data: null });
-    const res = await sign({ target: "review-image", productId: PRODUCT });
-    expect(res.status).toBe(200);
-    expect((await res.json()).data.folder).toBe("saghchi-carpet/reviews/u1");
-  });
-
-  it("still requires admin permission for the other targets", async () => {
-    getCurrentUser.mockResolvedValue(user("customer"));
-    expect((await sign({ target: "product-image" })).status).toBe(403);
   });
 });

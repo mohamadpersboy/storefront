@@ -41,7 +41,7 @@ const doc = (over: Record<string, unknown> = {}) => ({
   createdAt: new Date("2026-10-01T10:00:00Z"),
   images: [
     {
-      url: "https://res.cloudinary.com/x/a.jpg",
+      url: "https://media.saghatchi.ir/x/a.jpg",
       publicId: "secret/a",
       width: 600,
       height: 800,
@@ -74,7 +74,7 @@ describe("getMyReviewState — review lookup", () => {
       recommendation: "recommend",
       text: "خوب",
       images: [
-        { url: "https://res.cloudinary.com/x/a.jpg", width: 600, height: 800 },
+        { url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800 },
       ],
       createdAt: "2026-10-01T10:00:00.000Z",
     });

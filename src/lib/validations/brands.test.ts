@@ -15,7 +15,7 @@ describe("createBrandSchema", () => {
   it("accepts an optional square image + showOnHomepage", () => {
     const result = createBrandSchema.safeParse({
       ...validPayload,
-      imageUrl: "https://res.cloudinary.com/demo/image/upload/brand.jpg",
+      imageUrl: "https://media.saghatchi.ir/demo/image/upload/brand.jpg",
       imagePublicId: "saghchi-carpet/brands/abc123",
       showOnHomepage: true,
     });

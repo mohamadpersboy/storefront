@@ -12,6 +12,7 @@ import {
 import { mapReviewImageUploadError } from "@/lib/storefront/review-form-messages";
 import type { ReviewFormImage } from "@/lib/storefront/review-form";
 import { toPersianDigits } from "@/lib/utils/format";
+import { uploadImage } from "@/lib/media/upload-client";
 
 class UploadError extends Error {
   constructor(public status: number | null) {
@@ -23,47 +24,19 @@ async function uploadReviewImage(
   blob: Blob,
   productId: string,
 ): Promise<ReviewFormImage> {
-  const signRes = await fetch("/api/v1/uploads/sign", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ target: "review-image", productId }),
-  }).catch(() => null);
-  if (!signRes) throw new UploadError(null);
-  const signBody = await signRes.json().catch(() => null);
-  if (!signRes.ok || !signBody?.success) throw new UploadError(signRes.status);
-
-  const { timestamp, signature, apiKey, cloudName, folder } = signBody.data;
-  const formData = new FormData();
-  formData.append("file", blob);
-  formData.append("api_key", apiKey);
-  formData.append("timestamp", String(timestamp));
-  formData.append("signature", signature);
-  formData.append("folder", folder);
-
-  const uploadRes = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    {
-      method: "POST",
-      body: formData,
-    },
-  ).catch(() => null);
-  const uploadBody = uploadRes
-    ? await uploadRes.json().catch(() => null)
-    : null;
-  if (
-    !uploadRes ||
-    !uploadRes.ok ||
-    !uploadBody?.secure_url ||
-    !uploadBody?.public_id
-  ) {
-    throw new UploadError(null);
+  try {
+    const uploaded = await uploadImage(blob, "review-image", productId);
+    return { url: uploaded.url, publicId: uploaded.publicId };
+  } catch (error) {
+    const status = typeof error === "object" && error !== null && "status" in error
+      ? Number((error as { status?: unknown }).status) || null
+      : null;
+    throw new UploadError(status);
   }
-  // عرض/ارتفاع عمداً از Client فرستاده نمی‌شود؛ Backend از Cloudinary می‌خواند.
-  return { url: uploadBody.secure_url, publicId: uploadBody.public_id };
 }
 
 /**
- * انتخاب تا ۲ تصویر با برش ۳:۴ و آپلود مستقیم به Cloudinary. تصویر قبل
+ * انتخاب تا ۲ تصویر با برش ۳:۴ و آپلود به فضای رسانه. تصویر قبل
  * از ثبت نظر قابل حذف است؛ خطای آپلود تصاویر قبلی را نگه می‌دارد.
  */
 export function ReviewImagePicker({

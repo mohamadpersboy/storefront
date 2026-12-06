@@ -146,37 +146,35 @@
 
 ## فاز ۶ — MongoDB روی VPS
 
-**هدف:** دیتابیس امن و آماده Migration.
+**هدف:** دیتابیس امن و آماده برای شروع تازه؛ داده‌های قبلی Atlas طبق تصمیم مالک منتقل نمی‌شوند.
 
 کارها:
 1. Mongo در Compose: نسخه ثابت، Auth فعال، Replica Set `rs0`، فقط روی شبکه داخلی Docker.
 2. کاربر برنامه با حداقل دسترسی. کاربر جدا برای Backup.
 3. Volume پایدار. `wiredTigerCacheSizeGB` متناسب با RAM.
 4. Healthcheck و Keyfile.
-5. اسکریپت Migration: `mongodump` از منبع، `mongorestore` به VPS، مقایسه تعداد اسناد هر Collection.
+5. هیچ `mongodump` از Atlas/منبع قدیمی نزن. پایگاه داده روی VPS از صفر ساخته می‌شود؛ داده‌های قدیمی ساختگی و بی‌ارزش‌اند.
 6. ساخت Indexها را بررسی کن (`autoIndex`، Unique Index جزئی `WalletTransaction.idempotencyKey`).
 7. Migration را روی کپی تمرین کن. زمان آن را اندازه بگیر (برای برنامه Cutover).
 
-**دروازه خروج:** Restore کامل موفق. تعداد اسناد برابر است. برنامه با DB جدید همه تست Integration را می‌گذراند.
+**دروازه خروج:** Replica Set تازه سالم است؛ اسکریپت تمرین فقط با دادهٔ مصنوعی به برابری و تست منفی رسیده؛ برنامه با DB تازه تست Integration را می‌گذراند.
 
 ## فاز ۷ — ذخیره‌سازی تصاویر: ParsPack به‌جای Cloudinary
 
 **هدف:** حذف کامل Cloudinary.
 
 کارها:
-1. لایه انتزاعی `StorageProvider` بساز. پیاده‌سازی `FtpStorageProvider`. (FTPS اگر ممکن است.)
-2. Route `POST /api/v1/uploads`: احراز هویت و Permission مثل Route `sign`، بررسی نوع MIME واقعی (Magic Bytes)، سقف حجم، `sharp` برای تغییر اندازه و حذف EXIF، نام فایل تصادفی (UUID)، آپلود به FTP.
-3. Route `sign` و بسته `cloudinary` را حذف کن (بعد از Migration داده).
-4. مدل‌ها: `publicId` را به `key` تغییر بده (Product، Review، Bank و بقیه). فیلد URL را بررسی کن.
-5. Uploaderهای UI را عوض کن: `product-image-uploader`، `category-image-uploader`، `brand-image-uploader`، `bank-form-modal`، `banner-form-modal`، `review-image-picker`، `notification-form`، `rich-text-editor`.
-6. `buildBlurDataURL` و `image-crop` را بررسی کن.
-7. نمایش تصویر: Nginx روی VPS درخواست `/media/*` را به ParsPack Proxy کند و Cache دیسکی نگه دارد. `next.config.ts` را برای همین دامنه تنظیم کن.
-8. اسکریپت Migration داده: همه تصاویر از Cloudinary دانلود، آپلود به ParsPack، به‌روزرسانی رکوردها. اسکریپت باید دوباره‌اجراپذیر (Idempotent) باشد و گزارش خطا بدهد.
-9. پاک‌سازی تصاویر یتیم: فایل‌های آپلودشده که هیچ رکوردی ندارند.
-10. تست: آپلود، حذف، جایگزینی، فایل مخرب، فایل بزرگ، قطع FTP.
-11. امنیت FTP: کاربر اختصاصی با دسترسی به یک پوشه، رمز طولانی در Secret، محدودیت IP (اگر ممکن)، Timeout و Retry. اگر فقط FTP ساده است، این ریسک را در `CLAUDE.md` ثبت کن.
+1. مسیر ذخیره‌سازی سرور را با FTP سادهٔ ParsPack پیاده کن؛ سرویس FTPS ندارد.
+2. Route `POST /api/v1/uploads`: احراز هویت/Permission قبل از دریافت بدنه، سقف اندازه، تشخیص فرمت با پردازش تصویر، `sharp` برای تغییر اندازه و حذف EXIF، نام تصادفی، انتقال FTP به نام موقت و سپس rename نهایی.
+3. Route `sign` و بستهٔ `cloudinary` را حذف کن.
+4. Uploaderهای UI را عوض کن: محصول، دسته، برند، بانک، بنر، نظر مشتری، اعلان و تصویر Rich Text.
+5. Placeholder blur را روی سرور بساز و `next.config.ts` را برای دامنهٔ رسانه تنظیم کن.
+6. مالکیت تصاویر نظر، نسبت ۳:۴ و پاک‌سازی تصویر نظر را با storage جدید حفظ کن.
+7. حداقل طول عمر اتصال FTP، Timeout، عدم چاپ اطلاعات ورود، محدودیت دسترسی حساب و ریسک انتقال بدون رمزنگاری را مستند کن.
+8. **دادهٔ قدیمی Cloudinary به ParsPack منتقل نمی‌شود.** طبق تصمیم مالک، تصاویر قبلی و داده‌های MongoDB Atlas ساختگی و بی‌ارزش‌اند؛ هیچ Backfill یا پاک‌سازی خودکار فایل‌های قدیمی انجام نشود.
+9. پس از تأمین تنظیمات FTP در محیط مقصد، روی VPS آپلود و نمایش HTTPS را با فایل آزمایشی بی‌اهمیت تأیید کن؛ سپس مسیرهای مجاز، فایل مخرب/بزرگ و قطع FTP را با آزمون‌های کنترل‌شده بررسی کن.
 
-**دروازه خروج:** هیچ ارجاعی به `cloudinary` در کد نیست. همه تصاویر قدیمی روی ParsPack هستند. تعداد فایل‌ها با تعداد رکوردها برابر است.
+**دروازه خروج:** Cloudinary از Runtime و وابستگی‌ها حذف شده؛ مسیر جدید ذخیره/نمایش تصویر با حساب اختصاصی ParsPack از سمت محیط مقصد عملاً تأیید شده؛ هیچ دادهٔ قدیمی منتقل نشده است. Rehearsal و آزمون‌های VPS فقط با دستور جداگانهٔ مالک انجام می‌شود.
 
 ## فاز ۸ — Cron و Warm-up
 

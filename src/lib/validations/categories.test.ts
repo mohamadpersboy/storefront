@@ -15,7 +15,7 @@ describe("createCategorySchema", () => {
   it("accepts an optional homepage image + showOnHomepage", () => {
     const result = createCategorySchema.safeParse({
       ...validPayload,
-      imageUrl: "https://res.cloudinary.com/demo/image/upload/category.jpg",
+      imageUrl: "https://media.saghatchi.ir/demo/image/upload/category.jpg",
       imagePublicId: "saghchi-carpet/categories/abc123",
       showOnHomepage: true,
     });

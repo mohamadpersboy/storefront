@@ -37,7 +37,7 @@ describe("createReviewSchema", () => {
   });
 
   it("limits images to 2 and defaults to none", () => {
-    const img = (n: number) => ({ url: `https://res.cloudinary.com/x/${n}.jpg`, publicId: `p${n}` });
+    const img = (n: number) => ({ url: `https://media.saghatchi.ir/x/${n}.jpg`, publicId: `p${n}` });
     expect(createReviewSchema.parse(base).images).toEqual([]);
     expect(createReviewSchema.safeParse({ ...base, images: [img(1), img(2)] }).success).toBe(true);
     expect(createReviewSchema.safeParse({ ...base, images: [img(1), img(2), img(3)] }).success).toBe(false);

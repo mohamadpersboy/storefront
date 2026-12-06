@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { ImageCropModal } from "@/components/products/image-crop-modal";
 import { toPersianDigits } from "@/lib/utils/format";
+import { uploadImage } from "@/lib/media/upload-client";
 
 export interface ProductImage {
   url: string;
@@ -46,34 +47,8 @@ export function ProductImageUploader({
     setError(null);
 
     try {
-      const signRes = await fetch("/api/v1/uploads/sign", { method: "POST" });
-      const signBody = await signRes.json();
-      if (!signRes.ok || !signBody.success) {
-        throw new Error(signBody.message ?? "خطا در آماده‌سازی آپلود");
-      }
-      const { timestamp, signature, apiKey, cloudName, folder } = signBody.data;
-
-      const formData = new FormData();
-      formData.append("file", blob);
-      formData.append("api_key", apiKey);
-      formData.append("timestamp", String(timestamp));
-      formData.append("signature", signature);
-      formData.append("folder", folder);
-
-      const uploadRes = await fetch(
-        `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-        { method: "POST", body: formData },
-      );
-      const uploadBody = await uploadRes.json();
-
-      if (!uploadRes.ok) {
-        throw new Error(uploadBody.error?.message ?? "آپلود تصویر ناموفق بود");
-      }
-
-      onChange([
-        ...images,
-        { url: uploadBody.secure_url, publicId: uploadBody.public_id },
-      ]);
+      const uploaded = await uploadImage(blob, "product-image");
+      onChange([...images, { url: uploaded.url, publicId: uploaded.publicId }]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "آپلود تصویر ناموفق بود");
     } finally {
