@@ -5015,7 +5015,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 | Major ها (eslint 10، typescript 7، vitest 5، @types/node 26) | TODO | عمداً دست‌نخورده |
 | Token شخصی قدیمی GitHub Revoke شود | TODO (کار کاربر) | تا انجام نشود ریسک باز است |
 | Docker روی VPS از apt به‌روز نمی‌شود (download.docker.com مسدود) | ACCEPTED RISK | به‌روزرسانی امنیتی دستی |
-| FTP ParsPack با FTPS | NOT VERIFIED | `AUTH SSL` پذیرفته شد؛ گواهی/ورود تست نشده (فاز ۷) |
+| FTP ParsPack با FTP ساده | پروتکل تأییدشده؛ ورود/آپلود NOT VERIFIED | رمز و فایل بدون رمزنگاری منتقل می‌شوند؛ ریسک MITM ثبت شده است |
 | `mabna.shaparak.ir` از VPS | NOT VERIFIED | NXDOMAIN روی DNSهای تست‌شده (فاز ۱۱) |
 | نام سرور FTP در تاریخچه Git عمومی | ACCEPTED RISK | از فایل حذف شد؛ در تاریخچه می‌ماند؛ رمز بعد از فاز ۷ عوض شود |
 
