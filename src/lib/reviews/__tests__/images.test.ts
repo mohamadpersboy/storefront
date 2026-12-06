@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { readMedia } = vi.hoisted(() => ({ readMedia: vi.fn() }));
+const { readMedia, mediaBaseUrl } = vi.hoisted(() => ({
+  readMedia: vi.fn(),
+  mediaBaseUrl: (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, ""),
+}));
 vi.mock("@/lib/media/ftp-storage", () => ({
   readMedia: (...args: unknown[]) => readMedia(...args),
-  mediaUrl: (id: string) => `https://media.saghatchi.ir/${id}`,
+  mediaUrl: (id: string) => `${mediaBaseUrl}/${id}`,
   removeMedia: vi.fn(),
 }));
 
@@ -16,7 +19,7 @@ import {
 
 const USER = "64b7f0c2a1b2c3d4e5f60719";
 const id = (n = 1) => `${reviewImageFolderForUser(USER)}/00000000-0000-4000-8000-00000000000${n}.webp`;
-const input = (n = 1) => ({ url: `https://media.saghatchi.ir/${id(n)}`, publicId: id(n) });
+const input = (n = 1) => ({ url: `${mediaBaseUrl}/${id(n)}`, publicId: id(n) });
 
 describe("aspect ratio", () => {
   it("accepts 3:4 within 1% and rejects other ratios", () => {
@@ -31,7 +34,7 @@ describe("review media ownership", () => {
   it("accepts only HTTPS URLs matching the user's media folder", () => {
     expect(checkImageUrlShape(input(), USER)).toBeNull();
     expect(checkImageUrlShape({ ...input(), url: input().url.replace("https", "http") }, USER)).not.toBeNull();
-    expect(checkImageUrlShape({ ...input(), url: input().url.replace("media.saghatchi.ir", "evil.test") }, USER)).not.toBeNull();
+    expect(checkImageUrlShape({ ...input(), url: input().url.replace(new URL(input().url).host, "evil.test") }, USER)).not.toBeNull();
     expect(checkImageUrlShape(input(), "64b7f0c2a1b2c3d4e5f60000")).not.toBeNull();
   });
 
