@@ -24,9 +24,12 @@ NEXT_PUBLIC_NESHAN_API_KEY=isr-dummy
 MONGODB_URI=mongodb://127.0.0.1:27017/$DB?replicaSet=rs0
 AUTH_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 OTP_HASH_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-CLOUDINARY_CLOUD_NAME=isr-dummy
-CLOUDINARY_API_KEY=isr-dummy
-CLOUDINARY_API_SECRET=isr-dummy
+FTP_HOST=isr-dummy
+FTP_PORT=21
+FTP_USER=isr-dummy
+FTP_PASSWORD=isr-dummy
+FTP_ROOT_DIR=/isr-dummy
+FTP_PUBLIC_BASE_URL=https://media.example.invalid
 SMS_IR_API_KEY=isr-dummy
 SMS_IR_LINE_NUMBER=isr-dummy
 SMS_IR_OTP_TEMPLATE_ID=isr-dummy
@@ -106,3 +109,4 @@ for p in 3000 3001; do wait_for $p ISR-MARKER-V2 200 && ok "C: port $p shows V2 
 echo "--- strict app log (tail):"; docker logs --tail 12 isr-strict 2>&1 | cut -c1-200
 docker rm -f isr-strict isr-control >/dev/null 2>&1
 exit $fail
+
