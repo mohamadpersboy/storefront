@@ -5,11 +5,22 @@ import { connectToDatabase } from "@/lib/db/connect";
 
 const WARMUP_PATHS = ["/", "/about", "/categories", "/faq", "/terms", "/contact"] as const;
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
+const APP_ORIGIN = "http://127.0.0.1:3000";
 
 function isAuthorized(header: string | null, secret: string): boolean {
   const expected = Buffer.from(`Bearer ${secret}`);
   const actual = Buffer.from(header ?? "");
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+function isLoopbackHost(header: string | null): boolean {
+  if (!header) return false;
+  try {
+    const url = new URL(`http://${header}`);
+    return LOOPBACK_HOSTS.has(url.hostname) && (!url.port || url.port === "3000");
+  } catch {
+    return false;
+  }
 }
 
 function hasRealHtml(html: string): boolean {
@@ -25,8 +36,7 @@ function hasRealHtml(html: string): boolean {
 
 /** Internal POST-only cache warm-up. Never accepts caller-supplied paths. */
 export async function POST(request: Request) {
-  const requestUrl = new URL(request.url);
-  if (!LOOPBACK_HOSTS.has(requestUrl.hostname)) {
+  if (!isLoopbackHost(request.headers.get("host"))) {
     return Response.json({ error: "Not found" }, { status: 404 });
   }
   if (!env.WARMUP_SECRET) {
@@ -43,7 +53,7 @@ export async function POST(request: Request) {
 
     const warmed: { path: string; bytes: number }[] = [];
     for (const path of WARMUP_PATHS) {
-      const response = await fetch(new URL(path, requestUrl.origin), {
+      const response = await fetch(new URL(path, APP_ORIGIN), {
         cache: "no-store",
         headers: { accept: "text/html" },
         redirect: "manual",
