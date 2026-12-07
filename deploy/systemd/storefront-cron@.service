@@ -1,0 +1,25 @@
+[Unit]
+Description=Storefront scheduled job (%i)
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/storefront/repo
+ExecStart=/usr/bin/flock -n -E 75 /run/lock/storefront-cron.lock /usr/bin/node --env-file=/opt/storefront/.env.production /opt/storefront/repo/scripts/vps/run-cron.mjs %i
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/run/lock
+
+[Install]
+WantedBy=multi-user.target

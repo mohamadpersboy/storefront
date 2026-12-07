@@ -1,0 +1,11 @@
+[Unit]
+Description=Storefront top-up reconciliation at 03:00 UTC
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Unit=storefront-cron@topup-reconcile.service
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

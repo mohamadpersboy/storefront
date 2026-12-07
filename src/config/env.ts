@@ -69,6 +69,8 @@ const envSchema = z.object({
   // می‌فرستد. اگر تنظیم نباشد، Route کران همیشه ۵۰۳ برمی‌گرداند
   // (هرگز بدون Secret اجرا نمی‌شود).
   CRON_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
+  // Separate secret for the internal cache warm-up endpoint.
+  WARMUP_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
   NOTIFICATION_TIMEZONE: z.preprocess(emptyToUndefined, z.string().default("Asia/Tehran")),
   SPECIAL_OFFER_NOTIFICATION_HOUR: z.preprocess(
     emptyToUndefined,

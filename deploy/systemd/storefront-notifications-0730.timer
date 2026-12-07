@@ -1,0 +1,11 @@
+[Unit]
+Description=Storefront notifications at 07:30 UTC
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 UTC
+Unit=storefront-cron@notifications.service
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target
