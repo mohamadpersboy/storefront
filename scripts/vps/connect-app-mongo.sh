@@ -13,9 +13,8 @@ MONGO_SECRETS="$BASE/secrets/mongo.secrets.env"
 [ "$(stat -c '%u' "$ENV_FILE")" = 0 ] || { echo "production env file must be root-owned" >&2; exit 1; }
 
 # This generated file contains only controlled KEY=VALUE lines.
-set -a
+# Read only the managed Mongo variables; do not export secrets to child processes.
 . "$MONGO_SECRETS"
-set +a
 : "${MONGO_APP_USER:?missing MONGO_APP_USER}"
 : "${MONGO_APP_PASSWORD:?missing MONGO_APP_PASSWORD}"
 MONGO_APP_DB="${MONGO_APP_DB:-carpet}"
