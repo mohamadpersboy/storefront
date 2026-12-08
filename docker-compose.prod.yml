@@ -1,5 +1,5 @@
-# Production compose (Phase 2: app only).
-# Phase 6 adds mongo, Phase 9 adds nginx + read_only.
+# Phase 9 — app with outbound access plus private Mongo access.
+# Nginx/SSL are added after the domain cutover target and ports are verified.
 # Image tag = full commit SHA. There is no `latest` tag.
 services:
   app:
@@ -9,6 +9,9 @@ services:
     env_file: /opt/storefront/.env.production
     ports:
       - "127.0.0.1:3000:3000"
+    networks:
+      - default
+      - db
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -17,11 +20,17 @@ services:
         - CMD
         - node
         - -e
-        - "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+        - "fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
+      timeout: 30s
+      retries: 6
+      start_period: 30s
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+networks:
+  default: {}
+  db:
+    name: storefront_db
+    external: true
