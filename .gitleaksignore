@@ -2,3 +2,5 @@
 # Reviewed Phase 6 preflight. Fixture constants named KEY/TOKEN holding made-up ids.
 420b87f32ceb2658e3c8aaa0ede5e3f3606fc845:src/lib/wallet/__tests__/adjust-route.test.ts:generic-api-key:80
 8ad3c01bd82efe32949afd2d5cd01483984e3fc9:src/lib/payment/__tests__/sepehr-redirect-route.test.ts:generic-api-key:14
+# Reviewed phase 8.1: "Authorization: Bearer $VAR" is a shell variable, not a secret (line rewritten in the next commit).
+5542f638a44e5de44b23be40ea387ec471fc099d:scripts/ci/cron-scenario.sh:curl-auth-header:63
