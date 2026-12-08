@@ -3,6 +3,7 @@ import { Bank } from "@/models/Bank";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateBankSchema } from "@/lib/validations/banks";
 
 export async function PATCH(
@@ -40,8 +41,10 @@ export async function PATCH(
     }
   }
 
+  const previousKey = bank.logoPublicId;
   Object.assign(bank, parsed.data);
   await bank.save();
+  await releaseMedia(keysToRelease([previousKey], [bank.logoPublicId]));
 
   return apiSuccess(
     { id: bank.id, name: bank.name, logoUrl: bank.logoUrl, isActive: bank.isActive },

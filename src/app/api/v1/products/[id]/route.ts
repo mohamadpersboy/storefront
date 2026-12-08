@@ -5,6 +5,7 @@ import { Brand } from "@/models/Brand";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateProductSchema } from "@/lib/validations/products";
 
 export async function GET(
@@ -107,6 +108,7 @@ export async function PATCH(
     }
   }
 
+  const previousKeys = product.images.map((image) => image.publicId);
   Object.assign(product, parsed.data);
 
   try {
@@ -116,6 +118,7 @@ export async function PATCH(
       error instanceof Error ? error.message : "خطا در ویرایش محصول";
     return apiError(message, { status: 400 });
   }
+  await releaseMedia(keysToRelease(previousKeys, product.images.map((image) => image.publicId)));
 
   return apiSuccess(
     { id: product.id, title: product.title, slug: product.slug },

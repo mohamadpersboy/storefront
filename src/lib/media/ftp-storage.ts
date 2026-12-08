@@ -4,7 +4,27 @@ import { Client } from "basic-ftp";
 import { env } from "@/config/env";
 
 const FTP_TIMEOUT_MS = 15_000;
-const SAFE_ID = /^[a-z0-9-]+\/[a-f0-9-]+\.webp$/;
+const MAX_FTP_CONNECTIONS = 4;
+export const SAFE_MEDIA_ID = /^[a-z0-9-]+\/[a-f0-9-]+\.webp$/;
+const SAFE_ID = SAFE_MEDIA_ID;
+
+// Bounded concurrency: ParsPack shared FTP accounts allow few parallel logins.
+let activeConnections = 0;
+const waiters: Array<() => void> = [];
+
+async function acquireSlot(): Promise<void> {
+  if (activeConnections < MAX_FTP_CONNECTIONS) {
+    activeConnections += 1;
+    return;
+  }
+  await new Promise<void>((resolve) => waiters.push(resolve));
+}
+
+function releaseSlot(): void {
+  const next = waiters.shift();
+  if (next) next();
+  else activeConnections -= 1;
+}
 
 function newClient() {
   const client = new Client(FTP_TIMEOUT_MS);
@@ -12,19 +32,34 @@ function newClient() {
   return client;
 }
 
+export function ftpAccessOptions() {
+  const explicitTls = env.FTP_SECURE === "explicit";
+  return {
+    host: env.FTP_HOST,
+    port: env.FTP_PORT,
+    user: env.FTP_USER,
+    password: env.FTP_PASSWORD,
+    secure: explicitTls,
+    ...(explicitTls
+      ? {
+          secureOptions: {
+            servername: env.FTP_HOST,
+            rejectUnauthorized: env.FTP_TLS_REJECT_UNAUTHORIZED !== "false",
+          },
+        }
+      : {}),
+  };
+}
+
 async function withClient<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+  await acquireSlot();
   const client = newClient();
   try {
-    await client.access({
-      host: env.FTP_HOST,
-      port: env.FTP_PORT,
-      user: env.FTP_USER,
-      password: env.FTP_PASSWORD,
-      secure: false,
-    });
+    await client.access(ftpAccessOptions());
     return await fn(client);
   } finally {
     client.close();
+    releaseSlot();
   }
 }
 
@@ -60,9 +95,33 @@ export async function uploadMedia(folder: string, bytes: Buffer) {
   return { publicId, url: mediaUrl(publicId) };
 }
 
+/** Removes one file. A file that is already gone counts as success. */
 export async function removeMedia(publicId: string): Promise<void> {
   if (!SAFE_ID.test(publicId)) throw new Error("Invalid media id");
-  await withClient((client) => client.remove(joinRemote(env.FTP_ROOT_DIR, publicId)).then(() => undefined));
+  await withClient((client) =>
+    client.remove(joinRemote(env.FTP_ROOT_DIR, publicId), true).then(() => undefined),
+  );
+}
+
+/** Removes many files over one connection. Returns the keys that failed. */
+export async function removeManyMedia(publicIds: string[]): Promise<string[]> {
+  const unique = [...new Set(publicIds)].filter((id) => SAFE_ID.test(id));
+  if (unique.length === 0) return [];
+  try {
+    return await withClient(async (client) => {
+      const failed: string[] = [];
+      for (const id of unique) {
+        try {
+          await client.remove(joinRemote(env.FTP_ROOT_DIR, id), true);
+        } catch {
+          failed.push(id);
+        }
+      }
+      return failed;
+    });
+  } catch {
+    return unique;
+  }
 }
 
 export async function readMedia(publicId: string, maxBytes: number): Promise<Buffer | null> {

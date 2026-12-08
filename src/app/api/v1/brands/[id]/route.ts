@@ -4,6 +4,7 @@ import { Product } from "@/models/Product";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateBrandSchema } from "@/lib/validations/brands";
 
 export async function PATCH(
@@ -44,6 +45,7 @@ export async function PATCH(
     }
   }
 
+  const previousKey = brand.imagePublicId;
   Object.assign(brand, parsed.data);
 
   try {
@@ -52,6 +54,7 @@ export async function PATCH(
     const message = error instanceof Error ? error.message : "خطا در ویرایش برند";
     return apiError(message, { status: 400 });
   }
+  await releaseMedia(keysToRelease([previousKey], [brand.imagePublicId]));
 
   return apiSuccess(
     { id: brand.id, name: brand.name, slug: brand.slug },
@@ -80,7 +83,9 @@ export async function DELETE(
   // دیگری را در وضعیت نامعتبر (اشاره به شناسه‌ای که دیگر وجود ندارد)
   // رها کند.
   await Product.updateMany({ brand: brand._id }, { $set: { brand: null } });
+  const removedKey = brand.imagePublicId;
   await brand.deleteOne();
+  await releaseMedia(keysToRelease([removedKey], []));
 
   return apiSuccess({ id }, { message: "برند حذف شد" });
 }

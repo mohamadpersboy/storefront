@@ -3,6 +3,7 @@ import { Category } from "@/models/Category";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateCategorySchema } from "@/lib/validations/categories";
 import { validateCategoryParent } from "@/lib/validations/category-depth";
 
@@ -85,6 +86,7 @@ export async function PATCH(
     }
   }
 
+  const previousKey = category.imagePublicId;
   Object.assign(category, {
     ...parsed.data,
     ...(parsed.data.parentId !== undefined
@@ -109,6 +111,7 @@ export async function PATCH(
       error instanceof Error ? error.message : "خطا در ویرایش دسته‌بندی";
     return apiError(message, { status: 400 });
   }
+  await releaseMedia(keysToRelease([previousKey], [category.imagePublicId]));
 
   return apiSuccess(
     { id: category.id, name: category.name, slug: category.slug },
@@ -133,8 +136,11 @@ export async function DELETE(
 
   // Cascade: a deleted parent takes its children with it (max-depth-2
   // means "children" here can only ever be direct, one level deep).
+  const children = await Category.find({ parentId: category._id }).select("imagePublicId").lean();
+  const removedKeys = [category.imagePublicId, ...children.map((child) => child.imagePublicId)];
   await Category.deleteMany({ parentId: category._id });
   await category.deleteOne();
+  await releaseMedia(keysToRelease(removedKeys, []));
 
   return apiSuccess({ id }, { message: "دسته‌بندی حذف شد" });
 }

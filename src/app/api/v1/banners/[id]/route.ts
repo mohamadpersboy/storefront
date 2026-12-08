@@ -3,6 +3,7 @@ import { Banner } from "@/models/Banner";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateBannerSchema } from "@/lib/validations/banners";
 
 export async function PATCH(
@@ -30,8 +31,10 @@ export async function PATCH(
     return apiError("بنر یافت نشد", { status: 404 });
   }
 
+  const previousKey = banner.imagePublicId;
   Object.assign(banner, parsed.data);
   await banner.save();
+  await releaseMedia(keysToRelease([previousKey], [banner.imagePublicId]));
 
   return apiSuccess(
     {

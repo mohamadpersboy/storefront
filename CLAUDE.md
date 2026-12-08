@@ -5264,6 +5264,28 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 
 ---
 
+## فاز ۷.۱ — اصلاح بازبینی فاز ۷ (Dec 2026، Branch `docker-migration`)
+
+> بازبینی مالک روی کد فاز ۷ هشت ایراد پیدا کرد. موارد ۱ تا ۶ در کد رفع شدند؛ موارد ۷ و ۸ تصمیم/اجرای VPS هستند.
+
+### رفع‌شده در کد
+- **پاک‌سازی فایل:** `src/lib/media/cleanup.ts` بعد از **موفقیت** ذخیره در DB، فایل جایگزین‌شده یا حذف‌شده را از FTP پاک می‌کند (Best-effort؛ خطا فقط Warn می‌دهد، عملیات ادمین شکست نمی‌خورد). وصل به: Banner، Bank، Brand (ویرایش/حذف)، Category (ویرایش/حذف، شامل فرزندان)، Product (ویرایش: فقط تصویر حذف‌شده)، Notification (`imageUrl` و تصاویر داخل HTML؛ ویرایش/حذف پیش‌نویس). حذف Product همچنان Soft Delete است و تصویر را نگه می‌دارد.
+- **FTP:** سقف ۴ اتصال هم‌زمان؛ `removeMedia` برای فایل ناموجود خطا نمی‌دهد؛ `removeManyMedia` با یک اتصال.
+- **Rate Limit آپلود:** در حافظه، به‌ازای کاربر؛ ادمین ۶۰ و خریدار (تصویر نظر) ۱۰ آپلود در ۱۰ دقیقه؛ پاسخ ۴۲۹ با `Retry-After`. با Restart صفر می‌شود (یک Container).
+- **FTPS اختیاری:** `FTP_SECURE=none|explicit` (پیش‌فرض `none`) و `FTP_TLS_REJECT_UNAUTHORIZED` (پیش‌فرض `true`). با اسکریپت `scripts/vps/ftp-probe.sh` روی VPS تست می‌شود؛ فقط‌خواندنی (نوشتن فقط با `--write-test`)، رمز چاپ نمی‌شود.
+- **گزارش فایل یتیم:** `scripts/ops/media-orphans.mjs` پیش‌فرض **Dry-run** است. حذف فقط با `--apply`، فقط فایل بدون ارجاع در هیچ Collection و قدیمی‌تر از `--older-than-hours` (پیش‌فرض ۲۴). فایل با سن نامعلوم هرگز حذف نمی‌شود. تصمیم مالک «بدون پاک‌سازی خودکار داده قدیمی Cloudinary» دست‌نخورده است: این اسکریپت دستی است و روی داده قدیمی اجرا نشده.
+- **Cloudinary:** از `scripts/ci/runtime-smoke.sh` هم حذف شد؛ الگوهای نشت Secret برای `FTP_*`، `WARMUP_SECRET`، `CRON_SECRET` اضافه شد.
+- **تصمیم نام فیلد:** `publicId` (و `imagePublicId`، `logoPublicId`) **تغییر نام نمی‌دهد**. دلیل: DB تازه است ولی تغییر نام به ده‌ها فایل و Validation دست می‌زند و سود عملی ندارد. مالک اگر خواست، جدا درخواست دهد.
+
+### تست‌ها (اجرا شده)
+- Unit: `ftp-storage` (Mock `basic-ftp`)، `cleanup`، `upload-limit`، `orphans`، Route آپلود (فایل مخرب `.php` با نام `.png`، SVG، HTML، Pixel-bomb، بیش از ۱۰ MB، EXIF، نسبت ۳:۴، ۵۰۳ هنگام قطع FTP، ۴۲۹)، سیم‌کشی پاک‌سازی در Routeها.
+- **FTP واقعی** (`npm run test:ftp`، سرور محلی `pyftpdlib`، فایل `*.ftptest.ts`): آپلود/خواندن، جایگزینی (فایل قدیمی پاک)، حذف فایل ناموجود، ۱۲ آپلود هم‌زمان، سقف اندازه خواندن. روی FTP ساده و روی FTPS صریح (گواهی خودامضا: با اعتبارسنجی **رد**، با `FTP_TLS_REJECT_UNAUTHORIZED=false` قبول).
+
+### NOT VERIFIED
+- هر چه فقط روی ParsPack واقعی قابل اثبات است: ورود، مسیر `FTP_ROOT_DIR` نسبت به Document Root، دریافت HTTPS از `media.saghatchi.ir`، پشتیبانی واقعی FTPS و اعتبار گواهی (بیرون از `ftp-probe.sh` روی VPS روشن نمی‌شود).
+- اجرای `media-orphans.mjs` روی Mongo و FTP واقعی (فقط منطق Unit-test شده).
+- نمایش UI در مرورگر.
+
 ## فاز ۶.۱ — VPS Preflight و آمادگی نهایی (Dec 2026، Branch `docker-migration`)
 
 > فقط بررسی، تحلیل و آماده‌سازی. هیچ تغییری روی VPS، Production یا دیتابیس زنده. من به VPS دسترسی ندارم؛ بخش‌های «روی VPS» با ترمینال مالک اجرا می‌شوند (`docs/MONGO-VPS-RUNBOOK.md`).

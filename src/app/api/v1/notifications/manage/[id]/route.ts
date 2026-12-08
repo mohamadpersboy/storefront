@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/constants/rbac";
 import { connectToDatabase } from "@/lib/db/connect";
 import { logActivity } from "@/lib/audit/log-activity";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keysToRelease, mediaKeyFromUrl, mediaKeysInText, releaseMedia } from "@/lib/media/cleanup";
 import { Notification } from "@/models/Notification";
 import { NotificationRead } from "@/models/NotificationRead";
 import { buildAdminUpdate, canHardDelete } from "@/lib/notifications/admin";
@@ -60,8 +61,12 @@ export async function PATCH(request: Request, { params }: Ctx) {
     });
   }
 
+  const mediaBefore = [mediaKeyFromUrl(doc.imageUrl), ...mediaKeysInText(doc.content)];
   doc.set(result.update);
   await doc.save();
+  await releaseMedia(
+    keysToRelease(mediaBefore, [mediaKeyFromUrl(doc.imageUrl), ...mediaKeysInText(doc.content)]),
+  );
 
   await logActivity({
     actor,
@@ -90,8 +95,10 @@ export async function DELETE(_request: Request, { params }: Ctx) {
   }
 
   const title = doc.title;
+  const mediaKeys = [mediaKeyFromUrl(doc.imageUrl), ...mediaKeysInText(doc.content)];
   await NotificationRead.deleteMany({ notification: doc._id });
   await doc.deleteOne();
+  await releaseMedia(keysToRelease(mediaKeys, []));
 
   await logActivity({
     actor,

@@ -29,6 +29,10 @@ const envSchema = z.object({
   FTP_PORT: z.coerce.number().int().min(1).max(65535).default(21),
   FTP_USER: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_USER contains invalid characters"),
   FTP_PASSWORD: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_PASSWORD contains invalid characters"),
+  // "explicit" = FTP over TLS (AUTH TLS). Default "none" keeps plain FTP until
+  // the host is proven to accept TLS (see scripts/vps/ftp-probe.mjs).
+  FTP_SECURE: z.preprocess(emptyToUndefined, z.enum(["none", "explicit"]).default("none")),
+  FTP_TLS_REJECT_UNAUTHORIZED: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).default("true")),
   FTP_ROOT_DIR: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value) && !value.split("/").includes(".."), "FTP_ROOT_DIR is invalid"),
   FTP_PUBLIC_BASE_URL: z.string().url().refine((value) => {
     try {
