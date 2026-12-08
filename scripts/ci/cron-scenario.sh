@@ -70,7 +70,8 @@ n="$(grep -c '^warm-up /' /tmp/warm-out.txt || true)"
 WARMUP_TRIES=1 bash scripts/vps/warmup.sh >/dev/null 2>&1 && ok "warm-up second run OK (idempotent)" || bad "warm-up second run failed"
 
 # 4) the public side must not expose the internal route to other Host headers
-code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: shop.example.com' -H "Authorization: Bearer $WARMUP_SECRET_VALUE" http://127.0.0.1:3000/api/internal/warmup)"
+auth_header="Authorization: Bearer ${WARMUP_SECRET_VALUE}"
+code="$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Host: shop.example.com' -H "$auth_header" http://127.0.0.1:3000/api/internal/warmup)"
 [ "$code" = 404 ] && ok "warm-up hidden for a public Host (404)" || bad "warm-up answered $code for a public Host"
 
 # 5) no secret in container logs
