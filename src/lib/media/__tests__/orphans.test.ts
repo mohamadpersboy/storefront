@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { addReferencedKeys, findOrphans } from "../../../../scripts/ops/media-orphans-lib.mjs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+// `scripts/` is not part of the Docker build context, so it must not be imported statically
+// (the image build type-checks every file under src/).
+type Lib = {
+  addReferencedKeys: (into: Set<string>, doc: unknown) => Set<string>;
+  findOrphans: (
+    files: Array<{ key: string; modifiedAt: Date | null }>,
+    referenced: Set<string>,
+    options: { minAgeMs: number; now?: number },
+  ) => { orphans: string[]; skipped: Record<string, number> };
+};
+const lib = (await import(/* @vite-ignore */ pathToFileURL(path.join(process.cwd(), "scripts/ops/media-orphans-lib.mjs")).href)) as Lib;
+const { addReferencedKeys, findOrphans } = lib;
 
 const k = (n: number) => `products/00000000-0000-4000-8000-00000000000${n}.webp`;
 const day = 86_400_000;
