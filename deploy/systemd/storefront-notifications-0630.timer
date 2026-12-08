@@ -4,6 +4,7 @@ Description=Storefront notifications at 06:30 UTC
 [Timer]
 OnCalendar=*-*-* 06:30:00 UTC
 Unit=storefront-cron@notifications.service
+# Not persistent on purpose: a late run would send notifications at the wrong hour.
 Persistent=false
 AccuracySec=1min
 

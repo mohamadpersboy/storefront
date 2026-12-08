@@ -210,6 +210,9 @@ jobs:
           bash scripts/ci/mongo-rs.sh
           bash scripts/ci/isr-scenario.sh "$IMAGE"
 
+      - name: Cron + warm-up scenario on the real image + real MongoDB (real VPS wrappers, docker exec)
+        run: bash scripts/ci/cron-scenario.sh "$IMAGE"
+
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:

@@ -2,13 +2,16 @@
 Description=Storefront scheduled job (%i)
 After=docker.service
 Wants=docker.service
+OnFailure=storefront-cron-failed@%i.service
 
 [Service]
 Type=oneshot
+# root is needed for the Docker socket (docker group is root-equivalent anyway).
+# The job runs INSIDE the app container: no host Node.js, and the secrets stay in the container.
 User=root
-WorkingDirectory=/opt/storefront/repo
-ExecStart=/usr/bin/flock -n -E 75 /run/lock/storefront-cron.lock /usr/bin/node --env-file=/opt/storefront/.env.production /opt/storefront/repo/scripts/vps/run-cron.mjs %i
-TimeoutStartSec=90
+StateDirectory=storefront
+ExecStart=/opt/storefront/repo/scripts/vps/cron-run.sh %i
+TimeoutStartSec=100
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -20,6 +23,3 @@ ProtectClock=yes
 LockPersonality=yes
 RestrictSUIDSGID=yes
 ReadWritePaths=/run/lock
-
-[Install]
-WantedBy=multi-user.target

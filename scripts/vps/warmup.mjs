@@ -5,8 +5,14 @@ if (!secret || secret.length < 32) {
   process.exit(2);
 }
 
+const baseUrl = process.env.WARMUP_BASE_URL ?? "http://127.0.0.1:3000";
+if (!["127.0.0.1", "localhost"].includes(new URL(baseUrl).hostname)) {
+  console.error("WARMUP_BASE_URL must be a loopback address");
+  process.exit(2);
+}
+
 try {
-  const response = await fetch("http://127.0.0.1:3000/api/internal/warmup", {
+  const response = await fetch(`${baseUrl}/api/internal/warmup`, {
     method: "POST",
     headers: { authorization: `Bearer ${secret}`, accept: "application/json" },
     cache: "no-store",

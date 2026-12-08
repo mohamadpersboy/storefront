@@ -16,7 +16,13 @@ if (!secret || secret.length < 16) {
   process.exit(2);
 }
 
-const baseUrl = "http://127.0.0.1:3000";
+// Runs inside the app container via `docker exec` (see cron-run.sh), so the app is on loopback.
+// CRON_BASE_URL exists only so tests can point at a fake server.
+const baseUrl = process.env.CRON_BASE_URL ?? "http://127.0.0.1:3000";
+if (!["127.0.0.1", "localhost"].includes(new URL(baseUrl).hostname)) {
+  console.error("CRON_BASE_URL must be a loopback address");
+  process.exit(2);
+}
 
 try {
   const health = await fetch(`${baseUrl}/api/health`, {

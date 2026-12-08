@@ -8,5 +8,7 @@
   REPO=/opt/storefront/repo
   git -C "$REPO" pull --ff-only
   SHA="$(git -C "$REPO" rev-parse HEAD)"
-  exec "$REPO/scripts/deploy.sh" "$SHA"
+  "$REPO/scripts/deploy.sh" "$SHA"
+  # Warm the pages after a healthy deploy. A failed warm-up is a warning, not a rollback.
+  "$REPO/scripts/vps/warmup.sh" || echo "WARNING: warm-up failed; check: docker logs storefront-app" >&2
 }

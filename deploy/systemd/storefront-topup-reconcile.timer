@@ -4,7 +4,8 @@ Description=Storefront top-up reconciliation at 03:00 UTC
 [Timer]
 OnCalendar=*-*-* 03:00:00 UTC
 Unit=storefront-cron@topup-reconcile.service
-Persistent=false
+# Reconciliation is safe to repeat, so a run missed while the VPS was off is made up at boot.
+Persistent=true
 AccuracySec=1min
 
 [Install]

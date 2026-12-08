@@ -5264,6 +5264,32 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 
 ---
 
+## فاز ۸.۱ — اصلاح بازبینی فاز ۸: Cron و Warm-up (Dec 2026، `docker-migration`)
+
+### تغییر طراحی
+- Jobها دیگر با Node میزبان اجرا نمی‌شوند. `scripts/vps/cron-run.sh <job>` دستور `docker exec -i storefront-app node - <job> < run-cron.mjs` را اجرا می‌کند. `CRON_SECRET` از محیط خود Container خوانده می‌شود: روی میزبان هیچ `--env-file` یا Secret لازم نیست و Node روی VPS لازم نیست.
+- یک قفل `flock` مشترک برای همه Jobها. قفل پر = «skipped»: لاگ Warning، فایل وضعیت `skipped`، خروج ۰ (شکست حساب نمی‌شود).
+- هر اجرا فایل وضعیت می‌نویسد: `/var/lib/storefront/cron/<job>.status` (`ok|fail|skipped <UTC> <job>`) و در موفقیت `<job>.last-success` (برای مانیتورینگ فاز ۹).
+- شکست: Unit با `OnFailure=storefront-cron-failed@%i.service` → `scripts/vps/cron-failed.sh` خط `crit` در journal می‌نویسد و اگر `/opt/storefront/alert-hook.sh` اجرایی باشد آن را با `cron-failed <job>` صدا می‌زند. **هشدار SMS/ایمیل واقعی هنوز وصل نیست** (هزینه دارد و تأیید مالک می‌خواهد؛ فاز ۹ به همین Hook وصل می‌شود).
+- Timer آشتی‌سازی TopUp حالا `Persistent=true` است (تکرارپذیر). Timerهای اعلان عمداً `Persistent=false` هستند (اجرای دیرهنگام = اعلان در ساعت نامناسب).
+- نصب: `sudo bash scripts/vps/install-cron.sh` (`--dry-run`، `--uninstall`، تکرارپذیر). Unitها `systemd-analyze verify` شدند.
+- Secretها: `sudo bash scripts/vps/ensure-secrets.sh` مقدارهای `CRON_SECRET` و `WARMUP_SECRET` را اگر نبودند تولید می‌کند (چاپ نمی‌کند، مقدار موجود را عوض نمی‌کند). بعدش Container باید دوباره ساخته شود (دستور بالای اسکریپت).
+- Warm-up: `scripts/vps/warmup.sh` (همان روش `docker exec`) در انتهای `update.sh` بعد از Deploy سالم اجرا می‌شود. نبودن `WARMUP_SECRET` = Skip با پیام؛ شکست Warm-up = هشدار، نه Rollback.
+- `run-cron.mjs` و `warmup.mjs` فقط به Loopback وصل می‌شوند (`CRON_BASE_URL`/`WARMUP_BASE_URL` فقط برای تست و فقط Loopback).
+- **Nginx (فاز ۹):** مسیر `/api/internal/*` و `/api/v1/cron/*` باید از بیرون بسته شوند.
+
+### تست‌ها (اجرا شده)
+- Unit: Route Warm-up (۸ مورد: فقط POST، ۴۰۴ برای Host غیر Loopback قبل از Secret، ۵۰۳ بدون Secret، ۴۰۱ برای Secret غلط/هم‌طول/بدون Bearer، شش مسیر ثابت، ۵۰۳ وقتی Mongo آماده نیست و هیچ صفحه‌ای Fetch نمی‌شود، رد صفحهٔ خطا/Redirect/غیر HTML/پوسته خالی، اجرای دوباره).
+- اسکریپت‌ها با سرور HTTP جعلی و `docker` جعلی (۲۵ مورد): `run-cron.mjs`، `warmup.mjs`، `cron-run.sh` (موفق، شکست، Container خاموش، قفل پر، اجرای دوباره، نام نامعتبر)، `cron-failed.sh` (Hook)، `warmup.sh`، `install-cron.sh` (نصب/تکرار/حذف/Dry-run)، زمان Timerها (۰۶:۳۰، ۰۷:۳۰، ۰۳:۰۰ UTC).
+- Runtime واقعی Next (`next start`) بدون Mongo: Warm-up GET=405، Host عمومی=404، بدون/غلط Secret=401، Secret درست ولی DB قطع=503؛ Cron بدون/غلط Secret=401؛ `run-cron.mjs` و `warmup.mjs` با DB قطع خروج ۱؛ Secret در لاگ سرور نیامد.
+- سناریوی CI `scripts/ci/cron-scenario.sh` (Image واقعی + Mongo واقعی، Wrapperهای واقعی با `docker exec`، هر Job دو بار، Warm-up ۶ صفحه، Host عمومی=۴۰۴، بدون Secret در لاگ) به `ci.yml` اضافه شد.
+
+### NOT VERIFIED
+- اجرای Timerها زیر systemd واقعی روی VPS (فقط `systemd-analyze verify` و تست Wrapper).
+- مسیر مثبت Warm-up/Cron با Mongo واقعی تا وقتی سناریوی CI سبز نشود (پایین Commit را ببین).
+- دروازه خروج فاز ۸ («هر Job یک‌بار روی VPS موفق اجرا شود») فقط با اجرای مالک روی VPS بسته می‌شود.
+- هشدار واقعی SMS/ایمیل.
+
 ## فاز ۷.۱ — اصلاح بازبینی فاز ۷ (Dec 2026، Branch `docker-migration`)
 
 > بازبینی مالک روی کد فاز ۷ هشت ایراد پیدا کرد. موارد ۱ تا ۶ در کد رفع شدند؛ موارد ۷ و ۸ تصمیم/اجرای VPS هستند.
