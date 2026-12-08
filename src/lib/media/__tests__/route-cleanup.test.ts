@@ -31,7 +31,7 @@ import { PATCH as productPATCH } from "@/app/api/v1/products/[id]/route";
 import { DELETE as categoryDELETE } from "@/app/api/v1/categories/[id]/route";
 
 const k = (n: number) => `products/00000000-0000-4000-8000-00000000000${n}.webp`;
-const base = "https://media.saghatchi.ir";
+const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
 const ctx = { params: Promise.resolve({ id: "64b7f0c2a1b2c3d4e5f60718" }) };
 const patch = (body: unknown) =>
   new Request("http://localhost/x", { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json" } });

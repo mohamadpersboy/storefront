@@ -10,7 +10,7 @@ import { keysToRelease, mediaKeyFromUrl, mediaKeysInText, releaseMedia } from "@
 
 const A = "products/00000000-0000-4000-8000-00000000000a.webp";
 const B = "products/00000000-0000-4000-8000-00000000000b.webp";
-const base = "https://media.saghatchi.ir";
+const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
 
 beforeEach(() => {
   removeManyMedia.mockReset();
