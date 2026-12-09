@@ -56,6 +56,18 @@ chk "14 --once: certificate with 3 days left -> cert-expiry FAIL" bash -c '! bas
 openssl req -x509 -newkey rsa:2048 -nodes -days 60 -subj "/CN=test.example" -keyout "$T/k.pem" -out "$T/letsencrypt/live/test.example/fullchain.pem" 2>/dev/null
 chk "15 --once: certificate with 60 days left -> ok" bash -c 'bash scripts/vps/monitor.sh --once | grep -q "^cert-expiry *ok"'
 FAKE_STOREFRONT_NGINX="running unhealthy" chk "16 --once: unhealthy nginx detected in production mode" bash -c '! bash scripts/vps/monitor.sh --once'
+# edge.env is parsed, never executed
+printf 'DOMAIN=test.example\nEDGE_MODE=bootstrap\nFOO=$(touch %s/PWN1)\ntouch %s/PWN2\n' "$T" "$T" > "$T/edge.env"
+bash scripts/vps/monitor.sh --once >/dev/null 2>&1; bash scripts/vps/monitor.sh >/dev/null 2>&1
+chk "21 monitor never executes commands found inside edge.env" bash -c "[ ! -e $T/PWN1 ] && [ ! -e $T/PWN2 ]"
+chk "22 monitor still reads DOMAIN/EDGE_MODE from edge.env (nginx container is checked in bootstrap)" bash -c "FAKE_STOREFRONT_NGINX='running unhealthy' bash scripts/vps/monitor.sh --once | grep -q '^container-storefront-nginx *fail'"
+printf 'DOMAIN=a;touch %s/PWN3\nEDGE_MODE=production\n' "$T" > "$T/edge.env"
+out="$(bash scripts/vps/monitor.sh --once 2>&1)"; rc=$?
+chk "23 unsafe edge.env: reported as a failing check, exit 1, nothing executed" bash -c "[ $rc = 1 ] && echo '$out' | grep -q '^edge-env *fail' && [ ! -e $T/PWN3 ]"
+chk "24 unsafe edge.env does not switch on production checks (no HTTPS/cert probes)" bash -c "! echo '$out' | grep -q -e https-health -e cert-expiry"
+rm -f "$T/edge.env"
+chk "25 missing edge.env is fine (edge not set up yet)" bash scripts/vps/monitor.sh --once
+printf 'EDGE_MODE=production\n' > "$T/edge.env"
 # cert-renew.sh: reload only when something was renewed
 mkdir -p "$T/letsencrypt" "$T/state"; echo testtag123 > "$T/state/current"; printf 'EDGE_MODE=production\n' > "$T/edge.env"
 : > "$T/log"; FAKE_RENEWED=0 bash scripts/vps/cert-renew.sh >/dev/null 2>&1

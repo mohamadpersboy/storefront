@@ -18,8 +18,11 @@ DISK_MAX="${DISK_MAX_PCT:-85}"; MEM_MIN_MB="${MEM_MIN_MB:-600}"; CERT_DAYS="${CE
 FAILS_TO_ALERT="${FAILS_TO_ALERT:-2}"; REPEAT_S="${ALERT_REPEAT_S:-21600}"
 ONCE=0; [ "${1:-}" = "--once" ] && ONCE=1
 DOMAIN=""; EDGE_MODE=""
-[ -f "$ENVF" ] && { set -a; . "$ENVF"; set +a; }
+# shellcheck source=scripts/vps/edge-lib.sh
+. "$(dirname "$0")/edge-lib.sh"
 RESULTS=()   # "name|ok/fail|message"
+# edge.env is parsed with grep, never executed. A missing file is fine (edge not set up yet); a bad one is an alert.
+if [ -f "$ENVF" ] && ! edge_load_env "$ENVF" 2>/dev/null; then RESULTS+=("edge-env|fail|$ENVF has unexpected characters (settings not loaded)"); DOMAIN=""; EDGE_MODE=""; fi
 
 res() { RESULTS+=("$1|$2|$3"); }
 container() {
