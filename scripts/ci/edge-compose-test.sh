@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 T="$(mktemp -d)"; PASS=0; FAIL=0; ROWS=(); P=edgetest
-export STOREFRONT_DIR="$T"
+export STOREFRONT_DIR="$T" IMAGE_TAG=edgetest # app image tag is required by compose interpolation; the app is never started here
 DC=(docker compose -p $P -f docker-compose.prod.yml --profile edge)
 cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; docker rm -f ${P}-app >/dev/null 2>&1; docker network rm ${P}_default >/dev/null 2>&1; sudo rm -rf "$T" 2>/dev/null || rm -rf "$T"; }
 trap cleanup EXIT
