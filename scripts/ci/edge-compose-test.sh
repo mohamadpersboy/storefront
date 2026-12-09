@@ -8,7 +8,7 @@ export STOREFRONT_DIR="$T"
 DC=(docker compose -p $P -f docker-compose.prod.yml --profile edge)
 cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; docker rm -f ${P}-app >/dev/null 2>&1; docker network rm ${P}_default >/dev/null 2>&1; sudo rm -rf "$T" 2>/dev/null || rm -rf "$T"; }
 trap cleanup EXIT
-ok() { PASS=$((PASS+1)); ROWS+=("PASS  $1"); }; bad() { FAIL=$((FAIL+1)); ROWS+=("FAIL  $1 -> $2"); }
+ok() { PASS=$((PASS+1)); ROWS+=("PASS  $1"); }; bad() { FAIL=$((FAIL+1)); ROWS+=("FAIL  $1 -> $2"); echo "::error title=edge-compose::$1 -> $(echo "$2" | tr -d '\r\n%' | cut -c1-400)"; }
 chk() { local n="$1"; shift; local o; if o="$("$@" 2>&1)"; then ok "$n"; else bad "$n" "$(echo "$o" | tail -3 | tr '\n' ' ')"; fi; }
 DOM=saghatchi.ir
 
