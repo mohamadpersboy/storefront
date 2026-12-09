@@ -31,7 +31,6 @@ chk "06 nginx image can be pulled ($NG)" docker pull "$NG"
 chk "07 certbot image can be pulled" docker pull "$(docker compose -p $P -f docker-compose.prod.yml --profile edge config | python3 -c 'import sys,yaml;print(yaml.safe_load(sys.stdin)["services"]["certbot"]["image"])')"
 
 # stub app on the compose network, named "app"
-docker network create ${P}_default >/dev/null 2>&1
 cat > "$T/stub.py" <<'PY'
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 class H(BaseHTTPRequestHandler):
@@ -41,7 +40,6 @@ class H(BaseHTTPRequestHandler):
     do_POST=do_GET
 ThreadingHTTPServer(("0.0.0.0",3000),H).serve_forever()
 PY
-docker run -d --name ${P}-app --network ${P}_default --network-alias app -v "$T/stub.py:/stub.py:ro" python:3.12-alpine python /stub.py >/dev/null
 
 for mode in bootstrap production; do
   DOMAIN=$DOM EXTRA_NAMES="www.$DOM" HSTS_MAX_AGE=0 bash scripts/vps/nginx-render.sh $mode "$T/nginx/conf.d" >/dev/null
@@ -50,7 +48,8 @@ for mode in bootstrap production; do
     -v "$T/nginx/conf.d:/etc/nginx/conf.d:ro" -v "$T/letsencrypt:/etc/letsencrypt:ro" -v "$T/acme-webroot:/var/www/certbot:ro" "$NG" nginx -t
 done
 
-"${DC[@]}" up -d nginx >/dev/null 2>&1
+chk "08b compose up -d nginx" "${DC[@]}" up -d nginx
+docker run -d --name ${P}-app --network ${P}_default --network-alias app -v "$T/stub.py:/stub.py:ro" python:3.12-alpine python /stub.py >/dev/null
 for _ in $(seq 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-nginx 2>/dev/null)" = healthy ] && break; sleep 1; done
 chk "09 nginx container becomes healthy" test "$(docker inspect -f '{{.State.Health.Status}}' storefront-nginx)" = healthy
 chk "10 runs as uid 101, read-only rootfs, caps dropped, no-new-privileges" bash -c "[ \"\$(docker exec storefront-nginx id -u)\" = 101 ] && [ \"\$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' storefront-nginx)\" = true ] && [ \"\$(docker inspect -f '{{json .HostConfig.CapDrop}}' storefront-nginx)\" = '[\"ALL\"]' ] && docker inspect -f '{{json .HostConfig.SecurityOpt}}' storefront-nginx | grep -q no-new-privileges"
