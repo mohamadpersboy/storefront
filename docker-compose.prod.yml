@@ -1,5 +1,7 @@
-# Phase 9 — app with outbound access plus private Mongo access.
-# Nginx/SSL are added after the domain cutover target and ports are verified.
+# Phase 9 — app (outbound access + private Mongo access) and the optional edge (nginx + certbot).
+# `nginx` and `certbot` are in the `edge` profile: deploy.sh runs `up -d app` and never starts them.
+# Edge start/stop: scripts/vps/edge.sh (see docs/PHASE9-EDGE-RUNBOOK.md).
+# NOTE: Docker-published ports bypass UFW. Starting `nginx` exposes host port 80/443 even if UFW denies them.
 # Image tag = full commit SHA. There is no `latest` tag.
 services:
   app:
@@ -28,6 +30,71 @@ services:
     logging:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
+
+  nginx:
+    image: ${NGINX_IMAGE:-nginxinc/nginx-unprivileged:1.28-alpine}
+    container_name: storefront-nginx
+    profiles: [edge]
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+      - "443:8443"
+    networks: [default] # NOT on storefront_db: nginx can never reach MongoDB
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./deploy/nginx/snippets:/etc/nginx/snippets:ro
+      - ./deploy/nginx/html:/usr/share/nginx/html:ro
+      - ${STOREFRONT_DIR:-/opt/storefront}/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ${STOREFRONT_DIR:-/opt/storefront}/letsencrypt:/etc/letsencrypt:ro
+      - ${STOREFRONT_DIR:-/opt/storefront}/acme-webroot:/var/www/certbot:ro
+      - nginx_cache:/var/cache/nginx
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m,uid=101,gid=101
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 256
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 10s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  # One-shot tool, run only with `docker compose run --rm certbot ...`. No Docker socket, no published ports.
+  # uid 101 so the private key it writes is readable by nginx (also uid 101) without root.
+  certbot:
+    image: ${CERTBOT_IMAGE:-certbot/certbot:v3.3.0}
+    profiles: [edge]
+    restart: "no"
+    user: "101:101"
+    entrypoint: ["certbot"]
+    networks: [default]
+    environment:
+      HOME: /tmp
+    volumes:
+      - ${STOREFRONT_DIR:-/opt/storefront}/letsencrypt:/etc/letsencrypt
+      - ${STOREFRONT_DIR:-/opt/storefront}/letsencrypt-lib:/var/lib/letsencrypt
+      - ${STOREFRONT_DIR:-/opt/storefront}/letsencrypt-logs:/var/log/letsencrypt
+      - ${STOREFRONT_DIR:-/opt/storefront}/acme-webroot:/var/www/certbot
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m,uid=101,gid=101
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  nginx_cache:
 
 networks:
   default: {}

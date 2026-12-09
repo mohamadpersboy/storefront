@@ -124,8 +124,25 @@ jobs:
       - name: Mongo compose end-to-end (setup, hardening, persistence, least-privilege tests, rehearsal)
         run: bash scripts/ci/mongo-compose.sh
 
+  edge:
+    # Phase 9: nginx/certbot configs, edge compose services (real Docker), monitor + renewal logic.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install test tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx nghttp2-client python3-yaml shellcheck && sudo systemctl stop nginx || true
+      - name: ShellCheck (edge and monitor scripts)
+        run: shellcheck -S warning scripts/vps/edge.sh scripts/vps/nginx-render.sh scripts/vps/cert-issue.sh scripts/vps/cert-renew.sh scripts/vps/monitor.sh scripts/vps/install-edge-timers.sh deploy/alert-hook.example.sh
+      - name: Nginx config runtime tests (host nginx, stub app)
+        run: bash scripts/ci/nginx-config-test.sh
+      - name: Monitor and renewal logic tests
+        run: bash scripts/ci/monitor-test.sh
+      - name: Edge compose tests (real nginx and certbot images)
+        run: bash scripts/ci/edge-compose-test.sh
+
   image:
-    needs: [quality, integration]
+    needs: [quality, integration, edge]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: vps-production # holds NEXT_PUBLIC_* variables

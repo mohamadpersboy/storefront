@@ -5350,3 +5350,19 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - تست‌ها با اعتبارنامه ساختگی: `test-preflight-hardening.sh` (۳۴ مورد، شامل Listener واقعی روی ۲۲)، `test-preflight-mirror.sh` (۱۲ مورد)؛ هر دو در CI.
 - NOT VERIFIED: اجرا روی VPS واقعی.
 
+
+## فاز ۹ — Nginx، SSL، Monitoring (Dec 2026، Branch `docker-migration`)
+- **وضعیت:** کد، تست و Runbook آماده‌اند (`docs/PHASE9-EDGE-RUNBOOK.md`). روی VPS هیچ چیزی اجرا نشده؛ پورت ۸۰/۴۴۳ باز نشده؛ DNS و Certificate واقعی دست نخورده.
+- **معماری:** `nginx` (`nginxinc/nginx-unprivileged:1.28-alpine`) و `certbot` در Profile `edge` فایل `docker-compose.prod.yml`. `deploy.sh`/`update.sh` فقط `up -d app` اجرا می‌کنند؛ پس nginx را شروع نمی‌کنند. Nginx روی شبکه `default` است، **نه** `storefront_db`. بدون Host Network و بدون Docker Socket. Upstream: `app:3000` با `resolver 127.0.0.11` (تغییر IP کانتینر بعد از Deploy مشکل نمی‌سازد). `127.0.0.1:3000` برای `update.sh`، Cron و Warm-up حفظ شد.
+- **هشدار:** پورت‌های منتشرشده توسط Docker از UFW عبور می‌کنند. شروع `nginx` یعنی باز شدن ۸۰/۴۴۳.
+- **دو حالت Config:** `bootstrap` (فقط HTTP، ACME، `/healthz`، بقیه ۵۰۳، بدون ارجاع به Certificate) و `production` (HTTPS/HTTP2، TLS 1.2/1.3، Redirect، Rate Limit، Cache فقط `/_next/static/`). قالب‌ها در `deploy/nginx/templates`، رندر با `scripts/vps/nginx-render.sh`، تعویض امن با `scripts/vps/edge.sh mode` (تست داخل کانتینر + بازگشت خودکار).
+- **Rate Limit (هر IP):** OTP `/api/v1/auth/otp/request` و `/api/v1/account/phone/request-otp` = 20/min با burst 20؛ سایر `/api/v1/auth/` = 60/min؛ Upload = 30/min؛ عمومی = 30/s با burst 90. مقدارها بخاطر CGNAT موبایل سخاوتمندانه‌اند. محدودیت IP داخل برنامه (D3) هنوز نیست.
+- **Upload:** `/api/v1/uploads` سقف `10304k` = دقیقاً `MAX_REQUEST_BYTES` برنامه (10 MiB + 64 KiB). بقیه مسیرها 2 MiB. Import استان 5300k.
+- **IP کلاینت:** nginx `X-Forwarded-For` را بازنویسی می‌کند (نه Append) چون برنامه اولین مقدار را می‌خواند.
+- **مسیرهای بسته در Edge:** `/api/v1/cron/*` و `/api/internal/*` → ۴۰۴ (Cron/Warm-up داخل کانتینر اجرا می‌شوند).
+- **Media:** `media.saghatchi.ir` روی ParsPack است؛ `/media` در nginx محلی **عمداً نیست**. Cache تصاویر روی VPS نیاز به تصمیم معماری دارد (گزارش شد).
+- **SSL:** Certbot یک‌بار‌مصرف (uid 101، Webroot، بدون Docker Socket). کلید خصوصی در `/opt/storefront/letsencrypt` (خارج از Git). تمدید: `storefront-cert-renew.timer` → `cert-renew.sh` (Reload فقط اگر Certificate عوض شد). HSTS فقط با `HSTS_MAX_AGE>0` در `edge.env`، بعد از اثبات HTTPS. OCSP Stapling نیست (Let's Encrypt OCSP را متوقف کرده).
+- **دامنه تست:** پیشنهاد پیش‌فرض: رکورد جدید `staging.saghatchi.ir` → IP سرور؛ Apex و www تا فاز ۱۴ دست نخورند. `CERTBOT_EMAIL` را کاربر باید بدهد.
+- **Monitoring:** `scripts/vps/monitor.sh` (Timer هر دقیقه): کانتینرها، `/api/health`، `/api/ready`، HTTPS، انقضای Certificate (<14 روز)، دیسک ≥85٪، RAM <600 MiB، بار CPU. هشدار بعد از ۲ شکست پشت‌سرهم، تکرار هر ۶ ساعت، پیام بازیابی. Hook همان `alert-hook.sh` فاز ۸ (`deploy/alert-hook.example.sh`؛ پیش‌فرض فقط Journal؛ SMS با `ALERT_SMS_ENABLE=1`). محدودیت: Monitor روی خود VPS است؛ Uptime بیرونی لازم است.
+- **تست‌ها:** `scripts/ci/nginx-config-test.sh` (۴۴ مورد با Nginx واقعی)، `monitor-test.sh` (۲۰ مورد)، `edge-compose-test.sh` (Docker واقعی؛ Job `edge` در CI، پیش‌نیاز انتشار Image).
+- **NOT VERIFIED:** Pull و رفتار ایمیج nginx/certbot روی VPS و Mirror آروان، Digest Pin (باید از `RepoDigests` خوانده شود)، صدور/تمدید واقعی Certificate، SMS/Alert واقعی، مصرف منابع Monitor روی VPS، `NEXT_PUBLIC_APP_URL` نهایی (Build-time).

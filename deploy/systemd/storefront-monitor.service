@@ -1,0 +1,14 @@
+[Unit]
+Description=Storefront host monitor (one run)
+After=docker.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/storefront/repo/scripts/vps/monitor.sh
+TimeoutStartSec=45
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/storefront
