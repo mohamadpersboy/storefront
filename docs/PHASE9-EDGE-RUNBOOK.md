@@ -49,25 +49,27 @@ Outside Git (`/opt/storefront`):
 | `secrets/alert.env` | 0600 root | SMS API key for the alert hook (optional) |
 | `alert-hook.sh` | 0750 root | alert hook (copy of the example) |
 | `state/monitor/` | root | monitor counters |
+| `state/current` | root | app image tag written by `deploy.sh`; `edge.sh up`, `cert-issue.sh` and `cert-renew.sh` read it because the compose file requires `IMAGE_TAG` for every command (they stop with a clear error if it is missing or invalid) |
 
 ## 3. Decisions you must make before step 5
 
-1. **Test name.** The domain `saghatchi.ir` still points to nic.ir DNS. A certificate needs the name to resolve to this VPS (`185.165.28.58`). Default proposal: create ONE new record `staging.saghatchi.ir  A  185.165.28.58` at nic.ir and set `DOMAIN=staging.saghatchi.ir`, `EXTRA_NAMES=` (empty) in `edge.env` for the Phase 9 exercise. The apex and `www` DNS stay unchanged until Phase 14.
-2. **Certbot e-mail** (`CERTBOT_EMAIL`). The repository has no e-mail for this. Do not use a fake one.
-3. **Alert channel.** SMS needs sms.ir key, line and mobile numbers, and costs money. Until you approve and fill `secrets/alert.env`, alerts go to the journal only.
+1. **Test name (decided: `staging.saghatchi.ir`).** The domain `saghatchi.ir` still points to nic.ir DNS. A certificate needs the name to resolve to this VPS (`185.165.28.58`). Default proposal: create ONE new record `staging.saghatchi.ir  A  185.165.28.58` at nic.ir and set `DOMAIN=staging.saghatchi.ir`, `EXTRA_NAMES=` (empty) in `edge.env` for the Phase 9 exercise. The apex and `www` DNS stay unchanged until Phase 14.
+2. **Certbot e-mail (decided: `Persboy.dev@gmail.com`).**
+3. **Alert channel (decided: journal only for now).** SMS needs sms.ir key, line and mobile numbers, and costs money. Until you approve and fill `secrets/alert.env`, alerts go to the journal only.
 4. `NEXT_PUBLIC_APP_URL` is baked into the image at build time (now `http://185.165.28.58:3000`). Before real use it must become the final `https://` URL and the image must be rebuilt.
 
 ## 4. Steps on the VPS
 
-### Step 1 — Update the repo clone, then preflight (preflight itself is read-only)
-```
-cd /opt/storefront/repo && sudo git pull --ff-only origin docker-migration && sudo bash scripts/vps/edge.sh preflight
-```
-* Success: prints docker/compose versions, no listener on 80/443, containers `storefront-app` and `storefront-mongo` healthy, network `storefront_db`.
-* Stop: anything listening on 80/443, or a container unhealthy.
+### Step 1 — Read-only inspection
+Nothing is changed: no `git pull`, no file, no service. Run the inspection block given in the chat (repo HEAD, `state/current`, docker, containers, network, listeners on 80/443, ufw, edge files, DNS of `staging.saghatchi.ir`, disk/RAM).
+* Success: `storefront-app` and `storefront-mongo` healthy; nothing listens on 80/443; `/opt/storefront/state/current` exists.
+* Stop: any of those is missing or unhealthy.
+
+### Step 1b — Update the repo clone (only after you approve step 1)
+`cd /opt/storefront/repo && sudo git pull --ff-only origin docker-migration`, then `sudo bash scripts/vps/edge.sh preflight` (read-only: parses `edge.env`, never executes it; DNS check for the test name; shows ufw only with sudo).
 
 ### Step 2 — Prepare directories and bootstrap config (nothing starts)
-`sudo bash scripts/vps/edge.sh setup`, then edit `/opt/storefront/edge.env` (`DOMAIN`, `EXTRA_NAMES`, `CERTBOT_EMAIL`).
+`sudo bash scripts/vps/edge.sh setup`, `edge.env` is created with the Phase 9 defaults: `DOMAIN=staging.saghatchi.ir`, `EXTRA_NAMES=` (empty), `CERTBOT_EMAIL=Persboy.dev@gmail.com`, `HSTS_MAX_AGE=0`, alerts journal-only. An existing `edge.env` is never overwritten.
 * Success: files exist; `nginx/conf.d/default.conf` is the bootstrap config; no new container.
 * Stop: any error. Nothing was started, so nothing to undo.
 

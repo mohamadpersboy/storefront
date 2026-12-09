@@ -57,7 +57,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 60 -subj "/CN=test.example" -key
 chk "15 --once: certificate with 60 days left -> ok" bash -c 'bash scripts/vps/monitor.sh --once | grep -q "^cert-expiry *ok"'
 FAKE_STOREFRONT_NGINX="running unhealthy" chk "16 --once: unhealthy nginx detected in production mode" bash -c '! bash scripts/vps/monitor.sh --once'
 # cert-renew.sh: reload only when something was renewed
-mkdir -p "$T/letsencrypt"; printf 'EDGE_MODE=production\n' > "$T/edge.env"
+mkdir -p "$T/letsencrypt" "$T/state"; echo testtag123 > "$T/state/current"; printf 'EDGE_MODE=production\n' > "$T/edge.env"
 : > "$T/log"; FAKE_RENEWED=0 bash scripts/vps/cert-renew.sh >/dev/null 2>&1
 chk "17 renew: nothing due -> no nginx reload" bash -c "! grep -q 'nginx -s reload' $T/log"
 : > "$T/log"; FAKE_RENEWED=1 bash scripts/vps/cert-renew.sh >/dev/null 2>&1

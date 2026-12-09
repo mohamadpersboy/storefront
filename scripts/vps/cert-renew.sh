@@ -4,7 +4,10 @@
 set -euo pipefail
 BASE="${STOREFRONT_DIR:-/opt/storefront}"; REPO="$(cd "$(dirname "$0")/../.." && pwd)"; ENVF="$BASE/edge.env"
 DOCKER="${DOCKER_BIN:-docker}"
+# shellcheck source=scripts/vps/edge-lib.sh
+. "$REPO/scripts/vps/edge-lib.sh"
 [ -f "$ENVF" ] || { echo "missing $ENVF" >&2; exit 1; }
+edge_load_image_tag "$BASE" || exit 1
 rm -f "$BASE/letsencrypt/.renewed"
 "$DOCKER" compose -p storefront -f "$REPO/docker-compose.prod.yml" --env-file "$ENVF" --profile edge run --rm certbot \
   renew --non-interactive --deploy-hook "touch /etc/letsencrypt/.renewed"

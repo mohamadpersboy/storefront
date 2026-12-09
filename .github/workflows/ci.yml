@@ -133,9 +133,11 @@ jobs:
       - name: Install test tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx nghttp2-client python3-yaml shellcheck && sudo systemctl stop nginx || true
       - name: ShellCheck (edge and monitor scripts)
-        run: shellcheck -S warning scripts/vps/edge.sh scripts/vps/nginx-render.sh scripts/vps/cert-issue.sh scripts/vps/cert-renew.sh scripts/vps/monitor.sh scripts/vps/install-edge-timers.sh deploy/alert-hook.example.sh
+        run: shellcheck -S warning scripts/vps/edge.sh scripts/vps/nginx-render.sh scripts/vps/cert-issue.sh scripts/vps/cert-renew.sh scripts/vps/monitor.sh scripts/vps/install-edge-timers.sh scripts/vps/edge-lib.sh deploy/alert-hook.example.sh
       - name: Nginx config runtime tests (host nginx, stub app)
         run: bash scripts/ci/nginx-config-test.sh
+      - name: Edge scripts tests (IMAGE_TAG, edge.env defaults, read-only preflight)
+        run: bash scripts/ci/edge-scripts-test.sh
       - name: Monitor and renewal logic tests
         run: bash scripts/ci/monitor-test.sh
       - name: Edge compose tests (real nginx and certbot images)

@@ -7,30 +7,61 @@
 #   edge.sh up          start the nginx container (this PUBLISHES host ports 80/443, see runbook)
 #   edge.sh status      container state, config test, certificate end date
 # Settings: /opt/storefront/edge.env (non-secret): DOMAIN EXTRA_NAMES CERTBOT_EMAIL HSTS_MAX_AGE NGINX_IMAGE CERTBOT_IMAGE
+# edge.env is parsed, never executed (no `source`). The app image tag comes from $BASE/state/current.
 set -euo pipefail
 BASE="${STOREFRONT_DIR:-/opt/storefront}"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 ENVF="$BASE/edge.env"
+# shellcheck source=scripts/vps/edge-lib.sh
+. "$REPO/scripts/vps/edge-lib.sh"
 COMPOSE=(docker compose -p storefront -f "$REPO/docker-compose.prod.yml" --env-file "$ENVF" --profile edge)
 die() { echo "ERROR: $*" >&2; exit 1; }
-load_env() { [ -f "$ENVF" ] || die "missing $ENVF (run: edge.sh setup)"; set -a; . "$ENVF"; set +a; }
+load_env() { edge_load_env "$ENVF" || exit 1; }
 need_root() { [ "$(id -u)" = 0 ] || die "run as root (sudo)"; }
 
 cmd_preflight() {
+  # READ-ONLY: no file, service, port, firewall or Docker object is created or changed.
+  # edge.env (if present) is parsed with grep, never executed.
+  local DK=(docker) blockers=0 dom ip want tag
+  if ! docker info >/dev/null 2>&1; then
+    if sudo -n docker info >/dev/null 2>&1; then DK=(sudo -n docker); else DK=(); fi
+  fi
   echo "== read-only preflight =="
-  command -v docker >/dev/null && echo "docker: $(docker --version)" || echo "docker: MISSING"
-  docker compose version 2>/dev/null || echo "compose: MISSING"
+  if [ "${#DK[@]}" = 0 ]; then echo "docker: not usable by this user (run with sudo)"; blockers=$((blockers + 1))
+  else "${DK[@]}" --version; "${DK[@]}" compose version 2>/dev/null || { echo "compose: MISSING"; blockers=$((blockers + 1)); }; fi
   echo "-- listeners on 80/443 (must be empty before the first start)"
   ss -ltn 2>/dev/null | awk 'NR==1 || $4 ~ /:(80|443)$/' || true
-  echo "-- ufw"; ufw status 2>/dev/null | head -12 || echo "ufw: not available"
-  echo "-- containers"; docker ps -a --format '{{.Names}}\t{{.Status}}' 2>/dev/null | grep -E 'storefront' || echo "(none)"
-  echo "-- network storefront_db"; docker network inspect storefront_db --format '{{.Name}} internal={{.Internal}}' 2>/dev/null || echo "missing"
-  echo "-- files"; for p in "$ENVF" "$BASE/nginx/conf.d/default.conf" "$BASE/letsencrypt" "$BASE/acme-webroot"; do [ -e "$p" ] && echo "present: $p" || echo "absent:  $p"; done
-  if [ -f "$ENVF" ]; then
-    . "$ENVF"; echo "-- DNS of ${DOMAIN:-?} (must equal this server's public IP before issuing a certificate)"
-    getent hosts "${DOMAIN:-localhost}" || echo "no DNS answer"
-  fi
-  echo "preflight finished (nothing was changed)"
+  if ss -ltn 2>/dev/null | awk '$4 ~ /:(80|443)$/ {f=1} END {exit !f}'; then echo "BLOCKER: something already listens on 80/443"; blockers=$((blockers + 1)); fi
+  echo "-- ufw"
+  if [ "$(id -u)" = 0 ]; then ufw status 2>&1 | head -12 || true
+  elif sudo -n true 2>/dev/null; then sudo -n ufw status 2>&1 | head -12 || true
+  else echo "ufw: needs root; re-run with sudo to see it"; fi
+  echo "-- containers"
+  if [ "${#DK[@]}" -gt 0 ]; then "${DK[@]}" ps -a --format '{{.Names}}\t{{.Status}}' 2>/dev/null | grep -E 'storefront' || echo "(none)"; fi
+  echo "-- network storefront_db"
+  if [ "${#DK[@]}" -gt 0 ]; then "${DK[@]}" network inspect storefront_db --format '{{.Name}} internal={{.Internal}}' 2>/dev/null || echo "missing"; fi
+  echo "-- app image tag file"
+  if [ -f "$BASE/state/current" ]; then
+    tag="$(head -n 1 "$BASE/state/current" | tr -d '[:space:]')"
+    [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]] && echo "present: $BASE/state/current = ${tag:0:12}..." || { echo "INVALID: $BASE/state/current"; blockers=$((blockers + 1)); }
+  else echo "MISSING: $BASE/state/current"; blockers=$((blockers + 1)); fi
+  echo "-- files"
+  for p in "$ENVF" "$BASE/nginx/conf.d/default.conf" "$BASE/letsencrypt" "$BASE/acme-webroot"; do [ -e "$p" ] && echo "present: $p" || echo "absent:  $p"; done
+  dom="${DOMAIN:-}"
+  [ -z "$dom" ] && [ -f "$ENVF" ] && dom="$(edge_kv "$ENVF" DOMAIN)"
+  dom="${dom:-staging.saghatchi.ir}"
+  want="${EDGE_PUBLIC_IP:-185.165.28.58}"
+  [[ "$dom" =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || { echo "bad DOMAIN '$dom'"; dom="staging.saghatchi.ir"; }
+  echo "-- DNS (system resolver; expected IP $want)"
+  ip="$(getent ahostsv4 "$dom" 2>/dev/null | awk 'NR==1 {print $1}')"
+  if [ -z "$ip" ]; then echo "$dom: no DNS answer (create the A record before requesting a certificate)"
+  elif [ "$ip" = "$want" ]; then echo "$dom -> $ip  MATCH"
+  else echo "$dom -> $ip  MISMATCH (expected $want)"; fi
+  for other in saghatchi.ir www.saghatchi.ir; do
+    [ "$other" = "$dom" ] && continue
+    o="$(getent ahostsv4 "$other" 2>/dev/null | awk "NR==1 {print \$1}")"; echo "$other -> ${o:-no answer}  (informational: must stay unchanged until phase 14)"
+  done
+  echo "preflight finished: blockers=$blockers (nothing was changed)"
 }
 
 cmd_setup() {
@@ -42,10 +73,12 @@ cmd_setup() {
   if [ ! -f "$ENVF" ]; then
     umask 077
     cat > "$ENVF" <<'EOT'
-# Non-secret edge settings. Fill CERTBOT_EMAIL before issuing a certificate.
-DOMAIN=saghatchi.ir
-EXTRA_NAMES=www.saghatchi.ir
-CERTBOT_EMAIL=
+# Non-secret edge settings (parsed, never executed). Phase 9 test name only;
+# saghatchi.ir and www.saghatchi.ir stay untouched until phase 14.
+# Alerts: journal only. SMS stays off until /opt/storefront/secrets/alert.env exists with ALERT_SMS_ENABLE=1.
+DOMAIN=staging.saghatchi.ir
+EXTRA_NAMES=
+CERTBOT_EMAIL=Persboy.dev@gmail.com
 HSTS_MAX_AGE=0
 EDGE_MODE=bootstrap
 # Optional image overrides (for a registry mirror or a digest pin), e.g.:
@@ -86,7 +119,7 @@ cmd_mode() {
 }
 
 cmd_up() {
-  need_root; load_env
+  need_root; load_env; edge_load_image_tag "$BASE" || exit 1
   [ -f "$BASE/nginx/conf.d/default.conf" ] || die "no config rendered (run: edge.sh setup)"
   "${COMPOSE[@]}" config -q
   "${COMPOSE[@]}" up -d nginx

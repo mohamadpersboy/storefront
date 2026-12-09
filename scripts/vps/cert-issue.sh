@@ -8,7 +8,11 @@ set -euo pipefail
 BASE="${STOREFRONT_DIR:-/opt/storefront}"; REPO="$(cd "$(dirname "$0")/../.." && pwd)"; ENVF="$BASE/edge.env"
 [ "$(id -u)" = 0 ] || { echo "run as root" >&2; exit 1; }
 [ -f "$ENVF" ] || { echo "missing $ENVF" >&2; exit 1; }
-set -a; . "$ENVF"; set +a
+# shellcheck source=scripts/vps/edge-lib.sh
+. "$REPO/scripts/vps/edge-lib.sh"
+edge_load_env "$ENVF" || exit 1
+edge_load_image_tag "$BASE" || exit 1
+: "${DOMAIN:?DOMAIN missing in edge.env}"
 [[ "${CERTBOT_EMAIL:-}" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || { echo "set CERTBOT_EMAIL in $ENVF" >&2; exit 1; }
 args=(certonly --webroot -w /var/www/certbot --cert-name "$DOMAIN" --non-interactive --agree-tos -m "$CERTBOT_EMAIL" -d "$DOMAIN")
 for n in ${EXTRA_NAMES-}; do args+=(-d "$n"); done
