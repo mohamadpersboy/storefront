@@ -11,8 +11,13 @@ function fail(m) { print("[bootstrap] FATAL: " + m); quit(1); }
 
 const adminDb = db.getSiblingDB("admin");
 
+// true ONLY if auth really succeeded. mongosh returns { ok: 1 } and THROWS on bad credentials;
+// the legacy shell returned 1 (or 0 on failure). Anything else counts as a failure.
 function tryAuth() {
-  try { return adminDb.auth(CFG.rootUser, CFG.rootPass) === 1 || true; } catch (e) { return false; }
+  try {
+    const r = adminDb.auth(CFG.rootUser, CFG.rootPass);
+    return r === 1 || (r !== null && typeof r === "object" && r.ok === 1);
+  } catch (e) { return false; }
 }
 
 function waitPrimary(seconds) {
