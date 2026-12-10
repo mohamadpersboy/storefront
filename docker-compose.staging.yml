@@ -1,0 +1,104 @@
+# F1 (Phase 9) — INDEPENDENT Staging for the read-only runtime test.
+# Never touches Production: own project name, own containers, own networks, own volumes,
+# own env file, own secrets, own port (127.0.0.1:3100 only; reach it with an SSH tunnel).
+# It does NOT publish MongoDB and does NOT join storefront_db.
+#
+# Use (see docs/STAGING-F1-RUNBOOK.md):
+#   sudo bash scripts/staging/staging-setup.sh
+#   docker compose -p storefront-staging -f docker-compose.staging.yml --env-file /opt/storefront-staging/mongo.compose.env up -d mongo
+#   sudo STOREFRONT_DIR=/opt/storefront-staging MONGO_CONTAINER=staging-mongo bash scripts/vps/mongo-bootstrap.sh
+#   IMAGE_TAG=staging-isr0-<full sha> docker compose -p storefront-staging -f docker-compose.staging.yml --env-file /opt/storefront-staging/mongo.compose.env up -d app
+name: storefront-staging
+
+services:
+  mongo:
+    image: ${MONGO_IMAGE:?run scripts/staging/staging-setup.sh first}
+    container_name: staging-mongo
+    restart: unless-stopped
+    user: "999:999"
+    command:
+      - mongod
+      - --replSet=rs0
+      - --keyFile=/etc/mongo/keyfile
+      - --auth
+      - --bind_ip_all
+      - --port=27017
+      - --wiredTigerCacheSizeGB=${MONGO_WT_CACHE_GB:?run scripts/staging/staging-setup.sh first}
+      - --oplogSize=${MONGO_OPLOG_MB:-256}
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ${MONGO_KEYFILE:?run scripts/staging/staging-setup.sh first}:/etc/mongo/keyfile:ro
+    tmpfs:
+      - /tmp
+    networks: [db]
+    mem_limit: ${MONGO_MEM_LIMIT:?run scripts/staging/staging-setup.sh first}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    ulimits:
+      nofile: { soft: 64000, hard: 64000 }
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--port", "27017", "--eval", "const h = db.hello(); if (!(h.isWritablePrimary && h.setName === 'rs0')) quit(1)"]
+      interval: 10s
+      timeout: 8s
+      retries: 6
+      start_period: 40s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  app:
+    # Image built ONLY for this test with --build-arg ISR_FLUSH_TO_DISK=0 (workflow staging-image.yml).
+    # The tag never matches a Production tag (staging-isr0-<full sha>).
+    image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required (staging-isr0-<full sha>)}
+    container_name: staging-app
+    restart: unless-stopped
+    env_file: /opt/storefront-staging/.env.staging
+    ports:
+      - "127.0.0.1:3100:3000"
+    networks:
+      - default
+      - db
+    depends_on:
+      mongo:
+        condition: service_healthy
+    # F1 hardening under test.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Safety caps so a staging mistake cannot starve Production on the same VPS.
+    # These are NOT the F2 values for Production.
+    mem_limit: 1g
+    cpus: "1.5"
+    pids_limit: 512
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 10s
+      timeout: 30s
+      retries: 6
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+volumes:
+  mongo_data:
+    name: staging_mongo_data
+  mongo_config:
+    name: staging_mongo_config
+
+networks:
+  default:
+    name: staging_default
+  db:
+    name: staging_db
+    internal: true

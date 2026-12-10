@@ -24,6 +24,11 @@ COPY . .
 # with --build-arg by CI. Defaults are harmless dummies.
 ARG NEXT_PUBLIC_NESHAN_API_KEY=dummy-public-key
 ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
+# F1 (Staging only): pass --build-arg ISR_FLUSH_TO_DISK=0 to build the read-only test image.
+# No default on purpose: when the arg is not given, the variable does not exist and the
+# normal (Production) build is unchanged. ARG is visible to RUN as an env var; it is not
+# copied to the runner stage.
+ARG ISR_FLUSH_TO_DISK
 
 # Dummy server-side values so `next build` can load src/config/env.ts.
 # They exist only in this build stage (ENV here is not copied to the

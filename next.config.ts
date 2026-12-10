@@ -5,8 +5,15 @@ import type { NextConfig } from "next";
 // دقیقاً مثل قبل می‌ماند.
 const isDockerBuild = process.env.DOCKER_BUILD === "1";
 
+// F1 (فاز ۹، فقط Image مخصوص Staging): با ISR_FLUSH_TO_DISK=0 در زمان Build،
+// Next.js ISR و کش دیسکی تصاویر را روی دیسک نمی‌نویسد تا اپ با فایل‌سیستم
+// read_only اجرا شود. بدون این متغیر (Build عادی، Production و Vercel) هیچ کلیدی
+// اضافه نمی‌شود و پیش‌فرض Next (isrFlushToDisk=true) دقیقاً مثل قبل می‌ماند.
+const disableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "0";
+
 const nextConfig: NextConfig = {
   ...(isDockerBuild ? { output: "standalone" as const } : {}),
+  ...(disableIsrFlushToDisk ? { experimental: { isrFlushToDisk: false } } : {}),
   images: {
     remotePatterns: [
       {
