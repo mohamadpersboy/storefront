@@ -4,6 +4,31 @@
 # NOTE: Docker-published ports bypass UFW. Starting `nginx` exposes host port 80/443 even if UFW denies them.
 # Image tag = full commit SHA. There is no `latest` tag.
 services:
+  # F3 (Phase 9): one-shot helper. A new named volume is root-owned and the image does not contain
+  # /app/.next/cache/images, so Docker cannot copy the nextjs ownership into it. This step sets the
+  # owner of the volume root to 1001:1001 (non-recursive, idempotent). It runs as root with ONLY
+  # CAP_CHOWN, no network, read-only rootfs, and exits. `app` waits for it (service_completed_successfully),
+  # so `docker compose up -d app` (deploy.sh / update.sh, also on rollback) starts it automatically.
+  app-cache-init:
+    image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: storefront-app-cache-init
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["chown", "1001:1001", "/cache"]
+    network_mode: none
+    volumes:
+      - next_image_cache:/cache
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
+
   app:
     image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required}
     container_name: storefront-app
@@ -14,6 +39,13 @@ services:
     networks:
       - default
       - db
+    depends_on:
+      app-cache-init:
+        condition: service_completed_successfully
+    # F3: ONLY the optimized-image cache is persistent. Never mount /app/.next/cache or /app/.next
+    # (ISR route-cache and build artifacts must stay in the image / container layer).
+    volumes:
+      - next_image_cache:/app/.next/cache/images
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -95,6 +127,8 @@ services:
 
 volumes:
   nginx_cache:
+  next_image_cache:
+    name: storefront_next_image_cache
 
 networks:
   default: {}

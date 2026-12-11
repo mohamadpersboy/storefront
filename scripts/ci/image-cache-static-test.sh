@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# F3 (Phase 9) — static checks of the persistent Next.js image-cache volume. No Docker needed (python3 + PyYAML).
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+PASS=0; FAIL=0
+t() { local n="$1"; shift; if "$@" >/dev/null 2>&1; then PASS=$((PASS+1)); echo "PASS  $n"; else FAIL=$((FAIL+1)); echo "FAIL  $n"; fi; }
+py() { python3 - "$@"; }
+F=docker-compose.prod.yml
+t "01 app mounts exactly one volume: next_image_cache at /app/.next/cache/images" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));v=d["services"]["app"]["volumes"]
+assert v==["next_image_cache:/app/.next/cache/images"],v
+PY
+t "02 nothing mounts /app/.next, /app/.next/cache, route-cache or server/app" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
+for n,s in d["services"].items():
+    for m in s.get("volumes",[]) or []:
+        dst=m.split(":")[1] if isinstance(m,str) else m["target"]
+        assert not dst.startswith("/app/.next/server") and dst.rstrip("/") not in ("/app/.next","/app/.next/cache","/app"),(n,dst)
+PY
+t "03 volume is a named volume with a fixed name (not external, no driver opts)" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));v=d["volumes"]["next_image_cache"]
+assert v=={"name":"storefront_next_image_cache"},v
+PY
+t "04 init service: root + only CAP_CHOWN, no network, read-only, chown 1001:1001 /cache" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));s=d["services"]["app-cache-init"]
+assert s["user"]=="0:0" and s["cap_drop"]==["ALL"] and s["cap_add"]==["CHOWN"] and s["network_mode"]=="none" and s["read_only"] is True
+assert s["entrypoint"]==["chown","1001:1001","/cache"] and s["restart"]=="no" and s["volumes"]==["next_image_cache:/cache"]
+assert s["image"]==d["services"]["app"]["image"]
+PY
+t "05 app waits for the init service to finish successfully" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
+assert d["services"]["app"]["depends_on"]=={"app-cache-init":{"condition":"service_completed_successfully"}}
+PY
+t "06 init service has no published ports and no env_file/secrets" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));s=d["services"]["app-cache-init"]
+assert not s.get("ports") and not s.get("env_file") and not s.get("environment")
+PY
+t "07 deploy/update scripts never remove volumes (down -v, volume rm/prune, system prune)" bash -c "! grep -nE 'down.*(-v|--volumes)|volume (rm|prune)|system prune|compose.* down' scripts/deploy.sh scripts/vps/update.sh"
+t "08 deploy.sh still starts only the app service (dependencies come from depends_on)" grep -q 'up -d app' scripts/deploy.sh
+t "09 Dockerfile unchanged by F3 (no images dir in the image)" bash -c "! grep -n 'cache/images' Dockerfile"
+echo "PASS=$PASS FAIL=$FAIL"; [ "$FAIL" = 0 ]

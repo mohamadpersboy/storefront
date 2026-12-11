@@ -207,6 +207,11 @@ jobs:
       - name: Runtime smoke test (uid 1001, no npm, health, restart, no secrets in layers, size)
         run: bash scripts/ci/runtime-smoke.sh "$IMAGE"
 
+      - name: F3 image-cache volume (static compose checks + real-image runtime test)
+        run: |
+          bash scripts/ci/image-cache-static-test.sh
+          bash scripts/ci/image-cache-volume-test.sh "$IMAGE"
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
