@@ -1,0 +1,133 @@
+name: Staging image (Phase 9.7 isrFlushToDisk=true)
+
+# Phase 9.7. Builds ONE extra image for the Staging test of architecture A
+# (read_only + isrFlushToDisk=true + tmpfs on server/route-cache + persistent image-cache volume):
+#   ghcr.io/<repo>:staging-isr1-<full sha>   (build-arg ISR_FLUSH_TO_DISK=1)
+# It never touches the Production image (ci.yml builds ghcr.io/<repo>:<sha> without that arg), never uses the
+# tag <sha>, `latest` or `staging-isr0-*`, and uses its own build-cache scope. The tag is NOT used by
+# deploy.sh/update.sh, so it cannot reach Production by accident. It is NOT deployed by this workflow.
+# The publish step refuses to overwrite an existing tag.
+# Triggered only when its own files change (push to docker-migration).
+on:
+  push:
+    branches: [docker-migration]
+    paths:
+      - .github/workflows/staging-image-isr1.yml
+      - scripts/ci/readonly-smoke-isr1.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-image-isr1-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/${{ github.repository }}:staging-isr1-${{ github.sha }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: vps-production # only to read the PUBLIC NEXT_PUBLIC_NESHAN_API_KEY variable
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Daily cache-bust value for the OS patch layer
+        run: echo "APT_REFRESH=$(date -u +%F)" >> "$GITHUB_ENV"
+
+      - name: Docker build (local only, ISR_FLUSH_TO_DISK=1, not pushed yet)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            NEXT_PUBLIC_NESHAN_API_KEY=${{ vars.NEXT_PUBLIC_NESHAN_API_KEY || 'dummy-public-key' }}
+            NEXT_PUBLIC_APP_URL=http://localhost:3100
+            APT_REFRESH=${{ env.APT_REFRESH }}
+            ISR_FLUSH_TO_DISK=1
+          cache-from: type=gha,scope=staging-isr1
+          cache-to: type=gha,mode=max,scope=staging-isr1
+
+      - name: Assert the build really has isrFlushToDisk=true (explicit)
+        run: |
+          docker run --rm --entrypoint node "$IMAGE" -e '
+            const j = require("/app/.next/required-server-files.json");
+            const v = ((j.config || {}).experimental || {}).isrFlushToDisk;
+            console.log("isrFlushToDisk =", v);
+            process.exit(v === true ? 0 : 1);
+          '
+
+      - name: Trivy scan of the built image (vulnerabilities + secrets)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          format: json
+          output: trivy.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          scanners: vuln,secret
+          exit-code: "0"
+        env:
+          TRIVY_SKIP_DB_UPDATE: "false"
+
+      - name: Trivy result gate (fail on any HIGH/CRITICAL or secret)
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          d = json.load(open("trivy.json"))
+          found = []
+          for res in d.get("Results", []):
+              for v in res.get("Vulnerabilities") or []:
+                  found.append(("VULN", v["Severity"], v["VulnerabilityID"], v["PkgName"], v["InstalledVersion"], v.get("FixedVersion", ""), v.get("PkgPath", res.get("Target", ""))))
+              for s in res.get("Secrets") or []:
+                  found.append(("SECRET", s.get("Severity", ""), s.get("RuleID", ""), s.get("Title", ""), "", "", res.get("Target", "")))
+          for kind, sev, vid, pkg, inst, fix, path in sorted(found)[:40]:
+              print(f"::error title=Trivy {kind} {sev}::{vid} {pkg} {inst} -> fix {fix} @ {path}")
+          print(f"Trivy: {len(found)} findings")
+          sys.exit(1 if found else 0)
+          PY
+
+      - name: Runtime smoke test (uid 1001, no npm, health, restart, no secrets in layers, size)
+        run: bash scripts/ci/runtime-smoke.sh "$IMAGE"
+
+      - name: Read-only smoke test with architecture-A mounts (health, ReadonlyRootfs, no EROFS)
+        run: bash scripts/ci/readonly-smoke-isr1.sh "$IMAGE"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Refuse to overwrite an existing tag
+        run: |
+          if docker manifest inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "::error title=tag exists::$IMAGE already exists; refusing to overwrite"
+            exit 1
+          fi
+
+      - name: Publish the scanned Staging image (tag = staging-isr1-<full sha>)
+        id: push
+        run: |
+          set -euo pipefail
+          docker push "$IMAGE"
+          digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "::notice title=published (staging isr1)::$IMAGE"
+          echo "::notice title=digest::$digest"
+          {
+            echo "### Phase 9.7 image"
+            echo "- commit: \`${GITHUB_SHA}\`"
+            echo "- tag: \`${IMAGE}\`"
+            echo "- digest: \`${digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

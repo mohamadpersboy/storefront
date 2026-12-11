@@ -27,10 +27,27 @@ describe("next.config isrFlushToDisk (Staging read-only image)", () => {
     expect(cfg.experimental?.isrFlushToDisk).toBe(false);
   });
 
-  it("3: مقدار دیگر (مثلاً 1) چیزی را عوض نمی‌کند", async () => {
+  it("3: مقدار نامعتبر (مثلاً true یا 2) چیزی را عوض نمی‌کند", async () => {
+    for (const v of ["true", "2", "yes"]) {
+      vi.stubEnv("ISR_FLUSH_TO_DISK", v);
+      const cfg = await loadConfig();
+      expect(cfg.experimental).toBeUndefined();
+    }
+  });
+
+  it("5: با ISR_FLUSH_TO_DISK=1، isrFlushToDisk صریحاً true است (Phase 9.7)", async () => {
     vi.stubEnv("ISR_FLUSH_TO_DISK", "1");
     const cfg = await loadConfig();
-    expect(cfg.experimental).toBeUndefined();
+    expect(cfg.experimental?.isrFlushToDisk).toBe(true);
+  });
+
+  it("6: تنظیم isr1 روی output و images اثر نمی‌گذارد و فقط یک کلید experimental دارد", async () => {
+    vi.stubEnv("ISR_FLUSH_TO_DISK", "1");
+    vi.stubEnv("DOCKER_BUILD", "1");
+    const cfg = await loadConfig();
+    expect(cfg.output).toBe("standalone");
+    expect(cfg.images?.remotePatterns?.[0]).toMatchObject({ hostname: "media.saghatchi.ir" });
+    expect(Object.keys(cfg.experimental ?? {})).toEqual(["isrFlushToDisk"]);
   });
 
   it("4: تنظیم Staging روی output و images اثر نمی‌گذارد", async () => {

@@ -5391,3 +5391,10 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **ریسک/تصمیم لازم:** (۱) `maximumDiskCacheSize` را صریح تنظیم کن (پیشنهاد: ۱ GB)؛ پیش‌فرض تا ~۳۷ GB از ۸۹ GB دیسک. تغییر `next.config.ts` بدون تأیید انجام نشد. (۲) **تعارض با F1 روش B:** `isrFlushToDisk=false` کل Cache دیسکی تصاویر را غیرفعال می‌کند؛ F1-B و F3 با هم بی‌اثرند مگر Custom Cache Handler.
 - **تست‌ها:** `scripts/ci/image-cache-static-test.sh` (۹ بررسی، محلی PASS)؛ `scripts/ci/image-cache-volume-test.sh` (۱۵ بررسی با Image واقعی: Volume خام root، Init، مالکیت، MISS→HIT، Recreate→HIT بدون بازنویسی، کنترل بدون Volume، فقط یک Mount) در Job `image` از `ci.yml`. Lint/Typecheck/Test (۱۱۶۵ موفق، ۳ Skip)/Build محلی سبز (Node 22).
 - **NOT VERIFIED:** `docker compose up -d app` واقعی (ترتیب Init→app)، Rollback واقعی با Volume موجود و دو Tag، Optimizer با تصاویر واقعی ParsPack.
+
+### Phase 9.7 — Image Staging با `isrFlushToDisk=true` صریح (Dec 2026، `docker-migration`)
+
+- **هدف:** فقط ساخت و انتشار Image مخصوص Staging برای تست معماری A (`read_only` + `isrFlushToDisk=true` + `tmpfs` روی `/app/.next/server/route-cache` + Volume کش تصاویر F3). تست روی VPS جداگانه و توسط مالک انجام می‌شود.
+- **تغییر کد:** `next.config.ts` با `ISR_FLUSH_TO_DISK=1` در زمان Build کلید `experimental.isrFlushToDisk=true` را صریح می‌نویسد. بدون متغیر یا با مقدار دیگر هیچ کلیدی اضافه نمی‌شود. `ISR_FLUSH_TO_DISK=0` (Image `staging-isr0-*`) بدون تغییر ماند. `Dockerfile` و Compose Production دست نخوردند.
+- **Image:** Workflow جدا `.github/workflows/staging-image-isr1.yml` → `ghcr.io/<repo>:staging-isr1-<full sha>` (Cache مستقل، Tag موجود را بازنویسی نمی‌کند، `deploy.sh`/`update.sh` از آن استفاده نمی‌کنند). گیت‌ها: Assert `isrFlushToDisk=true`، Trivy، `runtime-smoke.sh`، `scripts/ci/readonly-smoke-isr1.sh`.
+- **NOT VERIFIED:** رفتار Runtime (ISR روی `tmpfs`، Image Optimizer، `/tmp`، Restart) روی VPS.

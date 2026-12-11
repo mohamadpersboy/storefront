@@ -11,9 +11,16 @@ const isDockerBuild = process.env.DOCKER_BUILD === "1";
 // اضافه نمی‌شود و پیش‌فرض Next (isrFlushToDisk=true) دقیقاً مثل قبل می‌ماند.
 const disableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "0";
 
+// Phase 9.7 (فقط Image مخصوص Staging): با ISR_FLUSH_TO_DISK=1 در زمان Build، مقدار
+// experimental.isrFlushToDisk=true «صریح» نوشته می‌شود (معماری A: read_only + tmpfs روی
+// route-cache + Volume کش تصاویر). مقدار مؤثر با پیش‌فرض Next (true) یکی است؛ فقط صریح و
+// قابل‌اثبات در required-server-files.json است. بدون این متغیر هیچ کلیدی اضافه نمی‌شود.
+const enableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "1";
+
 const nextConfig: NextConfig = {
   ...(isDockerBuild ? { output: "standalone" as const } : {}),
   ...(disableIsrFlushToDisk ? { experimental: { isrFlushToDisk: false } } : {}),
+  ...(enableIsrFlushToDisk ? { experimental: { isrFlushToDisk: true } } : {}),
   images: {
     remotePatterns: [
       {
