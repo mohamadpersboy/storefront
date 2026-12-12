@@ -38,7 +38,19 @@ case " $* " in
     printf '["admin","carpet","config"]\n'
     ;;
   *" mongodump "*)
-    cat >/dev/null
+    cat > "${DUMP_CONFIG_LOG:?}"
+    [[ "${MOCK_DUMP_FAIL:-0}" != 1 ]] || { echo 'synthetic mongodump failure' >&2; exit 42; }
+    printf 'SYNTHETIC-MONGO-ARCHIVE\\n'
+    ;;
+  *) echo "unexpected fake docker args: $*" >&2; exit 90 ;;
+esac
+DOCKER
+chmod 700 "$TMP/bin/docker"
+export DOCKER_ARGS_LOG="$TMP/docker-args.log"
+export DUMP_CONFIG_LOG="$TMP/mongodump-config.yaml"
+export PATH="$TMP/bin:$PATH" DOCKER_BIN="$TMP/bin/docker" BACKUP_SECRETS_FILE="$TMP/secrets/mongo.env" BACKUP_BASE_DIR="$TMP/backups" LOCK_DIR="$TMP/backups/.locks" MIN_FREE_KB=1 GPG_RECIPIENT="$RECIPIENT" MONGO_CONTAINER=synthetic-mongo
+
+# Assert the fake runner is synchronous and the complete backup command exits.
     [[ "${MOCK_DUMP_FAIL:-0}" != 1 ]] || { echo 'synthetic mongodump failure' >&2; exit 42; }
     printf 'SYNTHETIC-MONGO-ARCHIVE\n'
     ;;
@@ -52,6 +64,10 @@ export PATH="$TMP/bin:$PATH" DOCKER_BIN="$TMP/bin/docker" BACKUP_SECRETS_FILE="$
 # Assert the fake runner is synchronous and the complete backup command exits.
 output="$(ENVIRONMENT=staging "$ROOT/scripts/backup/backup-mongo.sh")" || fail "synthetic staging backup failed"
 [[ "$output" == *"BACKUP_RESULT=LOCAL_COMPLETE"* ]] || fail "backup completion marker missing"
+grep -Fq 'mongodb://test_backup:synthetic-password-not-real@127.0.0.1:27017/?replicaSet=rs0&authSource=admin' "$DUMP_CONFIG_LOG" || fail "mongodump URI must target deployment root with admin authSource"
+if grep -Fq '@127.0.0.1:27017/admin?' "$DUMP_CONFIG_LOG"; then fail "mongodump URI is database-scoped and cannot use --oplog"; fi
+PASS=$((PASS+1)); echo "PASS $PASS: mongodump URI is full-deployment scope and retains admin authSource"
+
 PASS=$((PASS+1)); echo "PASS $PASS: synthetic backup completes and exits cleanly"
 
 backup_dir="$(find "$TMP/backups/staging" -name mongo.archive.gz.gpg -printf '%h\n' | head -1)"
