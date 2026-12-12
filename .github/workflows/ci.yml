@@ -2,9 +2,10 @@ name: CI (migration)
 
 # Quality gate for branch docker-migration. The image is published ONLY when
 # every check passes, and the pushed image is the exact one that was scanned.
-#   quality     : eslint, typecheck, vitest, next build, secret scan
-#   integration : real MongoDB (single-node replica set) tests
-#   image       : docker build -> Trivy -> runtime smoke test -> push (tag = full SHA)
+#   quality      : eslint, typecheck, vitest, next build, secret scan
+#   integration  : real MongoDB (single-node replica set) tests
+#   backup-local : synthetic encrypted backup tests (fake Docker; no VPS/production data)
+#   image        : docker build -> Trivy -> runtime smoke test -> push (tag = full SHA)
 # The VPS pulls ghcr.io/<repo>:<sha>. There is no `latest` tag.
 on:
   push:
@@ -108,6 +109,17 @@ jobs:
         if: always()
         run: python3 scripts/ci/test-summary.py /tmp/cart.json cart-integration
 
+  backup-local:
+    # Phase 10.1: exercises only synthetic data and a fake Docker CLI; never connects to a real MongoDB.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Synthetic encrypted backup tests (fake Docker + ephemeral GPG key)
+        run: bash scripts/backup/test-backup-mongo.sh
+
   mongo-compose:
     # Phase 6: the REAL docker-compose.mongo.yml (auth + keyFile + rs0, internal network) on a real Docker daemon, Node 24.
     runs-on: ubuntu-latest
@@ -144,7 +156,7 @@ jobs:
         run: bash scripts/ci/edge-compose-test.sh
 
   image:
-    needs: [quality, integration, edge]
+    needs: [quality, integration, edge, backup-local]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: vps-production # holds NEXT_PUBLIC_* variables
