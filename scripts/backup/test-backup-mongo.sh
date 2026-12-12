@@ -40,18 +40,6 @@ case " $* " in
   *" mongodump "*)
     cat > "${DUMP_CONFIG_LOG:?}"
     [[ "${MOCK_DUMP_FAIL:-0}" != 1 ]] || { echo 'synthetic mongodump failure' >&2; exit 42; }
-    printf 'SYNTHETIC-MONGO-ARCHIVE\\n'
-    ;;
-  *) echo "unexpected fake docker args: $*" >&2; exit 90 ;;
-esac
-DOCKER
-chmod 700 "$TMP/bin/docker"
-export DOCKER_ARGS_LOG="$TMP/docker-args.log"
-export DUMP_CONFIG_LOG="$TMP/mongodump-config.yaml"
-export PATH="$TMP/bin:$PATH" DOCKER_BIN="$TMP/bin/docker" BACKUP_SECRETS_FILE="$TMP/secrets/mongo.env" BACKUP_BASE_DIR="$TMP/backups" LOCK_DIR="$TMP/backups/.locks" MIN_FREE_KB=1 GPG_RECIPIENT="$RECIPIENT" MONGO_CONTAINER=synthetic-mongo
-
-# Assert the fake runner is synchronous and the complete backup command exits.
-    [[ "${MOCK_DUMP_FAIL:-0}" != 1 ]] || { echo 'synthetic mongodump failure' >&2; exit 42; }
     printf 'SYNTHETIC-MONGO-ARCHIVE\n'
     ;;
   *) echo "unexpected fake docker args: $*" >&2; exit 90 ;;
@@ -59,6 +47,7 @@ esac
 DOCKER
 chmod 700 "$TMP/bin/docker"
 export DOCKER_ARGS_LOG="$TMP/docker-args.log"
+export DUMP_CONFIG_LOG="$TMP/mongodump-config.yaml"
 export PATH="$TMP/bin:$PATH" DOCKER_BIN="$TMP/bin/docker" BACKUP_SECRETS_FILE="$TMP/secrets/mongo.env" BACKUP_BASE_DIR="$TMP/backups" LOCK_DIR="$TMP/backups/.locks" MIN_FREE_KB=1 GPG_RECIPIENT="$RECIPIENT" MONGO_CONTAINER=synthetic-mongo
 
 # Assert the fake runner is synchronous and the complete backup command exits.
