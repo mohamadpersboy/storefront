@@ -113,7 +113,9 @@ import json,os,urllib.parse
 user=urllib.parse.quote(os.environ['MONGO_BACKUP_USER'],safe='')
 password=urllib.parse.quote(os.environ['MONGO_BACKUP_PASSWORD'],safe='')
 hosts=os.environ['MONGO_HOSTS']; rs=os.environ['MONGO_RS']
-uri=f"mongodb://{user}:{password}@{hosts}/admin?replicaSet={rs}&authSource=admin&serverSelectionTimeoutMS=8000"
+# Keep the URI at the deployment root: a /database path makes mongodump scoped,
+# which is incompatible with --oplog. Authentication still uses the admin database.
+uri=f"mongodb://{user}:{password}@{hosts}/?replicaSet={rs}&authSource=admin&serverSelectionTimeoutMS=8000"
 print('uri: '+json.dumps(uri))
 PY
 pipeline_rc=$?
