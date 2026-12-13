@@ -1,0 +1,31 @@
+# Phase 10 — معماری Backup (وضعیت واقعی)
+
+آخرین بررسی: 2026-12-14 — Commit مرجع: `62b1991`.
+چهار مفهوم جدا هستند: **کد وجود دارد / اجرا شده / تست شده / مستقر شده.**
+
+| قابلیت | کد | تست | روی VPS اجرا شده | یادداشت |
+|---|---|---|---|---|
+| `mongodump --archive --gzip --oplog` | ✅ | Synthetic (Docker جعلی) | NOT VERIFIED | URI در ریشه Deployment؛ `--db` ممنوع با `--oplog` |
+| رمزنگاری GPG (stream، بدون فایل متن‌ساده) | ✅ | کلید موقت | NOT VERIFIED | |
+| Manifest + `SHA256SUMS` + `databases.json` | ✅ | ✅ | NOT VERIFIED | |
+| `flock` به‌ازای هر Environment | ✅ | — | NOT VERIFIED | |
+| بررسی فضای آزاد (پیش‌فرض ۱ GiB) | ✅ | — | NOT VERIFIED | |
+| Trap و پوشه `failed/` | ✅ | ✅ | NOT VERIFIED | |
+| Atomic move (`.partial` ← نهایی) | ✅ | ✅ | NOT VERIFIED | |
+| `verify-local-backup.sh` | ✅ | — | NOT VERIFIED | |
+| Upload به ParsPack S3 / Google Drive | ❌ | — | — | فقط تست فایل آزمایشی |
+| Verification پس از Upload | ❌ | — | — | |
+| Retry Queue / PARTIAL / Remote Retention | ❌ | — | — | طرح: `PHASE10-RETENTION-AND-ALERTING.md` |
+| Timer / Cron Backup | ❌ | — | — | هیچ Timer نیست |
+| Restore | ❌ (فقط Runbook) | — | — | `PHASE10-RESTORE-RUNBOOK.md` |
+| Backup تنظیمات (`.env.production`، Compose، Nginx، timerها) | ❌ | — | — | |
+| Backup تصاویر | ❌ | — | — | `PHASE10-IMAGES-BACKUP.md` |
+
+## کدهای خروج و وضعیت
+- Exit 2: `ENVIRONMENT` نامعتبر. Exit 1: هر خطای دیگر (`fail`).
+- `status.json`: `PENDING` + مقصدهای `PENDING`. خروجی stdout: `BACKUP_RESULT=LOCAL_COMPLETE`. این دو یکی نیستند.
+- پوشه نهایی: `<BASE>/<env>/<yyyy>/<mm>/<dd>/<backup-id>/`؛ شکست: `failed/<env>/<id>/`.
+
+## آنچه پوشش داده نمی‌شود
+Upload، Retry، Retention، Timer، هشدار شکست، Restore، Config، تصاویر، دیسک مستقل (R-07).
+قانون: `LOCAL_COMPLETE` ≠ Backup کامل. معیار کامل: دو مقصد خارجی + Restore آزمایشی موفق.

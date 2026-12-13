@@ -206,10 +206,12 @@
 
 ## فاز ۱۰ — سامانه Backup
 
+> **وضعیت واقعی (Phase 9.5، 2026-12-14):** فاز ۹ = «PASS WITH DOCUMENTED LIMITATIONS»؛ مسیر `/media` در Nginx عمداً وجود ندارد (Media روی ParsPack). فاز ۱۰ = فقط Local Backup رمزنگاری‌شده (کد + تست Synthetic)؛ Upload، Timer، Retention، Restore، Backup تصاویر و تنظیمات پیاده‌سازی نشده‌اند. جزئیات: `docs/VPS-GITHUB-RECONCILIATION.md` و `docs/INFRASTRUCTURE-OPEN-ITEMS.md`.
+
 **هدف:** هیچ داده‌ای بدون دو نسخه سالم نماند.
 
 کارها:
-1. **دیتابیس:** Job روزانه: `mongodump --gzip --oplog` (یا Archive)، رمزنگاری با `age`/`gpg`، آپلود به ParsPack و Google Drive (`rclone`).
+1. **دیتابیس:** Job روزانه: `mongodump --gzip --oplog` (یا Archive)، رمزنگاری با **GPG** (تصمیم نهایی؛ `age` منسوخ است — Phase 9.5)، آپلود به ParsPack و Google Drive (`rclone`).
 2. **تصاویر:** نسخه اصلی روی ParsPack. نسخه پشتیبان با `rclone sync` به Google Drive. حذف‌ها در Drive به پوشه آرشیو بروند (نه حذف فوری).
 3. **نسخه محلی:** یک کپی روی دیسک VPS (دیسک جدا اگر ممکن). اگر Google Drive یا ParsPack در دسترس نبود، Retry با صف و هشدار.
 4. نگه‌داری: ۷ روزانه، ۴ هفتگی، ۳ ماهانه.

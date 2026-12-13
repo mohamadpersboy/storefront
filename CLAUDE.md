@@ -5398,3 +5398,13 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **تغییر کد:** `next.config.ts` با `ISR_FLUSH_TO_DISK=1` در زمان Build کلید `experimental.isrFlushToDisk=true` را صریح می‌نویسد. بدون متغیر یا با مقدار دیگر هیچ کلیدی اضافه نمی‌شود. `ISR_FLUSH_TO_DISK=0` (Image `staging-isr0-*`) بدون تغییر ماند. `Dockerfile` و Compose Production دست نخوردند.
 - **Image:** Workflow جدا `.github/workflows/staging-image-isr1.yml` → `ghcr.io/<repo>:staging-isr1-<full sha>` (Cache مستقل، Tag موجود را بازنویسی نمی‌کند، `deploy.sh`/`update.sh` از آن استفاده نمی‌کنند). گیت‌ها: Assert `isrFlushToDisk=true`، Trivy، `runtime-smoke.sh`، `scripts/ci/readonly-smoke-isr1.sh`.
 - **NOT VERIFIED:** رفتار Runtime (ISR روی `tmpfs`، Image Optimizer، `/tmp`، Restart) روی VPS.
+
+## Phase 9.5 — Reconciliation مستندات و زیرساخت (Dec 2026، `docker-migration`)
+
+- **ماهیت:** فقط مستندات + یک اسکریپت فقط‌خواندنی (`scripts/vps/reconcile-readonly.sh`). هیچ تغییری روی VPS یا Production انجام نشد.
+- **تصمیم رمزنگاری:** GPG. `age` منسوخ. Fingerprint عمومی: `43F38F65C7022C9AA187DCFCCFF200A452586EB0`. کلید خصوصی فقط خارج از VPS.
+- **فاز ۱۰ تا الان:** فقط Local Backup (`scripts/backup/*`، Commit `62b1991` یا جدیدتر). `status.json` = `PENDING`؛ `LOCAL_COMPLETE` فقط در stdout. نه Upload، نه Timer، نه Retention، نه Restore، نه Backup تصاویر/تنظیمات.
+- **اسناد جدید:** `docs/VPS-GITHUB-RECONCILIATION.md`، `docs/INFRASTRUCTURE-OPEN-ITEMS.md`، `docs/PHASE9-INFRASTRUCTURE-STATUS.md`، `docs/PHASE10-BACKUP-ARCHITECTURE.md`، `PHASE10-ENCRYPTION-GPG.md`، `PHASE10-RESTORE-RUNBOOK.md`، `PHASE10-IMAGES-BACKUP.md`، `PHASE10-RETENTION-AND-ALERTING.md`.
+- **Blocker:** (۱) خروجی `reconcile-readonly.sh` از VPS؛ (۲) سه سند در هیچ Repo نیست: `CARPET-RISK-REGISTER.md`، `COLLABORATION-RULES.md`، `Phase-10-Backup-Execution-Design-GPG.md`؛ (۳) تأیید برای Restore آزمایشی.
+- **NOT VERIFIED:** وضعیت واقعی VPS، Fingerprint/انقضا/نبود کلید خصوصی روی VPS، `MONGO-VPS-RUNBOOK.md` در برابر Compose فعلی، Risk Register.
+- **TODO:** Recipient با Fingerprint کامل اجباری شود؛ `monitor.sh` وضعیت Backup را بسنجد.

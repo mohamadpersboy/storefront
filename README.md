@@ -140,3 +140,10 @@ Province/City، Neshan Maps، Cart، Wallet ساده، ۴ API عمومی محص�
 تکمیل شده. مرحله بعدی: توسعه واقعی صفحات Storefront. برای وضعیت دقیق و
 به‌روز همیشه به [`CLAUDE.md`](./CLAUDE.md) مراجعه کنید.
 
+
+## مهاجرت به VPS (Branch `docker-migration`)
+
+وضعیت زیرساخت و Backup (Phase 9.5): [`docs/VPS-GITHUB-RECONCILIATION.md`](./docs/VPS-GITHUB-RECONCILIATION.md)،
+[`docs/INFRASTRUCTURE-OPEN-ITEMS.md`](./docs/INFRASTRUCTURE-OPEN-ITEMS.md)،
+[`docs/PHASE9-INFRASTRUCTURE-STATUS.md`](./docs/PHASE9-INFRASTRUCTURE-STATUS.md)،
+[`docs/PHASE10-BACKUP-ARCHITECTURE.md`](./docs/PHASE10-BACKUP-ARCHITECTURE.md).
