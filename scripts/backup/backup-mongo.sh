@@ -5,8 +5,9 @@
 set -Eeuo pipefail
 umask 077
 
-SCRIPT_VERSION="10.1.2"
-# Approved recipient (public fingerprint, not a secret). The private key must never be on this host.
+SCRIPT_VERSION="10.1.3"
+# Approved recipient (public fingerprint, not a secret). It is the ONLY trust anchor: no environment variable,
+# argument or file can replace it. The private key must never be on this host.
 APPROVED_GPG_FINGERPRINT="43F38F65C7022C9AA187DCFCCFF200A452586EB0"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
@@ -18,14 +19,14 @@ case "$ENVIRONMENT" in production|staging) ;; *) echo "ERROR: ENVIRONMENT must b
 
 BACKUP_BASE_DIR="${BACKUP_BASE_DIR:-/opt/storefront/backups}"
 SECRETS_FILE="${BACKUP_SECRETS_FILE:-}"
-DOCKER_BIN="${DOCKER_BIN:-docker}"
-GPG_BIN="${GPG_BIN:-gpg}"
-PYTHON_BIN="${PYTHON_BIN:-python3}"
+# Tool names are fixed on purpose (no *_BIN overrides). Run with a trusted PATH.
+DOCKER_BIN=docker
+GPG_BIN=gpg
+PYTHON_BIN=python3
 MONGO_CONTAINER="${MONGO_CONTAINER:-}"
 GPG_RECIPIENT="${GPG_RECIPIENT:-}"
-GPG_EXPECTED_FINGERPRINT="${GPG_EXPECTED_FINGERPRINT:-$APPROVED_GPG_FINGERPRINT}"
 MIN_FREE_KB="${MIN_FREE_KB:-1048576}" # 1 GiB safety reserve
-LOCK_DIR="${LOCK_DIR:-$BACKUP_BASE_DIR/.locks}"
+LOCK_DIR="$BACKUP_BASE_DIR/.locks"
 # Commands run INSIDE the MongoDB container (docker exec), so loopback is the container's own mongod.
 # Replica-set discovery then uses the member names stored in the replica-set config.
 MONGO_HOSTS="${MONGO_HOSTS:-127.0.0.1:27017}"
@@ -45,20 +46,19 @@ if [[ "$ENVIRONMENT" == staging && "$MONGO_CONTAINER" != *staging* ]]; then fail
 # ---------------------------------------------------------------- GPG recipient (full fingerprint only)
 is_fpr() { [[ "$1" =~ ^[0-9A-Fa-f]{40}$ ]]; }
 [[ -n "$GPG_RECIPIENT" ]] || fail "GPG_RECIPIENT must be the full 40-hex-digit fingerprint of the approved public key"
+is_fpr "$APPROVED_GPG_FINGERPRINT" || fail "internal error: approved fingerprint constant is malformed"
 is_fpr "$GPG_RECIPIENT" || fail "GPG_RECIPIENT must be a full 40-hex-digit fingerprint (UIDs and short key IDs are rejected)"
-is_fpr "$GPG_EXPECTED_FINGERPRINT" || fail "GPG_EXPECTED_FINGERPRINT must be a full 40-hex-digit fingerprint"
 RECIPIENT_FPR="$(printf '%s' "$GPG_RECIPIENT" | tr 'a-f' 'A-F')"
-EXPECTED_FPR="$(printf '%s' "$GPG_EXPECTED_FINGERPRINT" | tr 'a-f' 'A-F')"
-[[ "$RECIPIENT_FPR" == "$EXPECTED_FPR" ]] || fail "recipient fingerprint does not match the expected fingerprint"
-if [[ "$EXPECTED_FPR" != "$APPROVED_GPG_FINGERPRINT" ]]; then
-  echo "NOTE: expected fingerprint differs from the approved project fingerprint (test/override mode)" >&2
-fi
+# Hard failure, before any database access. There is no override.
+[[ "$RECIPIENT_FPR" == "$APPROVED_GPG_FINGERPRINT" ]] || fail "GPG_RECIPIENT does not match the approved fingerprint (no override exists)"
 
 command -v "$DOCKER_BIN" >/dev/null 2>&1 || fail "docker executable not found"
 command -v "$GPG_BIN" >/dev/null 2>&1 || fail "gpg executable not found"
 command -v "$PYTHON_BIN" >/dev/null 2>&1 || fail "python3 executable not found"
+command -v flock >/dev/null 2>&1 || fail "flock executable not found"
+command -v ps >/dev/null 2>&1 || fail "ps executable not found (needed to confirm child termination)"
 
-gpg_cmd() { "$GPG_BIN" --no-options --batch --no-tty "$@"; }
+gpg_cmd() { "$GPG_BIN" --no-options --batch --no-tty --no-autostart "$@"; }
 
 # The public key must exist, be the PRIMARY key with this exact fingerprint, and be usable for encryption.
 GPG_COLONS="$(gpg_cmd --with-colons --fixed-list-mode --fingerprint --list-keys "$RECIPIENT_FPR" 2>/dev/null)" \
@@ -88,14 +88,29 @@ print('\n'.join(ids))
 PY
 )" || fail "GPG public key is not usable for encryption (revoked, expired, wrong fingerprint or no encryption key)"
 
-# The VPS needs only the public key: refuse to run where a matching private key exists.
-secret_listing="$(gpg_cmd --with-colons --list-secret-keys "$RECIPIENT_FPR" 2>/dev/null || true)"
-if grep -q '^s' <<<"$secret_listing"; then
-  [[ "${BACKUP_ALLOW_LOCAL_SECRET_KEY:-0}" == 1 ]] || fail "a private key for the recipient exists on this host; keep it off the backup host"
-  PRIVATE_KEY_PRESENT=true
-else
-  PRIVATE_KEY_PRESENT=false
-fi
+# The backup host must hold public keys only. Fail closed: if the absence of private keys cannot be PROVEN
+# for the keyring used by this run, the backup stops. There is no override. Checks (all must pass):
+#  1. GnuPG home exists, is a real directory, owned by this user, with no group/other access;
+#  2. private-keys-v1.d (if present) is a readable directory with no entries; no legacy secring.gpg;
+#  3. `gpg --list-secret-keys` succeeds and lists no sec/ssb record (ANY key, not only the recipient).
+# It does NOT prove: no private key in other keyrings/hosts/media, or that the key was never exposed.
+check_no_private_keys() {
+  local home="${GNUPGHOME:-${HOME:-}/.gnupg}" mode entries listing
+  [[ -n "$home" && -d "$home" && ! -L "$home" ]] || fail "GnuPG home is missing or unsafe; cannot prove the absence of private keys"
+  [[ "$(stat -c '%u' "$home")" == "$(id -u)" ]] || fail "GnuPG home must be owned by the user running the backup"
+  mode="$(stat -c '%a' "$home")"
+  (( (8#$mode & 077) == 0 )) || fail "GnuPG home permissions are too broad (expected no group/other access)"
+  if [[ -e "$home/private-keys-v1.d" || -L "$home/private-keys-v1.d" ]]; then
+    [[ -d "$home/private-keys-v1.d" && ! -L "$home/private-keys-v1.d" ]] || fail "private-keys-v1.d is not a plain directory; cannot prove the absence of private keys"
+    entries="$(find "$home/private-keys-v1.d" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" || fail "private-keys-v1.d is unreadable; cannot prove the absence of private keys"
+    [[ -z "$entries" ]] || fail "private key material exists in the GnuPG home; keep private keys off the backup host"
+  fi
+  if [[ -e "$home/secring.gpg" ]]; then fail "legacy secret keyring exists in the GnuPG home"; fi
+  listing="$(gpg_cmd --with-colons --list-secret-keys 2>/dev/null)" || fail "could not list secret keys; cannot prove the absence of private keys"
+  if grep -qE '^(sec|ssb)' <<<"$listing"; then fail "a private key is present in the host keyring; keep private keys off the backup host"; fi
+}
+check_no_private_keys
+PRIVATE_KEY_PRESENT=false
 
 # ---------------------------------------------------------------- secrets (parsed, never executed)
 mode="$(stat -c '%a' "$SECRETS_FILE")"
@@ -121,6 +136,9 @@ MONGODUMP_VERSION="$("$DOCKER_BIN" exec "$MONGO_CONTAINER" mongodump --version 2
 
 mkdir -p "$BACKUP_BASE_DIR" && chmod 700 "$BACKUP_BASE_DIR"
 mkdir -p "$LOCK_DIR" && chmod 700 "$LOCK_DIR"
+# Kernel-managed lock on fd 9. Every child started below INHERITS fd 9, so the lock stays held until the
+# parent AND all of its descendants (docker client, gpg, python) have exited, even if the parent is SIGKILLed.
+# "Lock acquired" therefore means no earlier writer of this environment is still running.
 exec 9>"$LOCK_DIR/$ENVIRONMENT.lock"
 flock -n 9 || fail "another $ENVIRONMENT backup is already running"
 
@@ -165,16 +183,78 @@ for v in {pw, urllib.parse.quote(pw, safe=""), urllib.parse.quote_plus(pw)}:
 sys.stdout.write(re.sub(r"(mongodb(?:\+srv)?://)[^/@\s]*@", r"\1***@", data))'
 }
 
-# Recover runs killed without a chance to clean up (SIGKILL, power loss). The lock is held, so none is active.
+# Recovery of work directories left by a killed run (SIGKILL, power loss). Protocol, fail-closed:
+#  1. We hold the environment lock (kernel-managed; inherited by every descendant of the dead run);
+#  2. the directory is a plain directory owned by this user (no symlinks, no foreign owner);
+#  3. an independent /proc scan proves that no process of this user holds ANY file or cwd inside it;
+#  4. only then known artifacts are removed, status becomes FAILED and the directory moves to failed/.
+# Anything else: exit 3, directory preserved untouched for manual inspection. Never age-based, never PID-based.
+refuse_recovery() { echo "ERROR: refusing automatic recovery: $*" >&2; exit 3; }
+work_dir_in_use() { # returns 0 = provably unused, 10 = in use, anything else = inconclusive
+  "$PYTHON_BIN" - "$1" <<'PY'
+import calendar, os, re, sys, time
+target = os.path.realpath(sys.argv[1]); me = os.getpid(); uid = os.getuid()
+if not os.path.isdir('/proc/self'): sys.exit(11)
+# A process that started BEFORE this work directory was created cannot have opened files inside it as one of the
+# run's descendants (the directory name carries its UTC creation time). Such processes are skipped only when their
+# /proc entries are unreadable; readable ones are always scanned. Unreadable newer/unknown-age processes are
+# inconclusive (fail closed).
+m = re.search(r'(\d{8}T\d{6}Z)', os.path.basename(target))
+created = calendar.timegm(time.strptime(m.group(1), '%Y%m%dT%H%M%SZ')) - 5 if m else None
+btime = None
+try:
+    for line in open('/proc/stat'):
+        if line.startswith('btime '): btime = int(line.split()[1])
+except OSError: pass
+tick = os.sysconf('SC_CLK_TCK')
+busy, inconclusive = [], False
+for name in os.listdir('/proc'):
+    if not name.isdigit() or int(name) == me: continue
+    base = '/proc/' + name
+    try:
+        if uid != 0 and os.stat(base).st_uid != uid: continue
+        with open(base + '/stat') as f: fields = f.read().rsplit(')', 1)[1].split()
+        if fields[0] == 'Z': continue
+        started = (btime + int(fields[19]) / tick) if btime is not None else None
+    except (FileNotFoundError, ProcessLookupError): continue
+    except OSError: inconclusive = True; continue
+    older = created is not None and started is not None and started < created
+    try:
+        entries = [base + '/cwd'] + [base + '/fd/' + x for x in os.listdir(base + '/fd')]
+    except (FileNotFoundError, ProcessLookupError): continue
+    except OSError:
+        if not older: inconclusive = True
+        continue
+    for e in entries:
+        try: dest = os.readlink(e)
+        except (FileNotFoundError, ProcessLookupError): continue
+        except OSError:
+            if not older: inconclusive = True
+            continue
+        if dest.endswith(' (deleted)'): dest = dest[:-10]
+        if dest == target or dest.startswith(target + '/'): busy.append(name); break
+if busy: print('open by pid(s): ' + ','.join(busy), file=sys.stderr); sys.exit(10)
+sys.exit(11 if inconclusive else 0)
+PY
+}
 recover_stale_work_dirs() {
-  local d id
+  local d id rc target n
   shopt -s nullglob
   for d in "$BACKUP_BASE_DIR"/.work-"$ENVIRONMENT"-*; do
-    [[ -d "$d" && ! -L "$d" ]] || continue
+    [[ -d "$d" && ! -L "$d" ]] || refuse_recovery "$d is not a plain directory"
+    [[ "$(stat -c '%u' "$d")" == "$(id -u)" ]] || refuse_recovery "$d is owned by another user"
+    rc=0; work_dir_in_use "$d" || rc=$?
+    case "$rc" in
+      0) ;;
+      10) refuse_recovery "files in $d are still open by a running process; directory preserved" ;;
+      *) refuse_recovery "cannot prove that $d is unused; directory preserved" ;;
+    esac
     id="${d##*/.work-"$ENVIRONMENT"-}"
     rm -f -- "$d/mongo.archive.gz.gpg.partial" "$d/mongo.archive.gz.gpg" "$d/.diag.raw" "$d/SHA256SUMS" "$d/manifest.json"
-    write_status "$d" "$id" FAILED FAILED LOCAL_FAILED "recovered an interrupted run (process was killed before cleanup)" "" || true
-    mv -- "$d" "$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$id-interrupted" 2>/dev/null || true
+    write_status "$d" "$id" FAILED FAILED LOCAL_FAILED "recovered an interrupted run (process was killed before cleanup)" "" || refuse_recovery "could not record status in $d"
+    target="$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$id-interrupted"; n=1
+    while [[ -e "$target" ]]; do n=$((n+1)); target="$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$id-interrupted-$n"; done
+    mv -- "$d" "$target" || refuse_recovery "could not move $d; directory preserved"
   done
   shopt -u nullglob
 }
@@ -189,20 +269,36 @@ mkdir -m 700 "$WORK_DIR"
 started_at="$(date -u +%FT%TZ)"
 STAGE="inventory"
 completed=0
+UNSAFE=0
 bg_pid=""
 
-kill_tree() {
-  local p="$1" c
-  command -v pgrep >/dev/null 2>&1 || return 0
-  for c in $(pgrep -P "$p" 2>/dev/null || true); do kill_tree "$c"; kill -TERM "$c" 2>/dev/null || true; done
+group_alive() { # true while any non-zombie process is in process group $1
+  ps -eo pgid=,stat= 2>/dev/null | awk -v g="$1" '$1==g && $2 !~ /^Z/ {f=1} END{exit !f}'
+}
+# Terminate the background job's whole process group (docker client, gpg, python, ...) and CONFIRM that every
+# member is gone before any file is touched. Returns 1 if that cannot be confirmed.
+terminate_group() {
+  local pg="$1" i
+  kill -TERM -- "-$pg" 2>/dev/null || true
+  for ((i = 0; i < 50; i++)); do group_alive "$pg" || return 0; sleep 0.1; done
+  kill -KILL -- "-$pg" 2>/dev/null || true
+  for ((i = 0; i < 30; i++)); do group_alive "$pg" || return 0; sleep 0.1; done
+  return 1
+}
+reap_background() {
+  [[ -n "$bg_pid" ]] || return 0
+  if terminate_group "$bg_pid"; then wait "$bg_pid" 2>/dev/null || true; bg_pid=""; else UNSAFE=1; fi
 }
 
 cleanup() {
   local rc=$?
-  trap - EXIT INT TERM
-  if (( rc != 0 && completed == 0 )) && [[ -d "$WORK_DIR" ]]; then
+  trap - EXIT INT TERM HUP
+  reap_background
+  if (( UNSAFE == 1 )); then
+    echo "ERROR: could not confirm that child processes stopped; work directory preserved for manual inspection: $WORK_DIR" >&2
+  elif (( rc != 0 && completed == 0 )) && [[ -d "$WORK_DIR" ]]; then
     local msg="local backup failed during stage '$STAGE' (exit $rc)"
-    (( rc == 130 || rc == 143 )) && msg="local backup interrupted by signal during stage '$STAGE' (exit $rc)"
+    (( rc == 130 || rc == 143 || rc == 129 )) && msg="local backup interrupted by signal during stage '$STAGE' (exit $rc)"
     # Never touch anything outside this run's own work directory: healthy backups are left alone.
     rm -f -- "$WORK_DIR/mongo.archive.gz.gpg.partial" "$WORK_DIR/mongo.archive.gz.gpg" "$WORK_DIR/SHA256SUMS" "$WORK_DIR/manifest.json" || true
     if [[ -s "$DIAG_RAW" ]]; then
@@ -212,27 +308,31 @@ cleanup() {
     fi
     rm -f -- "$DIAG_RAW" || true
     write_status "$WORK_DIR" "$BACKUP_ID" FAILED FAILED LOCAL_FAILED "$msg" "$started_at" || true
-    mv -- "$WORK_DIR" "$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$BACKUP_ID" 2>/dev/null || rm -rf -- "$WORK_DIR"
+    mv -- "$WORK_DIR" "$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$BACKUP_ID" 2>/dev/null || echo "WARNING: could not move $WORK_DIR; it is preserved and will be handled by the next run's recovery" >&2
     echo "ERROR: $msg" >&2
   fi
   exit "$rc"
 }
 on_signal() {
   local code="$1"
-  trap - INT TERM
-  if [[ -n "$bg_pid" ]]; then kill_tree "$bg_pid"; kill -TERM "$bg_pid" 2>/dev/null || true; wait "$bg_pid" 2>/dev/null || true; fi
+  trap - INT TERM HUP
+  reap_background
   exit "$code"
 }
 trap cleanup EXIT
 trap 'on_signal 130' INT
 trap 'on_signal 143' TERM
+trap 'on_signal 129' HUP
 
 write_status "$WORK_DIR" "$BACKUP_ID" PENDING PENDING IN_PROGRESS "local backup in progress" "$started_at"
 
-# Run a step in the background and wait, so signals interrupt it immediately.
+# Run a step in its OWN process group in the background and wait, so a signal interrupts the wait at once
+# and the whole step (all pipeline members) can be terminated and reaped as a group.
 run_bg() {
   local rc=0
+  set -m
   "$@" & bg_pid=$!
+  set +m
   wait "$bg_pid" || rc=$?
   bg_pid=""
   return "$rc"
@@ -342,5 +442,5 @@ mkdir -p "$(dirname "$FINAL_DIR")"
 [[ ! -e "$FINAL_DIR" ]] || fail "final backup directory already exists"
 mv -- "$WORK_DIR" "$FINAL_DIR"
 completed=1
-trap - EXIT INT TERM
+trap - EXIT INT TERM HUP
 printf 'BACKUP_RESULT=LOCAL_COMPLETE\nBACKUP_ID=%s\nENVIRONMENT=%s\nBACKUP_DIR=%s\nLOCAL_STATUS=SUCCESS\nOVERALL_STATUS=PENDING\nREMOTE_STATUS=PENDING\n' "$BACKUP_ID" "$ENVIRONMENT" "$FINAL_DIR"

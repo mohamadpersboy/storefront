@@ -1,6 +1,6 @@
 # Phase 10 — معماری Backup (وضعیت واقعی)
 
-آخرین بررسی: 2026-12-14 — به‌روزرسانی Phase 10.1.2 (اسکریپت v10.1.2). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
+آخرین بررسی: 2026-12-14 — به‌روزرسانی Phase 10.1.3 (اسکریپت v10.1.3). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
 چهار مفهوم جدا هستند: **کد وجود دارد / اجرا شده / تست شده / مستقر شده.**
 
 | قابلیت | کد | تست | روی VPS اجرا شده | یادداشت |
@@ -10,7 +10,9 @@
 | Manifest + `SHA256SUMS` + `databases.json` | ✅ | ✅ | NOT VERIFIED | |
 | `flock` به‌ازای هر Environment | ✅ | ✅ | NOT VERIFIED | |
 | بررسی فضای آزاد (پیش‌فرض ۱ GiB) | ✅ | ✅ | NOT VERIFIED | |
-| Trap، SIGINT/SIGTERM، بازیابی Work Dir مانده، پوشه `failed/` | ✅ | ✅ | NOT VERIFIED | |
+| Process Group، SIGINT/SIGTERM/SIGHUP، تأیید مرگ فرزندان، پوشه `failed/` | ✅ | ✅ | NOT VERIFIED | |
+| بازیابی Work Dir مانده (Lock + اسکن `/proc`؛ در شک: Exit 3 و حفظ) | ✅ | ✅ (SIGKILL با فرزند زنده) | NOT VERIFIED | |
+| ردّ کلید خصوصی روی میزبان (Fail-closed، بدون Bypass) | ✅ | ✅ | NOT VERIFIED | |
 | Pin کردن Fingerprint کامل GPG + بررسی بسته‌های رمزنگاری | ✅ | ✅ | NOT VERIFIED | |
 | `status.json` محلی (`local.status`, `result`) | ✅ | ✅ | NOT VERIFIED | |
 | Atomic move (`.partial` ← نهایی) | ✅ | ✅ | NOT VERIFIED | |

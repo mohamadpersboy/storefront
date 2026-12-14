@@ -5417,3 +5417,11 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **هنوز ساخته نشده:** `backup-config.sh`، `backup-images.mjs`، `upload-backups.sh`، `retry-queue.sh`، `verify-backup.sh`، `restore.sh`، `retention.sh`، Timer/هشدار، Restore آزمایشی.
 - **NOT VERIFIED:** اجرا روی VPS با Docker/Mongo/GPG واقعی (مثلاً رفتار `docker exec` با Mongo واقعی، نسخه gpg روی Ubuntu 22.04).
 - سند: `docs/PHASE10-BACKUP-LOCAL.md`.
+
+## Phase 10.1.3 — Security Hardening & SIGKILL Recovery (Dec 2026، `docker-migration`)
+
+- **فقط Repository.** بدون اجرای VPS/Production/Staging.
+- **Fingerprint:** ثابت داخل اسکریپت؛ هیچ Override (حذف `GPG_EXPECTED_FINGERPRINT`، `*_BIN`، `LOCK_DIR`). تست با **کپی موقت یک‌خطی‌تغییریافته** (نه Env).
+- **کلید خصوصی:** هر کلید خصوصی در Keyring همین اجرا یا عدم‌اثبات نبودن آن ⇒ توقف؛ `BACKUP_ALLOW_LOCAL_SECRET_KEY` حذف شد.
+- **چرخه Process:** Lock `flock` به ارث رسیده به فرزندان؛ Process Group؛ تأیید مرگ همه اعضا قبل از دست‌زدن به فایل؛ بازیابی Work Dir فقط با Lock + اسکن `/proc`؛ در شک Exit 3 و حفظ Dir.
+- **NOT VERIFIED:** اجرا روی VPS؛ حالت Inconclusive واقعی. سند: `docs/PHASE10-BACKUP-LOCAL.md`.

@@ -27,3 +27,5 @@
 - ~~`status.json` و stdout یکسان شوند~~ — انجام شد در Repository (Phase 10.1.2)؛ روی VPS NOT VERIFIED.
 - Timer Backup، Upload، Retention، Restore، Backup تصاویر و تنظیمات: ساخته نشده‌اند.
 - بررسی `MONGO-VPS-RUNBOOK.md` با Compose فعلی.
+- Phase 10.1.3 (Repository): Bypassهای Fingerprint و کلید خصوصی حذف شد؛ بازیابی SIGKILL اثبات‌پذیر شد. **NOT VERIFIED روی VPS:** رفتار `/proc`-scan با Docker/gpg واقعی، حالت «Inconclusive» (Processهای ناخوانا) و رفتار روی Ubuntu 22.04.
+- ریسک عملیاتی: Exit 3 (بازیابی رد شد) Backup بعدی را تا بررسی دستی متوقف می‌کند؛ هشدار برای آن هنوز نیست (Phase بعد: Alerting).
