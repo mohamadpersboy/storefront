@@ -23,7 +23,7 @@
 | R-12 | محافظت Secret | MITIGATED (جزئی) | رمز فقط stdin و فایل با Permission؛ `gitleaks` در CI؛ VPS NOT VERIFIED |
 
 ## TODO فنی
-- Recipient با Fingerprint کامل در اسکریپت اجباری شود (`--trust-model always`).
-- `status.json` و stdout یکسان شوند یا تفاوت در سند بماند.
+- ~~Recipient با Fingerprint کامل اجباری شود~~ — انجام شد در Repository (Phase 10.1.2)؛ روی VPS NOT VERIFIED.
+- ~~`status.json` و stdout یکسان شوند~~ — انجام شد در Repository (Phase 10.1.2)؛ روی VPS NOT VERIFIED.
 - Timer Backup، Upload، Retention، Restore، Backup تصاویر و تنظیمات: ساخته نشده‌اند.
 - بررسی `MONGO-VPS-RUNBOOK.md` با Compose فعلی.

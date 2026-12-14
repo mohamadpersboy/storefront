@@ -36,5 +36,5 @@
 | 8 | تفاوت نسخه GitHub و VPS | NOT_VERIFIED |
 | 9 | `MONGO-VPS-RUNBOOK.md` با Replica Set فعلی | NOT_VERIFIED (متن با `docker-compose.mongo.yml` مقایسه نشده است؛ باز) |
 | 10 | وضعیت فاز ۹ با مستند اولیه | تفاوت‌ها در `PHASE9-INFRASTRUCTURE-STATUS.md` |
-| 11 | **جدید:** پرامپت می‌گوید وضعیت `LOCAL_COMPLETE` «ثبت می‌شود» | کد: `LOCAL_COMPLETE` فقط در stdout چاپ می‌شود. `status.json` مقدار `PENDING` دارد. FIXED IN DOCUMENTATION |
-| 12 | **جدید:** `--trust-model always` در `backup-mongo.sh` | ACCEPTED با شرط: کلید باید با Fingerprint کامل مشخص شود. در `INFRASTRUCTURE-OPEN-ITEMS.md` ثبت شد |
+| 11 | **جدید:** پرامپت می‌گوید وضعیت `LOCAL_COMPLETE` «ثبت می‌شود» | کد: `LOCAL_COMPLETE` فقط در stdout چاپ می‌شود. `status.json` مقدار `PENDING` دارد. FIXED IN DOCUMENTATION، سپس **FIXED IN REPOSITORY** در Phase 10.1.2 (کد + تست) |
+| 12 | **جدید:** `--trust-model always` در `backup-mongo.sh` | FIXED IN REPOSITORY (Phase 10.1.2): Fingerprint کامل اجباری + پین + بررسی بسته‌ها؛ `--trust-model always` عمداً مانده. روی VPS NOT VERIFIED |

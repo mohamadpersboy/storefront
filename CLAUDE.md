@@ -5408,3 +5408,12 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **Blocker:** (۱) خروجی `reconcile-readonly.sh` از VPS؛ (۲) سه سند در هیچ Repo نیست: `CARPET-RISK-REGISTER.md`، `COLLABORATION-RULES.md`، `Phase-10-Backup-Execution-Design-GPG.md`؛ (۳) تأیید برای Restore آزمایشی.
 - **NOT VERIFIED:** وضعیت واقعی VPS، Fingerprint/انقضا/نبود کلید خصوصی روی VPS، `MONGO-VPS-RUNBOOK.md` در برابر Compose فعلی، Risk Register.
 - **TODO:** Recipient با Fingerprint کامل اجباری شود؛ `monitor.sh` وضعیت Backup را بسنجد.
+
+## Phase 10.1.2 — سخت‌سازی Local Backup (Dec 2026، `docker-migration`)
+
+- **فقط Repository** (کد + تست مصنوعی). هیچ اجرای VPS/Production/Staging، `mongodump` واقعی، Upload، Cron/Timer، Restore.
+- **رفع‌شده:** `status.json` اکنون وضعیت واقعی را ثبت می‌کند (Schema 2: `status` کلی `PENDING`/`FAILED`، `local.status`، `result=LOCAL_COMPLETE`، مقصدها `PENDING`). Recipient فقط با Fingerprint کامل و پین‌شده (پیش‌فرض `43F38F65…6EB0`)، کلید باید معتبر باشد، کلید خصوصی روی میزبان ممنوع، بررسی بسته‌های رمزنگاری. فایل Secret دیگر `source` نمی‌شود. گارد محیط/کانتینر. مدیریت SIGINT/SIGTERM و بازیابی Work Dir مانده. پوشه `failed/` فقط Work Dir همان اجرا را جابه‌جا می‌کند.
+- **عمداً مانده:** `--trust-model always` (هویت با Fingerprint کامل پین شده است).
+- **هنوز ساخته نشده:** `backup-config.sh`، `backup-images.mjs`، `upload-backups.sh`، `retry-queue.sh`، `verify-backup.sh`، `restore.sh`، `retention.sh`، Timer/هشدار، Restore آزمایشی.
+- **NOT VERIFIED:** اجرا روی VPS با Docker/Mongo/GPG واقعی (مثلاً رفتار `docker exec` با Mongo واقعی، نسخه gpg روی Ubuntu 22.04).
+- سند: `docs/PHASE10-BACKUP-LOCAL.md`.

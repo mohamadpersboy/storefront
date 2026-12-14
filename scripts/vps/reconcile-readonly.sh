@@ -26,7 +26,7 @@ sec "listening 27017 / 80 / 443 / 3000"; ss -ltnH 2>/dev/null | awk '{print $4}'
 sec "networks / volumes"; docker network ls --format '{{.Name}} {{.Driver}}' 2>&1; docker volume ls --format '{{.Name}}' 2>&1
 sec "systemd timers (storefront-*)"; systemctl list-timers 'storefront-*' --all --no-pager 2>&1 | head -20
 sec "cron/timer for backup (names only)"
-systemctl list-unit-files --no-pager 2>/dev/null | grep -iE 'backup|rclone' ; ls /etc/cron.d 2>/dev/null | grep -iE 'backup|storefront'
+systemctl list-unit-files --no-pager 2>/dev/null | grep -iE 'backup|rclone' ; for f in /etc/cron.d/*; do case "$f" in *backup*|*storefront*) echo "$f";; esac; done 2>/dev/null
 sec "ufw"; ufw status 2>&1 | head -15
 sec "GPG public keys (fingerprint + expiry only)"
 gpg --batch --list-keys --with-colons --fixed-list-mode 2>&1 | awk -F: '/^pub/{print "pub created="$6" expires="$7" validity="$2} /^fpr/{print "fpr "$10}'

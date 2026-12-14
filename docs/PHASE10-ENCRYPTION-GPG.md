@@ -20,8 +20,14 @@
 | رمزگشایی Backup واقعی از Cloud | **NOT VERIFIED — انجام نشده** |
 | Restore روی Mongo ایزوله | **NOT VERIFIED — انجام نشده** |
 
-## نکته فنی
-`backup-mongo.sh` از `--trust-model always` استفاده می‌کند. دلیل: کلید عمومی روی VPS امضا نشده است. اثر: GPG هر کلیدی را که با Recipient بخواند می‌پذیرد. پس Recipient باید Fingerprint کامل باشد. پیشنهاد: بررسی `gpg --list-keys <FPR>` برابر Fingerprint بالا قبل از هر اجرا (TODO).
+## کنترل Recipient در کد (Phase 10.1.2)
+- فقط Fingerprint کامل ۴۰ هگز پذیرفته می‌شود (UID و Key ID کوتاه رد).
+- باید با `GPG_EXPECTED_FINGERPRINT` برابر باشد؛ پیش‌فرض Fingerprint تأییدشده بالا.
+- کلید باید موجود، Primary، غیرمنقضی/غیرباطل و دارای زیرکلید رمزنگاری باشد.
+- اگر کلید خصوصی روی همان میزبان باشد، اسکریپت متوقف می‌شود.
+- `--trust-model always` عمداً مانده: هویت با Fingerprint کامل پین شده است. حذف آن نیازمند تغییر ownertrust در Keyring سرور است.
+- بعد از رمزنگاری، بسته‌ها بررسی می‌شوند: دقیقاً یک Recipient و برابر کلید تأییدشده.
+- **VERIFIED با تست مصنوعی (کلید موقت).** روی VPS اجرا نشده.
 
 ## انقضا و کلیدهای قدیمی
 - تاریخ انقضای کلید: NOT VERIFIED. باید در جدول `INFRASTRUCTURE-OPEN-ITEMS.md` ثبت شود.
