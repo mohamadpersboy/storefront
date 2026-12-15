@@ -24,6 +24,20 @@ if (( EUID == 0 )); then
   rc=0; setpriv --reuid=65534 --regid=65534 --clear-groups env HOME="$RUNROOT/home" PATH="$PATH" bash "$RUNROOT/scripts/backup/test-backup-mongo.sh" || rc=$?
   rm -rf "$RUNROOT"; exit "$rc"
 fi
+# Model fidelity: the supported deployment is a DEDICATED service account that owns no other long-lived processes.
+# A normal login/CI user usually does (e.g. `systemd --user`, `(sd-pam)`, agents: same-user, non-dumpable), which makes
+# the recovery scan INCONCLUSIVE by design. If this user has such processes and passwordless sudo exists, re-run the
+# whole suite via sudo; the root stage below then drops to the unprivileged 'nobody' account.
+if (( EUID != 0 )); then
+  PROBE="$(mktemp -d)"; probe_out="$(python3 "$ROOT/scripts/backup/lib/scan-workdir.py" "$PROBE" 2>&1 || true)"; rmdir "$PROBE"
+  if grep -q 'same-user process is not inspectable' <<<"$probe_out"; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      echo "NOTE: this account has uninspectable same-user processes; re-running the suite under a dedicated account via sudo"
+      exec sudo -n env PATH="$PATH" bash "$ROOT/scripts/backup/test-backup-mongo.sh"
+    fi
+    echo "WARNING: this account has uninspectable same-user processes and no sudo is available; recovery tests may report INCONCLUSIVE" >&2
+  fi
+fi
 TMP="$(mktemp -d)"
 cleanup() {
   rc=$?
