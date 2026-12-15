@@ -5425,3 +5425,9 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **کلید خصوصی:** هر کلید خصوصی در Keyring همین اجرا یا عدم‌اثبات نبودن آن ⇒ توقف؛ `BACKUP_ALLOW_LOCAL_SECRET_KEY` حذف شد.
 - **چرخه Process:** Lock `flock` به ارث رسیده به فرزندان؛ Process Group؛ تأیید مرگ همه اعضا قبل از دست‌زدن به فایل؛ بازیابی Work Dir فقط با Lock + اسکن `/proc`؛ در شک Exit 3 و حفظ Dir.
 - **NOT VERIFIED:** اجرا روی VPS؛ حالت Inconclusive واقعی. سند: `docs/PHASE10-BACKUP-LOCAL.md`.
+
+## Phase 10.1.4 — Fail-Closed Process Verification (Dec 2026، `docker-migration`)
+
+- **فقط Repository.** `lib/process-safety.sh` (وضعیت گروه: ALIVE/DEAD/UNKNOWN؛ فقط DEAD اجازه پاک‌سازی)، `lib/scan-workdir.py` (UNUSED/IN_USE/INCONCLUSIVE؛ بدون قاعده سنی؛ مرز دسترسی: کاربر سرویس غیر-Root، Base Dir ‎0700).
+- **Exit Codes:** 3 = بازیابی رد شد؛ 4 = وضعیت Process تأیید نشد (هیچ‌چیز پاک/جابه‌جا نشد).
+- **سازگاری:** اجرای Root رد می‌شود. **NOT VERIFIED:** VPS. سند: `docs/PHASE10-BACKUP-LOCAL.md`.

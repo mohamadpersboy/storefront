@@ -1,4 +1,4 @@
-# Phase 10.1 — Local MongoDB Backup (script `backup-mongo.sh` v10.1.3)
+# Phase 10.1 — Local MongoDB Backup (script `backup-mongo.sh` v10.1.4)
 
 **Status:** implemented and tested with synthetic data only (fake Docker + ephemeral GPG keys).
 **Not deployed. Never run on the VPS, Staging or Production.** Every VPS step needs separate approval.
@@ -43,7 +43,7 @@ A missing, unreadable, corrupt or inconclusive keyring is a failure, not a pass.
 | `BACKUP_SECRETS_FILE` | regular file, owned by the running user, no group/other permissions, with `MONGO_BACKUP_USER` and `MONGO_BACKUP_PASSWORD`. It is **parsed, not executed**. |
 | `GPG_RECIPIENT` | must equal the approved full fingerprint |
 | `GNUPGHOME` | keyring directory holding the **public** key only (see private-key protection) |
-| `BACKUP_BASE_DIR` | absolute path, default `/opt/storefront/backups`; locks live in `<base>/.locks` (fixed) |
+| `BACKUP_BASE_DIR` | absolute path, default `/opt/storefront/backups`; owned by the backup user with mode `0700` (validated, never chmod-ed; group/other bits — including ACL masks — are rejected); locks live in `<base>/.locks` (fixed) |
 | `MIN_FREE_KB` | positive integer, default 1 GiB |
 | `MONGO_HOSTS` / `MONGO_RS` | default `127.0.0.1:27017` / `rs0`; validated. Commands run **inside** the Mongo container through `docker exec`. |
 
@@ -77,29 +77,59 @@ The Mongo password never appears in argv, logs or output. Diagnostics from faile
 
 A good local run ends with `status=PENDING`, `local.status=SUCCESS`, `result=LOCAL_COMPLETE`. Updates are atomic (write temp file, fsync, rename). **`LOCAL_COMPLETE` is not a complete backup.**
 
-## Process lifecycle, signals and recovery
-**Lock ownership.** A kernel `flock` on fd 9 (`.locks/<environment>.lock`). Every child inherits fd 9, so the lock stays held until the parent **and all descendants** (docker client, gpg, python) have exited — even if the parent is SIGKILLed. "Lock acquired" therefore means no earlier writer for that environment is running. Production and staging use separate locks.
+## Supported deployment and trust boundary
+- The backup runs as a **dedicated non-root service account** (root is refused with exit 1). That account must be a member of the `docker` group (root-equivalent; already a trusted privilege) and must own `BACKUP_BASE_DIR` with mode `0700`; this is validated at start.
+- Consequence for access control: the base and work directories are private to that user, so only (a) processes running with that uid and (b) root / `CAP_DAC_*` processes could ever open files in a work directory. Root and privileged processes are **trusted and outside the threat model**; other users' processes are conclusively excluded.
+- Limitations of the analysis: it does not cover other mount namespaces that show different paths, file descriptors passed to other users via sockets, or a clock/PID-namespace trick; `/proc` visibility is exactly what the kernel grants the service account.
+- **Operational note:** a same-user process that is *not inspectable* (non-dumpable processes such as a long-running `gpg-agent`) makes recovery INCONCLUSIVE. Do not run such daemons under the service account (the backup itself uses `gpg --no-autostart`, so it never starts one).
 
-**Process group.** Dump, encrypt and inventory steps run in their own process group (`set -m`). On SIGINT/SIGTERM/SIGHUP (exit 130/143/129) the whole group receives SIGTERM, then SIGKILL after 5 s, and the script **confirms every member is gone** (non-zombie check via `ps`) before it touches any file. If that cannot be confirmed, the work directory is left untouched (nothing is moved or deleted) and the run reports it. Only after confirmation is the run's own work directory turned into a `failed/` record; other directories are never touched, so healthy backups are never deleted.
-A signal that arrives during a short foreground step (manifest, checksums) is handled when that step ends. A killed `docker exec` client does not stop in-container `mongodump` directly; it ends on its next write (broken pipe) and its temp config is removed by the container shell trap.
+## Process lifecycle, locking and recovery (Phase 10.1.4)
+**Lock ownership.** A kernel `flock` on fd 9 (`.locks/<environment>.lock`), no PID file, no staleness heuristic, lock file never deleted. fd 9 is **not close-on-exec**; every child inherits it, so the lock stays held until the parent **and all inheriting descendants** have exited, even if the parent is SIGKILLed. Verified against the real chain: shell step, (fake) docker client, `sleep` child and the **real gpg** all show fd 9 = the lock file without `O_CLOEXEC`. The pipeline's bash wrapper subshells inherit it too. Failure to create/open/take the lock stops the run (tested: unwritable lock dir, lock path is a file). Production and staging use separate locks.
 
-**SIGKILL.** SIGKILL kills only the targeted process. Its descendants may keep running and keep the lock. Consequences, all tested: a new run refuses ("already running") and does not move, delete or reuse anything; once the descendants end, the next run recovers the directory.
+**Defence in depth for lock loss.** The lock alone is not trusted. If every writer closed fd 9 and the parent died, the lock is free but recovery still needs the independent `/proc` scan below, which sees the writers' open files (they hold the work directory's diagnostics file). Tested with writers that deliberately close fd 9.
 
-**Recovery protocol (never age-based, never PID-based).** Under the environment lock, for each `.work-<environment>-*`:
-1. must be a plain directory (no symlink) owned by the running user;
-2. an independent `/proc` scan must prove no process of this user has any file or cwd inside it (zombies ignored; processes that started before the directory's UTC creation time cannot be its writers and are skipped only if unreadable; any other unreadable process makes the result inconclusive);
-3. only then known artifacts are removed, `status.json` becomes `FAILED`, and the directory moves to `failed/<environment>/<id>-interrupted[-N]`.
-Otherwise the run **exits 3**, the directory is **preserved untouched** for manual inspection and no backup starts. Recovery is idempotent and never touches published backups.
+**Process group.** Each step runs in its **own process group** (`set -m`). The step does **not start** until the parent has verified through `/proc` that the job leader leads its own group that is different from ours (a pipe gate; `$!` is never trusted blindly; a failed check kills the idle leader and fails the run). The leader stays unreaped until the group is confirmed DEAD, so its PID/PGID cannot be reused while we signal the group.
 
-**Exit codes:** `2` invalid `ENVIRONMENT`; `3` automatic recovery refused; `130`/`143`/`129` interrupted; `1` any other failure. Failures before the work directory exists (bad config) leave no record.
-**Limits:** processes of other users are not scanned (run the backup as one dedicated user); a clock step could distort the temporal rule; the lock file lives in a directory only the backup user may write.
+**Group state is three-valued** (`lib/process-safety.sh`, `group_state`):
+| State | Meaning | Cleanup allowed? |
+|---|---|---|
+| `ALIVE` | a non-zombie member was positively seen | no |
+| `DEAD` | `ps` succeeded, output was complete and parseable (it must contain this shell's own PID), and no live member exists | **yes — the only state that authorises cleanup** |
+| `UNKNOWN` | invalid pgid, `ps` missing/failing/denied, empty, malformed or incomplete output | no |
+Zombies count as not alive (they have released every descriptor). A failed `ps` is never read as "dead".
+
+**Signals.** SIGINT/SIGTERM/SIGHUP (exit 130/143/129): SIGTERM to the group, SIGKILL after 5 s, then `DEAD` must be confirmed before any file is touched. If it is `ALIVE` or `UNKNOWN` after the grace periods the run **exits 4**: nothing is deleted, moved or published, `status.json` and all partial artifacts stay untouched, the lock is held only by any surviving descendants (the script cannot hold it after exiting), and `<base>/.unresolved-<env>-<id>.txt` records the state without secrets. A later run recovers the directory only if the scan proves it unused; the record then moves into the recovered directory as `unresolved.txt`. Signals arriving during a short foreground step (manifest, checksums) are handled when it ends.
+
+**SIGKILL.** Kills only the target; descendants may keep running and keep the lock. A new run refuses ("already running") and touches nothing; after they stop, recovery is possible and idempotent.
+
+**Recovery protocol** (never age-based, never PID-based), under the environment lock, for each `.work-<environment>-*`:
+1. plain directory (no symlink), owned by the backup user;
+2. `lib/scan-workdir.py` must answer **UNUSED**;
+3. only then known artifacts are removed, `status.json` becomes `FAILED`, the directory moves to `failed/<environment>/<id>-interrupted[-N]`.
+
+**Scan result meanings** (`scan_workdir`):
+| Result | Meaning | Effect |
+|---|---|---|
+| `UNUSED` | every process was either a zombie/gone, fully inspected (cwd, every fd incl. deleted files, every mapping) with no hit, or uninspectable but excluded by the access-control boundary (other uid / privileged) | recovery proceeds |
+| `IN_USE` | some process holds the directory or a file below it (deleted-but-open counts) | exit 3, directory preserved |
+| `INCONCLUSIVE` | `/proc` unusable; a same-user process cannot be inspected; status unreadable; scanner crashed/killed/unexpected exit code; running as root | exit 3, directory preserved |
+**Process age is not used as evidence** (a process older than the directory can open files in it later; tested). An exit 3 happens before anything is changed and before a new backup starts; the directory stays byte-identical (content and metadata). Healthy backups are never touched.
+
+**Exit codes:** `1` failure (includes root refusal, bad config, missing/unsafe helper files); `2` invalid `ENVIRONMENT`; `3` automatic recovery refused; `4` process state unconfirmed (nothing cleaned up); `130`/`143`/`129` interrupted. Failures before the work directory exists leave no record.
+**Remaining limits:** a process that opens a file after the scan but before the move (TOCTOU) is only excluded by the lock (descendants hold it) and by the fact that no non-descendant has a reason to use the directory; the check does not see other mount namespaces; a clock step or PID-namespace tricks are out of scope.
 
 ## Verification and tests
 ```bash
 bash scripts/backup/test-backup-mongo.sh           # synthetic; includes ShellCheck when installed
 bash scripts/backup/verify-local-backup.sh <dir>   # offline consistency check (EXPECTED_GPG_FINGERPRINT optional)
 ```
-The tests never contact MongoDB or use real secrets or a real keyring. They cover: fingerprint pinning against the real script, env-var bypass attempts, missing/expired keys, private keys (approved or other), missing/corrupt/over-permissive/unreadable keyrings, dump/inventory/encryption/checksum failure, low disk, concurrency, SIGTERM/SIGINT/SIGHUP with child cleanup, SIGKILL with live descendants, recovery (live writer, symlink, idempotence), status transitions, remote PENDING, no plaintext, no secrets in output, and reruns after failure. One case (unreadable `private-keys-v1.d`) needs a non-root user and is skipped when the suite runs as root.
+The tests never contact MongoDB or use real secrets or a real keyring; the suite refuses to run the backup as root (it proves that refusal, then re-runs itself as an unprivileged user via `setpriv`).
+
+| Kind | What |
+|---|---|
+| **REAL processes / kernel** | group ALIVE/DEAD/zombie; leader verification; fd 9 inheritance through docker-client/sleep/real gpg; SIGTERM/SIGINT/SIGHUP child cleanup; SIGKILL with live descendants; a process **older than the work dir** opening a file later (also deleted-but-open); a **real non-dumpable same-user process** → INCONCLUSIVE (real kernel permission failure); unrelated same-user process not misclassified; foreign-uid processes excluded; lock loss (writers closed fd 9) caught by the scan; unwritable lock dir/over-permissive base dir |
+| **SIMULATED (injection at the boundary)** | `ps` failing / denied / missing / empty / garbage / missing own PID → UNKNOWN (shimmed `ps` on `PATH`); "ps claims a live member" → ALIVE; end-to-end SIGTERM with those `ps` shims (children really die, the table is what is faked); stub scanners returning INCONCLUSIVE/IN_USE/unexpected code/crash/SIGKILL/garbage behind the **unchanged** production decision code |
+| NOT VERIFIED | a real kernel denying `/proc/<pid>/fd` of a *relevant* process other than the non-dumpable case; behaviour with a real Docker client binary and real MongoDB; Ubuntu 22.04 VPS |
 
 ## Limits
 - One physical disk: local files are not an independent copy (R-07).

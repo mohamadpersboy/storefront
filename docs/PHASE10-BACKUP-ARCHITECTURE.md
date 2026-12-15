@@ -1,6 +1,6 @@
 # Phase 10 — معماری Backup (وضعیت واقعی)
 
-آخرین بررسی: 2026-12-14 — به‌روزرسانی Phase 10.1.3 (اسکریپت v10.1.3). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
+آخرین بررسی: 2026-12-14 — به‌روزرسانی Phase 10.1.4 (اسکریپت v10.1.4). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
 چهار مفهوم جدا هستند: **کد وجود دارد / اجرا شده / تست شده / مستقر شده.**
 
 | قابلیت | کد | تست | روی VPS اجرا شده | یادداشت |
@@ -10,8 +10,9 @@
 | Manifest + `SHA256SUMS` + `databases.json` | ✅ | ✅ | NOT VERIFIED | |
 | `flock` به‌ازای هر Environment | ✅ | ✅ | NOT VERIFIED | |
 | بررسی فضای آزاد (پیش‌فرض ۱ GiB) | ✅ | ✅ | NOT VERIFIED | |
-| Process Group، SIGINT/SIGTERM/SIGHUP، تأیید مرگ فرزندان، پوشه `failed/` | ✅ | ✅ | NOT VERIFIED | |
-| بازیابی Work Dir مانده (Lock + اسکن `/proc`؛ در شک: Exit 3 و حفظ) | ✅ | ✅ (SIGKILL با فرزند زنده) | NOT VERIFIED | |
+| Process Group با تأیید رهبر گروه، وضعیت سه‌حالته ALIVE/DEAD/UNKNOWN (فقط DEAD اجازه پاک‌سازی)، Exit 4، SIGINT/SIGTERM/SIGHUP | ✅ | ✅ (واقعی + شبیه‌سازی `ps`) | NOT VERIFIED | |
+| بازیابی Work Dir مانده (Lock + اسکن `/proc` بدون قاعده سنی؛ UNUSED/IN_USE/INCONCLUSIVE؛ در شک Exit 3 و حفظ بایت‌به‌بایت) | ✅ | ✅ (واقعی: فرزند زنده، فایل حذف‌شده، non-dumpable) | NOT VERIFIED | |
+| اجرای فقط با کاربر سرویس غیر-Root؛ Base Dir ‎0700 | ✅ | ✅ | NOT VERIFIED | سازگاری: Root رد می‌شود |
 | ردّ کلید خصوصی روی میزبان (Fail-closed، بدون Bypass) | ✅ | ✅ | NOT VERIFIED | |
 | Pin کردن Fingerprint کامل GPG + بررسی بسته‌های رمزنگاری | ✅ | ✅ | NOT VERIFIED | |
 | `status.json` محلی (`local.status`, `result`) | ✅ | ✅ | NOT VERIFIED | |

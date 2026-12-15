@@ -5,7 +5,7 @@
 set -Eeuo pipefail
 umask 077
 
-SCRIPT_VERSION="10.1.3"
+SCRIPT_VERSION="10.1.4"
 # Approved recipient (public fingerprint, not a secret). It is the ONLY trust anchor: no environment variable,
 # argument or file can replace it. The private key must never be on this host.
 APPROVED_GPG_FINGERPRINT="43F38F65C7022C9AA187DCFCCFF200A452586EB0"
@@ -16,6 +16,9 @@ fail() { echo "ERROR: $*" >&2; exit 1; }
 # ---------------------------------------------------------------- configuration
 ENVIRONMENT="${ENVIRONMENT:-}"
 case "$ENVIRONMENT" in production|staging) ;; *) echo "ERROR: ENVIRONMENT must be production or staging" >&2; exit 2;; esac
+# Supported deployment: a dedicated NON-ROOT service account (docs/PHASE10-BACKUP-LOCAL.md). The recovery scan's
+# access-control analysis only holds for that model, so root is refused before anything else happens.
+if [[ "$(id -u)" == 0 ]]; then echo "ERROR: run the backup as a dedicated non-root service account (root is not supported)" >&2; exit 1; fi
 
 BACKUP_BASE_DIR="${BACKUP_BASE_DIR:-/opt/storefront/backups}"
 SECRETS_FILE="${BACKUP_SECRETS_FILE:-}"
@@ -23,6 +26,17 @@ SECRETS_FILE="${BACKUP_SECRETS_FILE:-}"
 DOCKER_BIN=docker
 GPG_BIN=gpg
 PYTHON_BIN=python3
+
+# Helper library (fixed location next to this script). Refuse to load anything another user could have modified.
+LIB_DIR="$SCRIPT_DIR/lib"
+for lib_file in "$LIB_DIR/process-safety.sh" "$LIB_DIR/scan-workdir.py"; do
+  [[ -f "$lib_file" && ! -L "$lib_file" ]] || { echo "ERROR: missing helper file $lib_file" >&2; exit 1; }
+  lib_mode="$(stat -c '%a' "$lib_file")"; lib_owner="$(stat -c '%u' "$lib_file")"
+  { (( (8#$lib_mode & 022) == 0 )) && [[ "$lib_owner" == "$(id -u)" || "$lib_owner" == 0 ]]; } \
+    || { echo "ERROR: helper file is writable by others or has an untrusted owner: $lib_file" >&2; exit 1; }
+done
+# shellcheck source=lib/process-safety.sh
+source "$LIB_DIR/process-safety.sh"
 MONGO_CONTAINER="${MONGO_CONTAINER:-}"
 GPG_RECIPIENT="${GPG_RECIPIENT:-}"
 MIN_FREE_KB="${MIN_FREE_KB:-1048576}" # 1 GiB safety reserve
@@ -134,12 +148,21 @@ export MONGO_BACKUP_USER MONGO_BACKUP_PASSWORD MONGO_HOSTS MONGO_RS
 MONGODUMP_VERSION="$("$DOCKER_BIN" exec "$MONGO_CONTAINER" mongodump --version 2>/dev/null | head -n1 || true)"
 [[ "$MONGODUMP_VERSION" == *mongodump* ]] || fail "could not determine mongodump version inside MongoDB container"
 
-mkdir -p "$BACKUP_BASE_DIR" && chmod 700 "$BACKUP_BASE_DIR"
-mkdir -p "$LOCK_DIR" && chmod 700 "$LOCK_DIR"
+# The base directory must be private to the backup user (the scan's access-control boundary relies on it). ACL masks
+# show up in the group bits of `stat`, so a permissive ACL is rejected too. New directories get 0700 from the umask;
+# existing ones are validated, never chmod-ed.
+mkdir -p "$BACKUP_BASE_DIR" "$LOCK_DIR" || fail "cannot create the backup directories"
+for private_dir in "$BACKUP_BASE_DIR" "$LOCK_DIR"; do
+  [[ -d "$private_dir" && ! -L "$private_dir" ]] || fail "$private_dir is not a plain directory"
+  [[ "$(stat -c '%u' "$private_dir")" == "$(id -u)" ]] || fail "$private_dir must be owned by the user running the backup"
+  (( (8#$(stat -c '%a' "$private_dir") & 077) == 0 )) || fail "$private_dir must not be accessible by group/other"
+done
 # Kernel-managed lock on fd 9. Every child started below INHERITS fd 9, so the lock stays held until the
 # parent AND all of its descendants (docker client, gpg, python) have exited, even if the parent is SIGKILLed.
 # "Lock acquired" therefore means no earlier writer of this environment is still running.
-exec 9>"$LOCK_DIR/$ENVIRONMENT.lock"
+# Kernel lock semantics only: no PID file, no staleness heuristics, and the lock file is never deleted.
+# Any failure to open or take the lock stops the run (fail closed).
+{ exec 9>"$LOCK_DIR/$ENVIRONMENT.lock"; } 2>/dev/null || fail "cannot open the execution lock file"
 flock -n 9 || fail "another $ENVIRONMENT backup is already running"
 
 available_kb="$(df -Pk "$BACKUP_BASE_DIR" | awk 'NR==2 {print $4}')"
@@ -184,70 +207,24 @@ sys.stdout.write(re.sub(r"(mongodb(?:\+srv)?://)[^/@\s]*@", r"\1***@", data))'
 }
 
 # Recovery of work directories left by a killed run (SIGKILL, power loss). Protocol, fail-closed:
-#  1. We hold the environment lock (kernel-managed; inherited by every descendant of the dead run);
+#  1. we hold the environment lock (kernel-managed; inherited by every descendant of the dead run);
 #  2. the directory is a plain directory owned by this user (no symlinks, no foreign owner);
-#  3. an independent /proc scan proves that no process of this user holds ANY file or cwd inside it;
+#  3. an independent /proc scan (lib/scan-workdir.py) must answer UNUSED: no process holds a file, cwd or mapping inside it;
+#     IN_USE and INCONCLUSIVE (including every scanner failure) both refuse. No process-age or PID-based shortcut.
 #  4. only then known artifacts are removed, status becomes FAILED and the directory moves to failed/.
-# Anything else: exit 3, directory preserved untouched for manual inspection. Never age-based, never PID-based.
+# A refusal exits 3 BEFORE anything is changed and before a new backup starts; the directory stays byte-for-byte intact.
 refuse_recovery() { echo "ERROR: refusing automatic recovery: $*" >&2; exit 3; }
-work_dir_in_use() { # returns 0 = provably unused, 10 = in use, anything else = inconclusive
-  "$PYTHON_BIN" - "$1" <<'PY'
-import calendar, os, re, sys, time
-target = os.path.realpath(sys.argv[1]); me = os.getpid(); uid = os.getuid()
-if not os.path.isdir('/proc/self'): sys.exit(11)
-# A process that started BEFORE this work directory was created cannot have opened files inside it as one of the
-# run's descendants (the directory name carries its UTC creation time). Such processes are skipped only when their
-# /proc entries are unreadable; readable ones are always scanned. Unreadable newer/unknown-age processes are
-# inconclusive (fail closed).
-m = re.search(r'(\d{8}T\d{6}Z)', os.path.basename(target))
-created = calendar.timegm(time.strptime(m.group(1), '%Y%m%dT%H%M%SZ')) - 5 if m else None
-btime = None
-try:
-    for line in open('/proc/stat'):
-        if line.startswith('btime '): btime = int(line.split()[1])
-except OSError: pass
-tick = os.sysconf('SC_CLK_TCK')
-busy, inconclusive = [], False
-for name in os.listdir('/proc'):
-    if not name.isdigit() or int(name) == me: continue
-    base = '/proc/' + name
-    try:
-        if uid != 0 and os.stat(base).st_uid != uid: continue
-        with open(base + '/stat') as f: fields = f.read().rsplit(')', 1)[1].split()
-        if fields[0] == 'Z': continue
-        started = (btime + int(fields[19]) / tick) if btime is not None else None
-    except (FileNotFoundError, ProcessLookupError): continue
-    except OSError: inconclusive = True; continue
-    older = created is not None and started is not None and started < created
-    try:
-        entries = [base + '/cwd'] + [base + '/fd/' + x for x in os.listdir(base + '/fd')]
-    except (FileNotFoundError, ProcessLookupError): continue
-    except OSError:
-        if not older: inconclusive = True
-        continue
-    for e in entries:
-        try: dest = os.readlink(e)
-        except (FileNotFoundError, ProcessLookupError): continue
-        except OSError:
-            if not older: inconclusive = True
-            continue
-        if dest.endswith(' (deleted)'): dest = dest[:-10]
-        if dest == target or dest.startswith(target + '/'): busy.append(name); break
-if busy: print('open by pid(s): ' + ','.join(busy), file=sys.stderr); sys.exit(10)
-sys.exit(11 if inconclusive else 0)
-PY
-}
 recover_stale_work_dirs() {
-  local d id rc target n
+  local d id verdict target n
   shopt -s nullglob
   for d in "$BACKUP_BASE_DIR"/.work-"$ENVIRONMENT"-*; do
     [[ -d "$d" && ! -L "$d" ]] || refuse_recovery "$d is not a plain directory"
     [[ "$(stat -c '%u' "$d")" == "$(id -u)" ]] || refuse_recovery "$d is owned by another user"
-    rc=0; work_dir_in_use "$d" || rc=$?
-    case "$rc" in
-      0) ;;
-      10) refuse_recovery "files in $d are still open by a running process; directory preserved" ;;
-      *) refuse_recovery "cannot prove that $d is unused; directory preserved" ;;
+    verdict="$(scan_workdir "$d")"
+    case "$verdict" in
+      UNUSED) ;;
+      IN_USE) refuse_recovery "files in $d are still in use by a running process (IN_USE); directory preserved" ;;
+      *) refuse_recovery "cannot prove that $d is unused (INCONCLUSIVE); directory preserved" ;;
     esac
     id="${d##*/.work-"$ENVIRONMENT"-}"
     rm -f -- "$d/mongo.archive.gz.gpg.partial" "$d/mongo.archive.gz.gpg" "$d/.diag.raw" "$d/SHA256SUMS" "$d/manifest.json"
@@ -255,6 +232,8 @@ recover_stale_work_dirs() {
     target="$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$id-interrupted"; n=1
     while [[ -e "$target" ]]; do n=$((n+1)); target="$BACKUP_BASE_DIR/failed/$ENVIRONMENT/$id-interrupted-$n"; done
     mv -- "$d" "$target" || refuse_recovery "could not move $d; directory preserved"
+    # keep the evidence of an earlier "process state unconfirmed" (exit 4) with the recovered directory
+    mv -- "$BACKUP_BASE_DIR/.unresolved-$ENVIRONMENT-$id.txt" "$target/unresolved.txt" 2>/dev/null || true
   done
   shopt -u nullglob
 }
@@ -272,19 +251,10 @@ completed=0
 UNSAFE=0
 bg_pid=""
 
-group_alive() { # true while any non-zombie process is in process group $1
-  ps -eo pgid=,stat= 2>/dev/null | awk -v g="$1" '$1==g && $2 !~ /^Z/ {f=1} END{exit !f}'
-}
-# Terminate the background job's whole process group (docker client, gpg, python, ...) and CONFIRM that every
-# member is gone before any file is touched. Returns 1 if that cannot be confirmed.
-terminate_group() {
-  local pg="$1" i
-  kill -TERM -- "-$pg" 2>/dev/null || true
-  for ((i = 0; i < 50; i++)); do group_alive "$pg" || return 0; sleep 0.1; done
-  kill -KILL -- "-$pg" 2>/dev/null || true
-  for ((i = 0; i < 30; i++)); do group_alive "$pg" || return 0; sleep 0.1; done
-  return 1
-}
+# Terminate the background job's whole process group (docker client, gpg, python, ...). Cleanup is authorised ONLY
+# when group_state reports DEAD. ALIVE and UNKNOWN (scan failure, parse error, ps denied, ...) both set UNSAFE:
+# nothing is deleted, moved or published, and the run exits 4. The leader is reaped (wait) only after DEAD, so its
+# PID/PGID cannot be reused while we still signal the group.
 reap_background() {
   [[ -n "$bg_pid" ]] || return 0
   if terminate_group "$bg_pid"; then wait "$bg_pid" 2>/dev/null || true; bg_pid=""; else UNSAFE=1; fi
@@ -295,7 +265,10 @@ cleanup() {
   trap - EXIT INT TERM HUP
   reap_background
   if (( UNSAFE == 1 )); then
-    echo "ERROR: could not confirm that child processes stopped; work directory preserved for manual inspection: $WORK_DIR" >&2
+    rc=4
+    echo "ERROR: could not confirm that child processes stopped (last state: $GROUP_LAST_STATE); nothing was deleted, moved or published; work directory preserved: $WORK_DIR" >&2
+    printf 'time=%s\nbackup_id=%s\nenvironment=%s\nlast_group_state=%s\nwork_dir=%s\naction=manual inspection required; automatic recovery will refuse while writers may be active\n' \
+      "$(date -u +%FT%TZ)" "$BACKUP_ID" "$ENVIRONMENT" "$GROUP_LAST_STATE" "$WORK_DIR" > "$BACKUP_BASE_DIR/.unresolved-$ENVIRONMENT-$BACKUP_ID.txt" 2>/dev/null || true
   elif (( rc != 0 && completed == 0 )) && [[ -d "$WORK_DIR" ]]; then
     local msg="local backup failed during stage '$STAGE' (exit $rc)"
     (( rc == 130 || rc == 143 || rc == 129 )) && msg="local backup interrupted by signal during stage '$STAGE' (exit $rc)"
@@ -326,13 +299,33 @@ trap 'on_signal 129' HUP
 
 write_status "$WORK_DIR" "$BACKUP_ID" PENDING PENDING IN_PROGRESS "local backup in progress" "$started_at"
 
-# Run a step in its OWN process group in the background and wait, so a signal interrupts the wait at once
-# and the whole step (all pipeline members) can be terminated and reaped as a group.
+# Run a step in its OWN process group in the background and wait, so a signal interrupts the wait at once.
+# The step does not start until the parent has VERIFIED (via /proc) that the job leader really leads its own,
+# different process group, so no writer can ever exist outside the group we later terminate. "$!" is never trusted
+# as a PGID without that check. The gate is an anonymous pipe: the leader waits (max 30 s) for "go".
 run_bg() {
-  local rc=0
+  local rc=0 gate="$LOCK_DIR/gate.$$.$RANDOM"
+  mkfifo -m 600 "$gate" || return 97
+  exec 7<>"$gate"
+  rm -f "$gate"
   set -m
-  "$@" & bg_pid=$!
+  {
+    token=""
+    read -r -t 30 -u 7 token || exit 99
+    [[ "$token" == go ]] || exit 99
+    exec 7<&-
+    "$@"
+  } &
+  bg_pid=$!
   set +m
+  if ! verify_group_leader "$bg_pid"; then
+    kill -KILL "$bg_pid" 2>/dev/null || true
+    wait "$bg_pid" 2>/dev/null || true
+    bg_pid=""; exec 7>&-
+    return 97
+  fi
+  echo go >&7
+  exec 7>&-
   wait "$bg_pid" || rc=$?
   bg_pid=""
   return "$rc"

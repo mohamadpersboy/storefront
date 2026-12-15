@@ -29,3 +29,4 @@
 - بررسی `MONGO-VPS-RUNBOOK.md` با Compose فعلی.
 - Phase 10.1.3 (Repository): Bypassهای Fingerprint و کلید خصوصی حذف شد؛ بازیابی SIGKILL اثبات‌پذیر شد. **NOT VERIFIED روی VPS:** رفتار `/proc`-scan با Docker/gpg واقعی، حالت «Inconclusive» (Processهای ناخوانا) و رفتار روی Ubuntu 22.04.
 - ریسک عملیاتی: Exit 3 (بازیابی رد شد) Backup بعدی را تا بررسی دستی متوقف می‌کند؛ هشدار برای آن هنوز نیست (Phase بعد: Alerting).
+- Phase 10.1.4 (Repository): `ps` ناموفق دیگر «مرده» تلقی نمی‌شود (سه‌حالته)؛ قاعده سنی حذف شد؛ مدل Lock/Process Group مستند و تست شد. **ریسک سازگاری:** اجرای Root اکنون رد می‌شود؛ Base Dir باید متعلق به کاربر سرویس و ‎0700 باشد. **ریسک عملیاتی:** `gpg-agent` (یا هر Daemon non-dumpable هم‌کاربر) بازیابی را INCONCLUSIVE می‌کند. **NOT VERIFIED:** روی VPS و با Docker/Mongo واقعی.

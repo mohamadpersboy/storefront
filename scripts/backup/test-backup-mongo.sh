@@ -1,15 +1,29 @@
 #!/usr/bin/env bash
-# Phase 10.1.3 synthetic tests. Fake Docker, ephemeral GPG keys, temporary directories only.
+# Phase 10.1.4 synthetic tests. Fake Docker, ephemeral GPG keys, temporary directories only.
 # No MongoDB, no VPS, no real credentials, no real data, no real keyring is touched.
 #
 # TEST-ONLY GPG MECHANISM: the production script has NO override of any kind (no env var, no flag).
 # To use ephemeral keys, this harness writes a COPY of the script into a temp directory in which exactly one
 # line (the APPROVED_GPG_FINGERPRINT constant) is rewritten, and asserts that the copy differs from the real
 # script in that single line. The real script is also run against the ephemeral key to prove it is refused.
+# shellcheck disable=SC1090
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SCRIPT_REAL="$ROOT/scripts/backup/backup-mongo.sh"
 VERIFY="$ROOT/scripts/backup/verify-local-backup.sh"
+
+# The backup refuses to run as root (the recovery scan's access-control analysis needs a dedicated non-root user),
+# so this suite must run unprivileged. Started as root, it first proves the refusal, then re-runs itself as 'nobody'.
+if (( EUID == 0 )); then
+  rc=0; out="$(ENVIRONMENT=staging "$SCRIPT_REAL" 2>&1)" || rc=$?
+  if (( rc == 0 )) || ! grep -q 'non-root' <<<"$out"; then echo "FAIL: the backup script must refuse to run as root" >&2; exit 1; fi
+  echo "ROOT STAGE PASS: the backup script refuses to run as root; re-running the suite as an unprivileged user"
+  command -v setpriv >/dev/null 2>&1 || { echo "FAIL: setpriv is required to drop privileges" >&2; exit 1; }
+  RUNROOT="$(mktemp -d)"; mkdir -p "$RUNROOT/scripts" "$RUNROOT/home"
+  cp -r "$ROOT/scripts/backup" "$RUNROOT/scripts/"; chown -R 65534:65534 "$RUNROOT"; chmod 755 "$RUNROOT"
+  rc=0; setpriv --reuid=65534 --regid=65534 --clear-groups env HOME="$RUNROOT/home" PATH="$PATH" bash "$RUNROOT/scripts/backup/test-backup-mongo.sh" || rc=$?
+  rm -rf "$RUNROOT"; exit "$rc"
+fi
 TMP="$(mktemp -d)"
 cleanup() {
   rc=$?
@@ -50,7 +64,7 @@ t "production script contains no override/bypass surface and keeps the approved 
 GPG_FULL="$TMP/gnupg-full"; GPG_PUB="$TMP/gnupg-pub"; GPG_EXP="$TMP/gnupg-expired"; GPG_OTHER="$TMP/gnupg-other"
 mkdir -m 700 "$GPG_FULL" "$GPG_PUB" "$GPG_EXP" "$GPG_OTHER"
 REAL_GPG="$(command -v gpg)"
-GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --passphrase '' --quick-generate-key 'Phase 10.1.3 Synthetic <p10@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
+GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --passphrase '' --quick-generate-key 'Phase 10.1.4 Synthetic <p10@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
 FPR="$(GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --with-colons --list-keys | awk -F: '$1=="fpr" {print $10; exit}')"
 [[ "$FPR" =~ ^[0-9A-F]{40}$ && "$FPR" != "$APPROVED" ]] || die "ephemeral key generation"
 GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --export "$FPR" > "$TMP/pub.gpg"
@@ -66,14 +80,28 @@ mkcopy() { # mkcopy <fingerprint> <name> : prints path of a temp copy whose ONLY
   local d="$TMP/copies/$2"; mkdir -p "$d"
   sed "s/^APPROVED_GPG_FINGERPRINT=\"[0-9A-F]*\"/APPROVED_GPG_FINGERPRINT=\"$1\"/" "$SCRIPT_REAL" > "$d/backup-mongo.sh"
   chmod 700 "$d/backup-mongo.sh"
+  rm -rf "${d:?}/lib"; cp -r "$ROOT/scripts/backup/lib" "$d/lib"; chmod 755 "$d/lib"; chmod 644 "$d/lib"/*
   [[ "$(diff "$SCRIPT_REAL" "$d/backup-mongo.sh" | grep -c '^<')" == 1 ]] || die "test copy must differ in exactly one line"
+  diff -r "$ROOT/scripts/backup/lib" "$d/lib" >/dev/null || die "test copy: helper library must be identical"
   printf '%s' "$d/backup-mongo.sh"
 }
 SCRIPT_COPY="$(mkcopy "$FPR" main)"
 t "test-only harness copy differs from the production script in exactly one line (the pinned constant)"
 
+# gpg-agent daemons started by key generation/decryption are same-user, non-dumpable processes. The recovery scan
+# CORRECTLY treats such an uninspectable same-user process as INCONCLUSIVE, so the harness stops its own agents
+# before the recovery sections (operational note: the service account must not run such daemons during recovery).
+quiesce_agents() {
+  local h
+  for h in "$TMP"/gnupg-* "$TMP"/h-*; do
+    if [[ -d "$h" ]]; then GNUPGHOME="$h" gpgconf --kill all >/dev/null 2>&1 || true; fi
+  done
+  sleep 0.5
+}
+quiesce_agents
+
 # ---------------------------------------------------------------- fakes (all via PATH; production has no *_BIN overrides)
-mkdir -p "$TMP/secrets" "$TMP/bin" "$TMP/bin-gpg" "$TMP/backups"
+mkdir -p "$TMP/secrets" "$TMP/bin" "$TMP/bin-gpg"; mkdir -m 700 "$TMP/backups"
 write_secrets() { printf 'MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n' "$PW" > "$TMP/secrets/mongo.env"; chmod 600 "$TMP/secrets/mongo.env"; }
 write_secrets
 cat > "$TMP/bin/docker" <<'DOCKER'
@@ -90,6 +118,7 @@ case " $* " in
     ;;
   *" mongodump "*)
     cat > "${DUMP_CONFIG_LOG:?}"
+    if [[ "${MOCK_CLOSE_LOCK_FD:-0}" == 1 ]]; then exec 9>&-; fi
     if [[ "${MOCK_DUMP_FAIL:-0}" == 1 ]]; then
       echo "synthetic mongodump failure $(grep -o 'mongodb://[^"]*' "$DUMP_CONFIG_LOG")" >&2; exit 42
     fi
@@ -109,6 +138,7 @@ cat > "$TMP/bin-gpg/gpg" <<EOF
 #!/usr/bin/env bash
 if [[ " \$* " == *" --encrypt "* ]]; then
   if [[ -n "\${MOCK_PIDDIR:-}" ]]; then mkdir -p "\$MOCK_PIDDIR"; echo \$\$ > "\$MOCK_PIDDIR/gpg.pid"; fi
+  if [[ "\${MOCK_CLOSE_LOCK_FD:-0}" == 1 ]]; then exec 9>&-; fi
   if [[ "\${MOCK_GPG_FAIL:-0}" == 1 ]]; then echo "synthetic gpg failure" >&2; exit 2; fi
 fi
 exec "$REAL_GPG" "\$@"
@@ -181,7 +211,7 @@ import json, os, re, sys
 m = json.load(open(os.path.join(sys.argv[1], 'manifest.json')))
 assert re.fullmatch(r'[0-9a-f]{64}', m['artifacts'][0]['sha256']) and m['artifacts'][0]['size_bytes'] > 0
 assert m['artifacts'][0]['file'] == 'mongo.archive.gz.gpg' and m['environment'] == 'staging' and m['backup_id']
-assert m['script']['version'] == '10.1.3' and (m['script']['git_commit'] == 'unknown' or len(m['script']['git_commit']) == 40)
+assert m['script']['version'] == '10.1.4' and (m['script']['git_commit'] == 'unknown' or len(m['script']['git_commit']) == 40)
 assert m['source']['dump_method'] == 'mongodump --archive --gzip --oplog' and '100.11.0' in m['source']['database_tools_version']
 assert m['started_at_utc'].endswith('Z') and m['completed_at_utc'].endswith('Z') and m['local_result'] == 'LOCAL_COMPLETE'
 assert m['encryption']['private_key_present_on_host'] is False and m['encryption']['single_recipient_verified'] is True
@@ -189,9 +219,10 @@ assert m['database_inventory']['names'] == ['admin', 'carpet', 'config'] and 'pa
 PY
 t "2. archive encrypted to exactly the verified key; manifest complete (ID, env, UTC, tool version, size, SHA-256, fingerprint, script version)"
 
+quiesce_agents
 # ================================================================ 3. fingerprint pinning (production trust anchor)
 : > "$DOCKER_ARGS_LOG"
-for bad in "Phase 10.1.3 Synthetic" "${FPR: -16}" "${FPR:0:39}" "${FPR}0" "ZZ${FPR:2}" ""; do
+for bad in "Phase 10.1.4 Synthetic" "${FPR: -16}" "${FPR:0:39}" "${FPR}0" "ZZ${FPR:2}" ""; do
   run GPG_RECIPIENT="$bad"; (( RC != 0 )) || die "invalid recipient '$bad' was accepted"
 done
 no_dump_started || die "dump started for an invalid recipient"
@@ -336,6 +367,7 @@ interrupt_test INT 130
 interrupt_test HUP 129
 t "11. SIGTERM/SIGINT/SIGHUP mid-dump: docker client, sleep child and gpg all terminated and reaped, lock released, FAILED record, healthy backups unchanged"
 
+quiesce_agents
 # ================================================================ 12. SIGKILL of the parent while children are active
 start_bg kill1 60
 # shellcheck disable=SC2046
@@ -365,22 +397,102 @@ run; (( RC == 0 )) || die "idempotent rerun"
 [[ "$(find "$TMP/backups/failed/staging" -maxdepth 1 -name '*-interrupted*' | wc -l)" == "$N1" ]] || die "recovery is not idempotent"
 t "12. SIGKILL of the parent: descendants keep the lock, a new run refuses and leaves everything untouched; after they stop, recovery is safe and idempotent; healthy backups unchanged"
 
-# ================================================================ 13. recovery refuses when a live process still holds files in the work dir
-# the id carries the real creation time (as in production); the temporal rule in the scan depends on it
-STALE="$TMP/backups/.work-staging-$(date -u +%Y%m%dT%H%M%SZ)-aaaaaaaa"; mkdir -m 700 "$STALE"; echo partial > "$STALE/mongo.archive.gz.gpg.partial"
-bash -c 'exec 7>>"$1/mongo.archive.gz.gpg.partial"; echo $$ > "$2"; : > "$3"; exec sleep 120' _ "$STALE" "$TMP/opener.pid" "$TMP/opener.ready" 9>&- &
-wait_for "[[ -e '$TMP/opener.ready' ]]" || die "opener did not start"
-lock_free || die "test precondition: the opener must not hold the execution lock"
-SH="$(tree_hash "$STALE")"; : > "$DOCKER_ARGS_LOG"
+quiesce_agents
+# ================================================================ 13. /proc scan: REAL processes, no process-age rule
+snap() { { (cd "$1" && find . -printf '%p %y %s %m %u %T@\n' | sort); tree_hash "$1"; } | sha256sum | cut -d' ' -f1; }
+new_stale() { local d; d="$TMP/backups/.work-staging-$(date -u +%Y%m%dT%H%M%SZ)-$1"; mkdir -m 700 "$d"; printf partial > "$d/mongo.archive.gz.gpg.partial"; printf '%s' "$d"; }
+stop_pid() { kill -KILL "$1" 2>/dev/null || true; wait_for "! pid_running $1" || die "process $1 did not stop"; }
+for forbidden in btime starttime older 'started <'; do
+  if grep -q -- "$forbidden" "$ROOT/scripts/backup/lib/scan-workdir.py" "$ROOT/scripts/backup/backup-mongo.sh"; then die "process-age logic ('$forbidden') must not exist"; fi
+done
+# 13a: opener STARTED BEFORE the directory exists, opens a file inside it AFTERWARDS
+STALE="$TMP/backups/.work-staging-$(date -u +%Y%m%dT%H%M%SZ)-aaaaaaaa"
+rm -f "$TMP/trigger" "$TMP/opener.ready" "$TMP/opener.pid"
+bash -c 'echo $$ > "$4"; while [[ ! -e "$1" ]]; do sleep 0.1; done; exec 7>>"$2/mongo.archive.gz.gpg.partial"; : > "$3"; exec sleep 120' _ "$TMP/trigger" "$STALE" "$TMP/opener.ready" "$TMP/opener.pid" 9>&- &
+wait_for "[[ -s '$TMP/opener.pid' ]]" || die "opener did not start"
+sleep 1.2   # the opener is now strictly OLDER than the directory
+mkdir -m 700 "$STALE"; printf partial > "$STALE/mongo.archive.gz.gpg.partial"
+: > "$TMP/trigger"; wait_for "[[ -e '$TMP/opener.ready' ]]" || die "opener did not open the file"
+lock_free || die "precondition: the opener must not hold the execution lock"
+SN="$(snap "$STALE")"; : > "$DOCKER_ARGS_LOG"
 run
-{ (( RC == 3 )) && grep -q 'still open' "$TMP/err"; } || die "recovery must refuse (exit 3) while a process holds files in the work dir (rc=$RC)"
-[[ -d "$STALE" && "$(tree_hash "$STALE")" == "$SH" ]] || die "work dir with a live writer was modified"
-no_dump_started || die "a backup started although recovery was refused"
-[[ "$(prev_hash)" == "$PH" ]] || die "healthy backup changed by refused recovery"
-kill -KILL "$(cat "$TMP/opener.pid")"; wait_for "! pid_running $(cat "$TMP/opener.pid")" || die "opener did not stop"
-run; (( RC == 0 )) || die "recovery after the writer ended (rc=$RC)"
-[[ ! -e "$STALE" ]] || die "stale dir not recovered once unused"
-t "13. recovery refuses (exit 3) and preserves a work dir whose files are still open by a live process, then recovers it once the process is gone"
+{ (( RC == 3 )) && grep -q 'IN_USE' "$TMP/err"; } || die "13a: a process older than the work dir that opened a file inside it must be detected (rc=$RC)"
+{ [[ -d "$STALE" ]] && [[ "$(snap "$STALE")" == "$SN" ]]; } || die "13a: work dir content/metadata changed by a refused recovery"
+no_dump_started || die "13a: a backup started although recovery was refused"
+[[ "$(prev_hash)" == "$PH" ]] || die "13a: healthy backup changed"
+# 13b: the file is deleted while still open -> still IN_USE (deleted descriptors are handled)
+rm -f "$STALE/mongo.archive.gz.gpg.partial"; SN="$(snap "$STALE")"
+run; { (( RC == 3 )) && grep -q 'IN_USE' "$TMP/err"; } || die "13b: deleted-but-open file must still count as IN_USE (rc=$RC)"
+[[ "$(snap "$STALE")" == "$SN" ]] || die "13b: work dir changed"
+stop_pid "$(cat "$TMP/opener.pid")"
+# the sleep child of the opener may outlive it for a moment; wait until nothing holds the directory
+wait_for "python3 '$ROOT/scripts/backup/lib/scan-workdir.py' '$STALE' 2>/dev/null" || die "scanner never reported the directory as unused"
+run; (( RC == 0 )) || die "13: recovery after the writer ended (rc=$RC)"
+[[ ! -e "$STALE" ]] || die "13: stale dir not recovered once unused"
+t "13. REAL processes: a process OLDER than the work dir that opens a file in it later is detected (also when the file is deleted); refused recovery leaves content and metadata byte-identical, starts no backup; recovers once the writer is gone"
+
+# 13c: REAL kernel permission failure: a same-user non-dumpable process (as gpg makes itself) is uninspectable -> INCONCLUSIVE
+STALE="$(new_stale bbbbbbbb)"; rm -f "$TMP/nd.pid"
+python3 -c 'import ctypes, os, sys, time; ctypes.CDLL(None).prctl(4, 0, 0, 0, 0); open(sys.argv[1], "w").write(str(os.getpid())); time.sleep(120)' "$TMP/nd.pid" 9>&- &
+wait_for "[[ -s '$TMP/nd.pid' ]]" || die "non-dumpable process did not start"
+sleep 0.3
+if ls "/proc/$(cat "$TMP/nd.pid")/fd" >/dev/null 2>&1; then
+  skip "13c: this kernel allows reading /proc/<pid>/fd of a non-dumpable same-user process; real INCONCLUSIVE case not reproducible here (see 13d for the injected variant)"
+else
+  SN="$(snap "$STALE")"; : > "$DOCKER_ARGS_LOG"
+  run
+  { (( RC == 3 )) && grep -q 'INCONCLUSIVE' "$TMP/err"; } || die "13c: an uninspectable same-user process must make recovery INCONCLUSIVE (rc=$RC)"
+  [[ "$(snap "$STALE")" == "$SN" ]] || die "13c: work dir changed"
+  no_dump_started || die "13c: a backup started"
+  t "13c. REAL kernel permission failure (non-dumpable same-user process): INCONCLUSIVE, exit 3, directory byte-identical, no backup started"
+fi
+stop_pid "$(cat "$TMP/nd.pid")"
+# 13d: unrelated processes are NOT misclassified (same-user readable process elsewhere; foreign-uid processes excluded)
+sleep 120 9>&- & UNREL=$!
+SCAN_ERR="$(python3 "$ROOT/scripts/backup/lib/scan-workdir.py" "$STALE" 2>&1 >/dev/null)" && SCAN_RC=0 || SCAN_RC=$?
+(( SCAN_RC == 0 )) || die "13d: an unrelated same-user process made the scan fail (rc=$SCAN_RC: $SCAN_ERR)"
+if [[ -n "$(ps -eo uid= | awk -v me="$(id -u)" '$1 != me' | head -1)" ]]; then
+  grep -Eq 'excluded_foreign=[1-9]' <<<"$SCAN_ERR" || die "13d: foreign-user processes should be excluded by the access-control boundary: $SCAN_ERR"
+  t "13d. REAL: an unrelated same-user process is not a writer; processes of other users are excluded by the access-control boundary (scan: $SCAN_ERR)"
+else
+  skip "13d: no process of another user is visible here, so the foreign-user exclusion cannot be exercised"
+  t "13d. REAL: an unrelated same-user process is not classified as a writer"
+fi
+stop_pid "$UNREL"
+run; (( RC == 0 )) || die "13d: clean recovery failed"
+
+# ================================================================ 13e. scanner boundary failure INJECTION (simulated; production decision logic runs unchanged)
+inject_scanner() { # inject_scanner <name> <python-body> ; sets INJ to the copy's script path
+  INJ="$(mkcopy "$FPR" "$1")"; printf '%s\n' "$2" > "$(dirname "$INJ")/lib/scan-workdir.py"; chmod 644 "$(dirname "$INJ")/lib/scan-workdir.py"
+}
+check_injected() { # <name> <python-body> <expected-rc> <expected-text|-> <expect-recovered>
+  local d SNP
+  inject_scanner "$1" "$2"
+  d="$(new_stale "c$(printf '%07d' "$RANDOM")")"; SNP="$(snap "$d")"; : > "$DOCKER_ARGS_LOG"
+  local save="$RUN_SCRIPT"; RUN_SCRIPT="$INJ"; run; RUN_SCRIPT="$save"
+  if [[ "$5" == yes ]]; then
+    (( RC == 0 )) && [[ ! -e "$d" ]] || die "13e[$1]: scanner UNUSED must allow recovery (rc=$RC)"
+  else
+    { (( RC == 3 )) && grep -q "$4" "$TMP/err"; } || die "13e[$1]: expected exit 3 with '$4' (rc=$RC)"
+    { [[ -d "$d" ]] && [[ "$(snap "$d")" == "$SNP" ]]; } || die "13e[$1]: directory changed"
+    no_dump_started || die "13e[$1]: a backup started"
+    rm -rf "$d"
+  fi
+}
+check_injected inj-inconclusive 'import sys; sys.exit(11)' 3 INCONCLUSIVE no
+check_injected inj-in-use 'import sys; sys.exit(10)' 3 'IN_USE' no
+check_injected inj-unexpected-code 'import sys; sys.exit(99)' 3 INCONCLUSIVE no
+check_injected inj-crash 'raise RuntimeError("boom")' 3 INCONCLUSIVE no
+check_injected inj-killed 'import os, signal; os.kill(os.getpid(), signal.SIGKILL)' 3 INCONCLUSIVE no
+check_injected inj-garbage-output 'print("UNUSED"); import sys; sys.exit(7)' 3 INCONCLUSIVE no
+check_injected inj-unused 'import sys; sys.exit(0)' 0 - yes
+t "13e. SIMULATED scanner failures (stub scanner behind the production decision logic): INCONCLUSIVE/IN_USE/unexpected code/crash/SIGKILL/garbage all refuse with exit 3 and leave the dir byte-identical; only exit 0 (UNUSED) allows recovery"
+SAVE="$RUN_SCRIPT"; RUN_SCRIPT="$(mkcopy "$FPR" lib-missing)"; rm -f "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
+run; { (( RC == 1 )) && grep -q 'missing helper' "$TMP/err"; } || die "missing helper file must stop the run"
+RUN_SCRIPT="$(mkcopy "$FPR" lib-writable)"; chmod 666 "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
+run; { (( RC == 1 )) && grep -q 'writable by others' "$TMP/err"; } || die "group/world-writable helper must stop the run"
+RUN_SCRIPT="$SAVE"
+t "13f. helper library integrity: missing or world-writable helper files stop the run"
 
 # ================================================================ 14. recovery refuses unsafe objects
 mkdir -p "$TMP/victim"; echo keep > "$TMP/victim/file"
@@ -394,6 +506,138 @@ rm -f "$TMP/backups/.work-staging-20210303T000000Z-cccccccc"
 [[ "$(prev_hash)" == "$PH" ]] || die "healthy backup changed"
 t "14. recovery refuses symlinks and non-directories (nothing outside the work dir is ever touched)"
 
+# ================================================================ A. process-group state (three-state, fail closed)
+LIBSH="$ROOT/scripts/backup/lib/process-safety.sh"
+gs() { ( hash -r; source "$LIBSH"; group_state "$1" ); }
+REAL_PS="$(command -v ps)"
+mkdir -p "$TMP/ps-exit1" "$TMP/ps-denied" "$TMP/ps-empty" "$TMP/ps-garbage" "$TMP/ps-nocanary" "$TMP/ps-fake" "$TMP/no-ps"
+printf '#!/bin/sh\nexit 1\n' > "$TMP/ps-exit1/ps"
+printf '#!/bin/sh\necho "ps: error: Operation not permitted" >&2\nexit 1\n' > "$TMP/ps-denied/ps"
+printf '#!/bin/sh\nexit 0\n' > "$TMP/ps-empty/ps"
+printf '#!/bin/sh\n%s "$@"\necho "this is not a process row at all"\n' "$REAL_PS" > "$TMP/ps-garbage/ps"
+printf '#!/bin/sh\n%s "$@" | awk -v k="$CANARY_PID" '"'"'$1 != k'"'"'\n' "$REAL_PS" > "$TMP/ps-nocanary/ps"
+printf '#!/bin/sh\n%s "$@"\n[ -s "$FAKE_PG_FILE" ] && echo "99999 $(cat "$FAKE_PG_FILE") S"\nexit 0\n' "$REAL_PS" > "$TMP/ps-fake/ps"
+chmod 755 "$TMP"/ps-*/ps
+mkgroup() { # starts `sleep` as the leader of its own process group; the parent python never reaps it
+  rm -f "$TMP/grp.pid"
+  python3 -c 'import os, subprocess, sys, time; p = subprocess.Popen(["sleep", "120"], preexec_fn=os.setpgrp, close_fds=False); open(sys.argv[1], "w").write(str(p.pid)); time.sleep(300)' "$TMP/grp.pid" 9>&- &
+  GRP_PARENT=$!; wait_for "[[ -s '$TMP/grp.pid' ]]" || die "group did not start"; GRP="$(cat "$TMP/grp.pid")"
+}
+mkgroup
+[[ "$(gs "$GRP")" == ALIVE ]] || die "A1: live group must be ALIVE"
+for pathdir in ps-exit1 ps-denied ps-empty ps-garbage; do
+  [[ "$( PATH="$TMP/$pathdir:$PATH" gs "$GRP")" == UNKNOWN ]] || die "A: $pathdir must give UNKNOWN even though the group is alive"
+done
+[[ "$( PATH="$TMP/no-ps" gs "$GRP")" == UNKNOWN ]] || die "A: missing ps must give UNKNOWN"
+[[ "$( CANARY_PID=$$ PATH="$TMP/ps-nocanary:$PATH" gs "$GRP")" == UNKNOWN ]] || die "A: incomplete table (own PID missing) must give UNKNOWN"
+[[ "$(gs abc)" == UNKNOWN && "$(gs 0)" == UNKNOWN && "$(gs '')" == UNKNOWN && "$(gs '-5')" == UNKNOWN ]] || die "A: invalid pgid must give UNKNOWN"
+kill -KILL -- "-$GRP"; wait_for "[[ \"\$(gs $GRP)\" == DEAD ]]" || die "A: killed group (only an unreaped ZOMBIE left) must be DEAD"
+[[ "$(awk '{print $3}' <<<"$(sed 's/.*) //' "/proc/$GRP/stat")")" == "$GRP" ]] || skip "zombie check: the zombie entry vanished early (kernel reaped it)"
+# DEAD must require a VALID scan: the same dead group with a failing ps is UNKNOWN, never DEAD
+[[ "$( PATH="$TMP/ps-exit1:$PATH" gs "$GRP")" == UNKNOWN ]] || die "A: dead group + failing ps must be UNKNOWN"
+kill -KILL "$GRP_PARENT" 2>/dev/null || true
+sleep 0.1 & NOGRP=$!; wait "$NOGRP" 2>/dev/null || true
+[[ "$(gs "$NOGRP")" == DEAD ]] || die "A: a group with no members at all must be DEAD"
+t "A. group_state: ALIVE (live), DEAD (stopped; zombie-only counts as dead; no members), UNKNOWN for failing/denied/missing/empty/garbage/incomplete ps and invalid pgid — the dead group with a failing ps is UNKNOWN, never DEAD"
+mkgroup; echo "$GRP" > "$TMP/fake-pg"; kill -KILL -- "-$GRP"; wait_for "[[ \"\$(gs $GRP)\" == DEAD ]]" || die "setup"
+[[ "$( FAKE_PG_FILE="$TMP/fake-pg" PATH="$TMP/ps-fake:$PATH" gs "$GRP")" == ALIVE ]] || die "A: an injected live member must be ALIVE"
+kill -KILL "$GRP_PARENT" 2>/dev/null || true
+( hash -r; source "$LIBSH"; verify_group_leader $$ ) && die "A: this shell is not a group leader of its own group"
+python3 -c 'import os, subprocess, sys, time; p = subprocess.Popen(["sleep", "30"], preexec_fn=os.setpgrp); open(sys.argv[1], "w").write(str(p.pid)); time.sleep(30)' "$TMP/leader.pid" 9>&- &
+LP=$!; wait_for "[[ -s '$TMP/leader.pid' ]]" || die "leader helper"
+( hash -r; source "$LIBSH"; verify_group_leader "$(cat "$TMP/leader.pid")" ) || die "A: a real group leader must verify"
+( hash -r; source "$LIBSH"; verify_group_leader "$LP" ) && die "A: a process in our own group must not verify as leader"
+kill -KILL "$LP" "$(cat "$TMP/leader.pid")" 2>/dev/null || true
+t "A2. verify_group_leader accepts only a process that leads its own, different group (\$! is never trusted blindly)"
+
+# end-to-end: SIGTERM while the process table is unusable (UNKNOWN) or claims a live member (ALIVE) -> nothing is cleaned up
+shorten() { local d; d="$(dirname "$1")"; sed -i 's/^TERM_GRACE_TICKS=50/TERM_GRACE_TICKS=4/; s/^KILL_GRACE_TICKS=30/KILL_GRACE_TICKS=3/' "$d/lib/process-safety.sh"; }
+unsafe_case() { # <tag> <path-dir> <extra env...>
+  local tag="$1" pdir="$2"; shift 2
+  local save="$RUN_SCRIPT" cp; cp="$(mkcopy "$FPR" "short-$tag")"; shorten "$cp"; RUN_SCRIPT="$cp"
+  local before_dirs; before_dirs="$(backup_dirs staging | wc -l)"
+  start_bg "$tag" 60 PATH="$TMP/$pdir:$PATH" "$@"
+  WD="$(work_dirs | head -1)"; printf 'must-survive' > "$WD/SHA256SUMS"
+  if [[ "$tag" == alive ]]; then
+    awk '{print $3}' <<<"$(sed 's/.*) //' "/proc/$(cat "$TMP/p-$tag/docker.pid")/stat")" > "$TMP/fake-pg-$tag"
+  fi
+  kill -TERM "$(cat "$TMP/$tag.pid")"
+  wait_for "[[ -f '$TMP/$tag.rc' ]]" || die "$tag: run did not exit"
+  RUN_SCRIPT="$save"
+  [[ "$(cat "$TMP/$tag.rc")" == 4 ]] || die "$tag: expected exit 4 (unconfirmed termination), got $(cat "$TMP/$tag.rc")"
+  [[ -d "$WD" && "$(cat "$WD/SHA256SUMS")" == must-survive ]] || die "$tag: cleanup touched the work directory although the process state was not DEAD"
+  [[ "$(json "$WD/status.json" "d['result']")" == IN_PROGRESS ]] || die "$tag: status must be left untouched"
+  [[ "$(backup_dirs staging | wc -l)" == "$before_dirs" ]] || die "$tag: something was published"
+  ls "$TMP/backups"/.unresolved-staging-*.txt >/dev/null 2>&1 || die "$tag: no unresolved record written"
+  if grep -rqF "$PW" "$TMP/backups"/.unresolved-staging-*.txt; then die "$tag: secret in the unresolved record"; fi
+  grep -q 'UNKNOWN\|ALIVE' "$TMP/$tag.err" || die "$tag: diagnostic missing"
+  UNSAFE_WD="$WD"
+}
+unsafe_case unknown ps-exit1
+t "A3. SIGTERM while ps is unusable (UNKNOWN): exit 4, work dir/partial artifacts/status untouched, nothing published, unresolved record written (children really died: simulated scanner failure)"
+# next normal run recovers it (the real scan proves it unused) and archives the unresolved record
+run; (( RC == 0 )) || die "recovery after UNKNOWN case (rc=$RC)"
+[[ ! -e "$UNSAFE_WD" ]] || die "work dir not recovered"
+ls "$TMP/backups"/.unresolved-staging-*.txt >/dev/null 2>&1 && die "the unresolved record should move with the recovered directory"
+unsafe_case alive ps-fake FAKE_PG_FILE="$TMP/fake-pg-alive"
+t "A4. SIGTERM while the process table claims a live member (ALIVE, simulated): exit 4, nothing cleaned up or published"
+run; (( RC == 0 )) || die "recovery after ALIVE case (rc=$RC)"
+[[ ! -e "$UNSAFE_WD" ]] || die "work dir not recovered (alive case)"
+
+# ================================================================ C. lock inheritance through the REAL process chain; lock-loss defence in depth
+fd9_ok() { # fd 9 of <pid> must be the lock file and must NOT be close-on-exec
+  local l fl; l="$(readlink "/proc/$1/fd/9" 2>/dev/null)" || return 1
+  [[ "$l" == "$(readlink -f "$LOCKFILE")" ]] || return 1
+  fl="$(awk '/^flags:/ {print $2}' "/proc/$1/fdinfo/9")"; (( (8#$fl & 02000000) == 0 ))
+}
+start_bg chain 60
+for f in docker sleep gpg; do fd9_ok "$(cat "$TMP/p-chain/$f.pid")" || die "C: $f does not inherit the lock descriptor"; done
+python3 - "$(cat "$TMP/p-chain/docker.pid")" <<'PY' || die "C: parent chain"
+import sys
+ppid = int(open('/proc/%s/stat' % sys.argv[1]).read().rsplit(')', 1)[1].split()[1])
+assert ppid > 1
+PY
+kill -TERM "$(cat "$TMP/chain.pid")"; wait_for "[[ -f '$TMP/chain.rc' ]]" || die "chain run did not exit"; lock_free || die "lock must be free after the chain ended"
+t "C1. REAL chain (shell step, fake docker client, sleep child, REAL gpg): every member inherits fd 9 = the lock file and it is not close-on-exec"
+# lock loss: every writer closed the lock fd, the parent AND the group leader are SIGKILLed -> lock is free,
+# but the writers still hold the work dir's diagnostics file open -> the scan refuses recovery
+start_bg lost 60 MOCK_CLOSE_LOCK_FD=1
+for f in docker gpg; do if fd9_ok "$(cat "$TMP/p-lost/$f.pid")"; then die "C2 precondition: $f still holds the lock fd"; fi; done
+DK="$(cat "$TMP/p-lost/docker.pid")"; LEADER="$(awk '{print $2}' <<<"$(sed 's/.*) //' "/proc/$DK/stat")")"
+kill -KILL "$(cat "$TMP/lost.pid")" "$LEADER"
+# The pipeline's bash wrapper subshells (e.g. the one running the gpg function) also inherit fd 9 and live as long as
+# their child does - extra protection. To simulate TOTAL lock loss, kill those bash holders too; the writers themselves
+# (fake docker client, sleep, real gpg) already closed fd 9 and stay alive.
+for p in /proc/[0-9]*; do
+  if [[ "$(readlink "$p/fd/9" 2>/dev/null)" == "$(readlink -f "$LOCKFILE")" ]]; then kill -KILL "${p#/proc/}" 2>/dev/null || true; fi
+done
+wait_for "lock_free" || die "C2 precondition: the lock should be free once only lock-less writers remain"
+pid_running "$DK" || die "C2 precondition: the writer must still be alive"
+WDL="$(work_dirs | head -1)"; SNL="$(snap "$WDL")"; : > "$DOCKER_ARGS_LOG"
+run
+{ (( RC == 3 )) && grep -q 'IN_USE' "$TMP/err"; } || die "C2: with the lock lost, the scan must still refuse recovery (rc=$RC)"
+[[ "$(snap "$WDL")" == "$SNL" ]] || die "C2: work dir changed"
+no_dump_started || die "C2: a backup started"
+[[ "$(prev_hash)" == "$PH" ]] || die "C2: healthy backup changed"
+for f in "$TMP"/p-lost/*.pid; do stop_pid "$(cat "$f")"; done
+wait_for "python3 '$ROOT/scripts/backup/lib/scan-workdir.py' '$WDL' 2>/dev/null" || die "C2: writers did not release the work dir"
+run; (( RC == 0 )) || die "C2: recovery after the writers ended (rc=$RC)"
+t "C2. LOCK LOSS (writers closed fd 9, parent and leader SIGKILLed): the lock is free but the independent /proc scan still refuses recovery (IN_USE, exit 3, byte-identical); safe recovery once the writers stop"
+
+# lock acquisition / directory boundary failures are fail closed
+: > "$DOCKER_ARGS_LOG"
+rm -f "$LOCKFILE"; chmod 500 "$TMP/backups/.locks"
+run; { (( RC != 0 )) && grep -q 'cannot open the execution lock' "$TMP/err"; } || die "unwritable lock dir must stop the run"
+chmod 700 "$TMP/backups/.locks"
+mv "$TMP/backups/.locks" "$TMP/backups/.locks.bak"; : > "$TMP/backups/.locks"
+run; (( RC != 0 )) || die "a lock path that is a file must stop the run"
+rm -f "$TMP/backups/.locks"; mv "$TMP/backups/.locks.bak" "$TMP/backups/.locks"
+chmod 755 "$TMP/backups"; run; { (( RC != 0 )) && grep -q 'must not be accessible' "$TMP/err"; } || die "a group/other-accessible base directory must stop the run"
+chmod 700 "$TMP/backups"
+no_dump_started || die "a dump started although the lock/boundary checks failed"
+run; (( RC == 0 )) || die "normal run after restoring permissions (rc=$RC)"
+t "C3. lock acquisition and directory-boundary failures (unwritable lock dir, lock path is a file, over-permissive base dir) fail closed before any dump"
+
 # ================================================================ 15. status transitions, remote PENDING, no plaintext, no secrets
 D2="$(backup_dirs staging | tail -1)"
 "$VERIFY" "$D2" >/dev/null || die "verify after reruns"
@@ -403,7 +647,7 @@ for d in $(backup_dirs staging) $(backup_dirs production); do
 done
 t "15. status.json: local SUCCESS + LOCAL_COMPLETE with overall PENDING; remote destinations PENDING; never SUCCESS/PARTIAL locally"
 if grep -rl 'SYNTHETIC-MONGO-ARCHIVE' "$TMP/backups" >/dev/null 2>&1; then die "plaintext dump found under the backup tree"; fi
-UNEXPECTED="$(find "$TMP/backups" -type f ! -name mongo.archive.gz.gpg ! -name manifest.json ! -name status.json ! -name databases.json ! -name SHA256SUMS ! -name diagnostics.log ! -name '*.lock' | head -3)"
+UNEXPECTED="$(find "$TMP/backups" -type f ! -name mongo.archive.gz.gpg ! -name manifest.json ! -name status.json ! -name databases.json ! -name SHA256SUMS ! -name diagnostics.log ! -name unresolved.txt ! -name '*.lock' | head -3)"
 [[ -z "$UNEXPECTED" ]] || die "unexpected files: $UNEXPECTED"
 t "16. no plaintext dump anywhere and only expected artifact files exist"
 run MOCK_DUMP_FAIL=1; run MOCK_MONGOSH_FAIL=1
