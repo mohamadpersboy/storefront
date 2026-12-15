@@ -50,9 +50,23 @@ up "$SHA"
 if wait_healthy; then
   [ -n "$PREV" ] && [ "$PREV" != "$SHA" ] && echo "$PREV" > "$STATE/previous"
   echo "$SHA" > "$STATE/current"
-  # keep the 3 newest images, remove older ones
-  docker image ls "$IMAGE_REPO" --format '{{.CreatedAt}}|{{.Tag}}' | sort -r | tail -n +4 | cut -d'|' -f2 \
-    | while read -r t; do docker rmi "$IMAGE_REPO:$t" >/dev/null 2>&1 || true; done
+
+  # Keep the 3 newest images, plus the current and previous deploy images.
+  # The previous image is a rollback anchor and must never be pruned here.
+  mapfile -t IMAGE_TAGS < <(
+    docker image ls "$IMAGE_REPO" --format '{{.CreatedAt}}|{{.Tag}}' |
+      sort -r | cut -d'|' -f2
+  )
+  for i in "${!IMAGE_TAGS[@]}"; do
+    tag="${IMAGE_TAGS[$i]}"
+    [ -n "$tag" ] || continue
+    [ "$tag" = "$SHA" ] && continue
+    [ -n "$PREV" ] && [ "$tag" = "$PREV" ] && continue
+    if (( i >= 3 )); then
+      docker rmi "$IMAGE_REPO:$tag" >/dev/null 2>&1 || true
+    fi
+  done
+
   echo "deploy: OK"
   exit 0
 fi
