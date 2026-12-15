@@ -37,11 +37,19 @@ trap cleanup EXIT INT TERM
 PASS=0; SKIPS=0
 t() { PASS=$((PASS+1)); echo "PASS $PASS: $*"; }
 skip() { SKIPS=$((SKIPS+1)); echo "SKIP: $*"; }
+gh_msg() { # visible as a check annotation when running inside GitHub Actions (log files are not always reachable)
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then printf '::%s title=backup-test::%s\n' "$1" "$(printf '%s' "$2" | head -c 3500 | sed ':a;N;$!ba;s/%/%25/g;s/\r/%0D/g;s/\n/%0A/g')"; fi
+}
 die() {
+  gh_msg error "FAIL: $* | last stderr: $(tail -n 12 "$TMP/err" 2>/dev/null) | bg.err: $(tail -n 6 "$TMP/bg.err" 2>/dev/null)"
   echo "FAIL: $*" >&2
   for f in err bg.err; do if [[ -f "$TMP/$f" ]]; then echo "--- $f ---" >&2; tail -n 12 "$TMP/$f" >&2; fi; done
   exit 1
 }
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  mkdir -m 700 "$TMP/probe"
+  gh_msg notice "env: uid=$(id -u) user=$(id -un) gpg=$(gpg --version | head -1) ps=$(command -v ps) shellcheck=$(command -v shellcheck || echo none) scan: $(python3 "$ROOT/scripts/backup/lib/scan-workdir.py" "$TMP/probe" 2>&1 | head -8) | same-user procs: $(ps -u "$(id -u)" -o pid=,comm= | head -25 | tr '\n' ';')"
+fi
 PW='synthetic-password-not-real'
 APPROVED='43F38F65C7022C9AA187DCFCCFF200A452586EB0'
 
