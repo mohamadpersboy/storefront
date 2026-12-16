@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
-# Phase 10.1.4 synthetic tests. Fake Docker, ephemeral GPG keys, temporary directories only.
+# Phase 10.1.5 synthetic tests. Fake Docker, ephemeral GPG keys, temporary directories only.
 # No MongoDB, no VPS, no real credentials, no real data, no real keyring is touched.
 #
-# TEST-ONLY GPG MECHANISM: the production script has NO override of any kind (no env var, no flag).
-# To use ephemeral keys, this harness writes a COPY of the script into a temp directory in which exactly one
-# line (the APPROVED_GPG_FINGERPRINT constant) is rewritten, and asserts that the copy differs from the real
-# script in that single line. The real script is also run against the ephemeral key to prove it is refused.
+# TRUST ANCHOR (10.1.5): the REAL, UNMODIFIED production script is executed. The recipient fingerprint is passed through
+# the environment variable BACKUP_GPG_FINGERPRINT, exactly as the service's trusted EnvironmentFile would do. The old
+# method (rewriting a constant in a copy of the script) no longer exists. Every GnuPG home used here is a fresh
+# directory under mktemp; the real keyring of the user running the suite is never read or written.
+# The only copies of the script left are byte-identical (asserted with cmp) and exist solely so that the HELPER LIBRARY
+# next to the script can be replaced by a stub (scanner/process-safety fault injection); the script has no override
+# for the helper path on purpose.
 # shellcheck disable=SC1090
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -65,7 +68,6 @@ if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   gh_msg notice "env: uid=$(id -u) user=$(id -un) gpg=$(gpg --version | head -1) ps=$(command -v ps) shellcheck=$(command -v shellcheck || echo none) scan: $(python3 "$ROOT/scripts/backup/lib/scan-workdir.py" "$TMP/probe" 2>&1 | head -8) | same-user procs: $(ps -u "$(id -u)" -o pid=,comm= | head -25 | tr '\n' ';')"
 fi
 PW='synthetic-password-not-real'
-APPROVED='43F38F65C7022C9AA187DCFCCFF200A452586EB0'
 
 # ---------------------------------------------------------------- static checks
 for f in "$SCRIPT_REAL" "$VERIFY" "$ROOT/scripts/backup/test-backup-mongo.sh"; do bash -n "$f" || die "bash syntax: $f"; done
@@ -76,39 +78,99 @@ if command -v shellcheck >/dev/null 2>&1; then
 else
   skip "shellcheck not installed (install it to run this check)"
 fi
-grep -q "^APPROVED_GPG_FINGERPRINT=\"$APPROVED\"$" "$SCRIPT_REAL" || die "approved fingerprint constant changed"
-for forbidden in GPG_EXPECTED_FINGERPRINT BACKUP_ALLOW_LOCAL_SECRET_KEY TEST_MODE NODE_ENV 'DOCKER_BIN:-' 'GPG_BIN:-' 'PYTHON_BIN:-' 'LOCK_DIR:-'; do
+# The script must not carry any fingerprint, constant, fallback or override surface.
+if grep -nE '[0-9A-Fa-f]{40}' "$SCRIPT_REAL" "$VERIFY" "$ROOT"/scripts/backup/lib/* >/dev/null; then die "a 40-hex fingerprint literal exists in executable backup code"; fi
+for forbidden in APPROVED_GPG_FINGERPRINT GPG_EXPECTED_FINGERPRINT BACKUP_ALLOW_LOCAL_SECRET_KEY BACKUP_TEST_FINGERPRINT TEST_MODE NODE_ENV 'DOCKER_BIN:-' 'GPG_BIN:-' 'PYTHON_BIN:-' 'LOCK_DIR:-' getopts; do
   if grep -qF -- "$forbidden" "$SCRIPT_REAL"; then die "production script contains override surface: $forbidden"; fi
 done
-t "production script contains no override/bypass surface and keeps the approved fingerprint constant"
+# GPG_RECIPIENT may appear ONLY in the single line that rejects it (it must never be read as a value).
+[[ "$(grep -c 'GPG_RECIPIENT' "$SCRIPT_REAL")" == 1 ]] && grep 'GPG_RECIPIENT' "$SCRIPT_REAL" | grep -q 'GPG_RECIPIENT+set' || die "GPG_RECIPIENT must only be rejected, never read"
+# Exactly one place reads the trust anchor, and it is the environment variable.
+[[ "$(grep -c 'BACKUP_GPG_FINGERPRINT-' "$SCRIPT_REAL")" == 1 ]] || die "the trust anchor must be read in exactly one place"
+t "production script: no fingerprint literal, no APPROVED_* constant, no override/bypass surface, GPG_RECIPIENT only rejected, trust anchor read in one place"
 
-# ---------------------------------------------------------------- keys
-GPG_FULL="$TMP/gnupg-full"; GPG_PUB="$TMP/gnupg-pub"; GPG_EXP="$TMP/gnupg-expired"; GPG_OTHER="$TMP/gnupg-other"
-mkdir -m 700 "$GPG_FULL" "$GPG_PUB" "$GPG_EXP" "$GPG_OTHER"
+# ---------------------------------------------------------------- keys (ephemeral; isolated GNUPGHOMEs under $TMP only)
 REAL_GPG="$(command -v gpg)"
-GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --passphrase '' --quick-generate-key 'Phase 10.1.4 Synthetic <p10@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
-FPR="$(GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --with-colons --list-keys | awk -F: '$1=="fpr" {print $10; exit}')"
-[[ "$FPR" =~ ^[0-9A-F]{40}$ && "$FPR" != "$APPROVED" ]] || die "ephemeral key generation"
-GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --export "$FPR" > "$TMP/pub.gpg"
-GNUPGHOME="$GPG_PUB" "$REAL_GPG" --batch --import "$TMP/pub.gpg" >/dev/null 2>&1
-GNUPGHOME="$GPG_EXP" "$REAL_GPG" --batch --passphrase '' --faked-system-time 20200101T000000 --quick-generate-key 'Expired <x@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1 || true
-EXP_FPR="$(GNUPGHOME="$GPG_EXP" "$REAL_GPG" --batch --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $10; exit}')"
-GNUPGHOME="$GPG_OTHER" "$REAL_GPG" --batch --passphrase '' --quick-generate-key 'Other Secret <o@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
-GNUPGHOME="$GPG_OTHER" "$REAL_GPG" --batch --import "$TMP/pub.gpg" >/dev/null 2>&1
-if GNUPGHOME="$GPG_PUB" "$REAL_GPG" --batch --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec'; then die "backup keyring must be public-only"; fi
-t "ephemeral keys created; the backup keyring holds the PUBLIC key only"
+gpgh() { local h="$1"; shift; GNUPGHOME="$h" "$REAL_GPG" --batch "$@"; }
+fpr_of() { gpgh "$1" --with-colons --list-keys 2>/dev/null | awk -F: '$1=="fpr" {print $10; exit}'; }
+subfpr_of() { gpgh "$1" --with-colons --list-keys 2>/dev/null | awk -F: '$1=="sub" {s=1} $1=="fpr" && s {print $10; exit}'; }
+state_of() { gpgh "$1" --with-colons --fixed-list-mode --list-keys "$2" 2>/dev/null | awk -F: '$1=="pub" {print $2 ":" $12; exit}'; }
+mkhome() { mkdir -m 700 "$TMP/gnupg-$1"; printf '%s' "$TMP/gnupg-$1"; }
+mkpub() { # mkpub <name> <public-key-file...> : a NEW public-only keyring (never the user's real keyring)
+  local h="$TMP/gnupg-$1" f; mkdir -m 700 "$h"; shift
+  for f in "$@"; do gpgh "$h" --import "$f" >/dev/null 2>&1 || return 1; done
+  printf '%s' "$h"
+}
+hassecret() { gpgh "$1" --list-secret-keys --with-colons 2>/dev/null | grep -q '^sec'; }
 
-mkcopy() { # mkcopy <fingerprint> <name> : prints path of a temp copy whose ONLY difference is the pinned constant
-  local d="$TMP/copies/$2"; mkdir -p "$d"
-  sed "s/^APPROVED_GPG_FINGERPRINT=\"[0-9A-F]*\"/APPROVED_GPG_FINGERPRINT=\"$1\"/" "$SCRIPT_REAL" > "$d/backup-mongo.sh"
-  chmod 700 "$d/backup-mongo.sh"
+# Key A: primary key with encryption capability (the key under test everywhere); secret stays in GPG_FULL only.
+GPG_FULL="$(mkhome full)"; GPG_PUB="$TMP/gnupg-pub"; GPG_EXP="$(mkhome expired)"; GPG_OTHER="$(mkhome other)"; mkdir -m 700 "$GPG_PUB"
+gpgh "$GPG_FULL" --passphrase '' --quick-generate-key 'Phase 10.1.5 Synthetic A <a@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
+FPR="$(fpr_of "$GPG_FULL")"
+[[ "$FPR" =~ ^[0-9A-F]{40}$ ]] || die "ephemeral key generation (A)"
+gpgh "$GPG_FULL" --export "$FPR" > "$TMP/pub.gpg"
+gpgh "$GPG_PUB" --import "$TMP/pub.gpg" >/dev/null 2>&1
+# Key expired (primary): created with a faked past clock.
+gpgh "$GPG_EXP" --passphrase '' --faked-system-time 20200101T000000 --quick-generate-key 'Expired <x@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1 || true
+EXP_FPR="$(fpr_of "$GPG_EXP")"
+# A private key for ANOTHER identity plus A's public key (used by the private-key-protection tests).
+gpgh "$GPG_OTHER" --passphrase '' --quick-generate-key 'Other Secret <o@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
+gpgh "$GPG_OTHER" --import "$TMP/pub.gpg" >/dev/null 2>&1
+# Key B: a second, independent, VALID key (proves that only the configured fingerprint selects the recipient).
+GPG_B="$(mkhome b)"
+gpgh "$GPG_B" --passphrase '' --quick-generate-key 'Phase 10.1.5 Synthetic B <b@example.invalid>' rsa2048 encr 1d >/dev/null 2>&1
+FPR_B="$(fpr_of "$GPG_B")"; [[ "$FPR_B" =~ ^[0-9A-F]{40}$ && "$FPR_B" != "$FPR" ]] || die "ephemeral key generation (B)"
+gpgh "$GPG_B" --export "$FPR_B" > "$TMP/pubB.gpg"
+GPG_PUB_AB="$(mkpub ab "$TMP/pub.gpg" "$TMP/pubB.gpg")" || die "fixture: keyring with A and B"
+# Key C: the real-world layout = signing PRIMARY key + separate ENCRYPTION SUBKEY.
+GPG_C="$(mkhome c)"
+gpgh "$GPG_C" --passphrase '' --quick-generate-key 'Phase 10.1.5 Synthetic C <c@example.invalid>' rsa2048 sign 1d >/dev/null 2>&1
+FPR_C="$(fpr_of "$GPG_C")"
+gpgh "$GPG_C" --passphrase '' --quick-add-key "$FPR_C" rsa2048 encr 1d >/dev/null 2>&1
+SUBFPR_C="$(subfpr_of "$GPG_C")"
+[[ "$FPR_C" =~ ^[0-9A-F]{40}$ && "$SUBFPR_C" =~ ^[0-9A-F]{40}$ && "$SUBFPR_C" != "$FPR_C" ]] || die "ephemeral key generation (C with subkey)"
+gpgh "$GPG_C" --export "$FPR_C" > "$TMP/pubC.gpg"
+GPG_PUB_C="$(mkpub c-pub "$TMP/pubC.gpg")" || die "fixture: keyring with C"
+# Fixtures for unusable keys. Each one is VERIFIED to be in the intended state; if gpg cannot build it, the scenario is skipped
+# and reported as NOT VERIFIED (never silently passed).
+FIX_NOENC=""; FIX_EXPSUB=""; FIX_REV=""; FIX_DIS=""
+H="$(mkhome noenc)"   # signing-only primary key, no encryption subkey at all
+gpgh "$H" --passphrase '' --quick-generate-key 'NoEnc <n@example.invalid>' rsa2048 sign 1d >/dev/null 2>&1
+FPR_NOENC="$(fpr_of "$H")"; gpgh "$H" --export "$FPR_NOENC" > "$TMP/pubNoenc.gpg"
+if GPG_NOENC="$(mkpub noenc-pub "$TMP/pubNoenc.gpg")" && [[ "$(state_of "$GPG_NOENC" "$FPR_NOENC")" == *:sc* && "$(state_of "$GPG_NOENC" "$FPR_NOENC")" != *[eE]* ]]; then FIX_NOENC=1; fi
+H="$(mkhome expsub)"  # valid signing primary, encryption SUBKEY already expired
+gpgh "$H" --passphrase '' --faked-system-time 20200101T000000 --quick-generate-key 'ExpSub <e@example.invalid>' rsa2048 sign never >/dev/null 2>&1
+FPR_EXPSUB="$(fpr_of "$H")"
+gpgh "$H" --passphrase '' --faked-system-time 20200101T000000 --quick-add-key "$FPR_EXPSUB" rsa2048 encr 1d >/dev/null 2>&1 || true
+gpgh "$H" --export "$FPR_EXPSUB" > "$TMP/pubExpsub.gpg"
+if GPG_EXPSUB="$(mkpub expsub-pub "$TMP/pubExpsub.gpg")" && [[ "$(gpgh "$GPG_EXPSUB" --with-colons --fixed-list-mode --list-keys "$FPR_EXPSUB" 2>/dev/null | awk -F: '$1=="sub" {print $2; exit}')" == e ]]; then FIX_EXPSUB=1; fi
+H="$(mkhome revoked)" # revoked key: real revocation certificate imported into the public keyring
+gpgh "$H" --passphrase '' --quick-generate-key 'Revoked <r@example.invalid>' rsa2048 encr never >/dev/null 2>&1
+FPR_REV="$(fpr_of "$H")"
+printf 'y\n0\n\ny\n' | GNUPGHOME="$H" "$REAL_GPG" --yes --command-fd 0 --no-tty --output "$TMP/rev.asc" --gen-revoke "$FPR_REV" >/dev/null 2>&1 || true
+if [[ -s "$TMP/rev.asc" ]]; then
+  gpgh "$H" --import "$TMP/rev.asc" >/dev/null 2>&1 || true
+  gpgh "$H" --export "$FPR_REV" > "$TMP/pubRev.gpg"
+  if GPG_REVK="$(mkpub rev-pub "$TMP/pubRev.gpg")" && [[ "$(state_of "$GPG_REVK" "$FPR_REV")" == r:* ]]; then FIX_REV=1; fi
+fi
+FPR_DIS="$FPR"        # disabled key: key A imported into its OWN keyring, then disabled there (public keyring only)
+if GPG_DISK="$(mkpub dis-pub "$TMP/pub.gpg")"; then
+  printf 'disable\nsave\n' | GNUPGHOME="$GPG_DISK" "$REAL_GPG" --batch --command-fd 0 --edit-key "$FPR_DIS" >/dev/null 2>&1 || true
+  if [[ "$(state_of "$GPG_DISK" "$FPR_DIS")" == *D ]]; then FIX_DIS=1; fi
+fi
+for h in "$GPG_PUB" "$GPG_PUB_AB" "$GPG_PUB_C" ${GPG_NOENC:+"$GPG_NOENC"} ${GPG_EXPSUB:+"$GPG_EXPSUB"} ${GPG_REVK:+"$GPG_REVK"} ${GPG_DISK:+"$GPG_DISK"}; do
+  if hassecret "$h"; then die "a backup-host keyring must be public-only: $h"; fi
+done
+t "ephemeral keys created in isolated GNUPGHOMEs (A, B, C with encryption subkey; fixtures no-encryption=${FIX_NOENC:-NOT-BUILT}, expired-subkey=${FIX_EXPSUB:-NOT-BUILT}, revoked=${FIX_REV:-NOT-BUILT}, disabled=${FIX_DIS:-NOT-BUILT}); every backup-host keyring holds PUBLIC keys only"
+
+mkcopy_dir() { # mkcopy_dir <name> : BYTE-IDENTICAL copy of the script plus its helper library (only the library may be replaced by a test stub)
+  local d="$TMP/copies/$1"; mkdir -p "$d"
+  cp "$SCRIPT_REAL" "$d/backup-mongo.sh"; chmod 700 "$d/backup-mongo.sh"
   rm -rf "${d:?}/lib"; cp -r "$ROOT/scripts/backup/lib" "$d/lib"; chmod 755 "$d/lib"; chmod 644 "$d/lib"/*
-  [[ "$(diff "$SCRIPT_REAL" "$d/backup-mongo.sh" | grep -c '^<')" == 1 ]] || die "test copy must differ in exactly one line"
+  cmp -s "$SCRIPT_REAL" "$d/backup-mongo.sh" || die "test copy of the script must be byte-identical"
   diff -r "$ROOT/scripts/backup/lib" "$d/lib" >/dev/null || die "test copy: helper library must be identical"
   printf '%s' "$d/backup-mongo.sh"
 }
-SCRIPT_COPY="$(mkcopy "$FPR" main)"
-t "test-only harness copy differs from the production script in exactly one line (the pinned constant)"
 
 # gpg-agent daemons started by key generation/decryption are same-user, non-dumpable processes. The recovery scan
 # CORRECTLY treats such an uninspectable same-user process as INCONCLUSIVE, so the harness stops its own agents
@@ -177,17 +239,30 @@ chmod 700 "$TMP/bin/sha256sum"
 export DOCKER_ARGS_LOG="$TMP/docker-args.log" DUMP_CONFIG_LOG="$TMP/mongodump-config.yaml" MOCK_PW="$PW"
 export PATH="$TMP/bin-gpg:$TMP/bin:$PATH"
 LOCKFILE="$TMP/backups/.locks/staging.lock"
-BASE_ENV=(BACKUP_SECRETS_FILE="$TMP/secrets/mongo.env" BACKUP_BASE_DIR="$TMP/backups" MIN_FREE_KB=1 GPG_RECIPIENT="$FPR" GNUPGHOME="$GPG_PUB")
+BASE_ENV=(BACKUP_SECRETS_FILE="$TMP/secrets/mongo.env" BACKUP_BASE_DIR="$TMP/backups" MIN_FREE_KB=1 BACKUP_GPG_FINGERPRINT="$FPR" GNUPGHOME="$GPG_PUB")
 : > "$TMP/all-output.log"
-RUN_SCRIPT="$SCRIPT_COPY"
+RUN_SCRIPT="$SCRIPT_REAL"   # the REAL, unmodified script (only helper-library injection tests switch to a byte-identical copy)
+RUN_ARGS=()                 # command-line arguments for the script (it must reject all of them)
 run() { # run [VAR=value ...] -> RC; stdout $TMP/out, stderr $TMP/err
   set +e
-  env "${BASE_ENV[@]}" ENVIRONMENT=staging MONGO_CONTAINER=synthetic-staging-mongo "$@" "$RUN_SCRIPT" >"$TMP/out" 2>"$TMP/err"
+  env "${BASE_ENV[@]}" ENVIRONMENT=staging MONGO_CONTAINER=synthetic-staging-mongo "$@" "$RUN_SCRIPT" "${RUN_ARGS[@]}" >"$TMP/out" 2>"$TMP/err"
   RC=$?
   set -e
   cat "$TMP/out" "$TMP/err" >> "$TMP/all-output.log"
 }
-run_real() { local save="$RUN_SCRIPT"; RUN_SCRIPT="$SCRIPT_REAL"; run "$@"; RUN_SCRIPT="$save"; }
+run_new() { # like run, but also sets NEWDIR to the backup directory created by this run (ids are random within one second, so never use tail -1)
+  local before; before="$(backup_dirs staging)"
+  run "$@"; NEWDIR=""
+  if (( RC == 0 )); then NEWDIR="$(comm -13 <(printf '%s\n' "$before") <(backup_dirs staging) | head -1)"; [[ -n "$NEWDIR" ]] || die "run_new: no new backup directory appeared"; fi
+}
+run_unset() { # run_unset <VAR-to-remove> [VAR=value ...] : like run, but VAR is absent from the script's environment
+  local v="$1"; shift
+  set +e
+  env "${BASE_ENV[@]}" ENVIRONMENT=staging MONGO_CONTAINER=synthetic-staging-mongo "$@" env -u "$v" "$RUN_SCRIPT" "${RUN_ARGS[@]}" >"$TMP/out" 2>"$TMP/err"
+  RC=$?
+  set -e
+  cat "$TMP/out" "$TMP/err" >> "$TMP/all-output.log"
+}
 wait_for() { local i=0; until eval "$1"; do sleep 0.2; i=$((i+1)); (( i < 150 )) || return 1; done; }
 work_dirs() { find "$TMP/backups" -maxdepth 1 -name '.work-*' | head -3; }
 backup_dirs() { find "$TMP/backups/${1:-staging}" -name mongo.archive.gz.gpg -printf '%h\n' 2>/dev/null | sort; }
@@ -198,6 +273,8 @@ pid_running() { local st; [[ -r "/proc/$1/stat" ]] || return 1; st="$(sed 's/.*)
 all_stopped() { local f; for f in "$@"; do if [[ -s "$f" ]] && pid_running "$(cat "$f")"; then return 1; fi; done; return 0; }
 lock_free() { flock -n "$LOCKFILE" true 2>/dev/null; }
 no_dump_started() { if grep -q -- '--oplog' "$DOCKER_ARGS_LOG"; then return 1; fi; return 0; }
+# Stronger: NO docker call of any kind happened (no inspect, no mongosh inventory, no dump) = no database preflight at all.
+no_docker_call() { [[ ! -s "$DOCKER_ARGS_LOG" ]]; }
 # A background job of a non-interactive shell starts with SIGINT ignored; python restores the default (as in a real
 # terminal/systemd run) and then exec()s the script under the SAME pid.
 start_bg() { # start_bg <tag> <sleep-seconds> [VAR=value...]: background backup; returns once mongodump (and gpg) are running
@@ -227,13 +304,16 @@ t "1. successful synthetic dump: full-replica-set flags, root URI, verified outp
 # ================================================================ 2. GPG encryption with ephemeral key
 GNUPGHOME="$GPG_FULL" "$REAL_GPG" --batch --decrypt "$D1/mongo.archive.gz.gpg" 2>/dev/null | grep -q 'SYNTHETIC-MONGO-ARCHIVE' || die "GPG roundtrip failed"
 if grep -q 'SYNTHETIC-MONGO-ARCHIVE' "$D1/mongo.archive.gz.gpg"; then die "archive is not encrypted"; fi
+# The backup host never needs the private key: its keyring (GPG_PUB) can encrypt but cannot decrypt its own output.
+if hassecret "$GPG_PUB"; then die "backup keyring must be public-only"; fi
+if gpgh "$GPG_PUB" --decrypt "$D1/mongo.archive.gz.gpg" >/dev/null 2>&1; then die "the public-only host keyring must NOT be able to decrypt the archive"; fi
 [[ "$(json "$D1/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR" ]] || die "manifest fingerprint"
 python3 - "$D1" <<'PY' || die "manifest content"
 import json, os, re, sys
 m = json.load(open(os.path.join(sys.argv[1], 'manifest.json')))
 assert re.fullmatch(r'[0-9a-f]{64}', m['artifacts'][0]['sha256']) and m['artifacts'][0]['size_bytes'] > 0
 assert m['artifacts'][0]['file'] == 'mongo.archive.gz.gpg' and m['environment'] == 'staging' and m['backup_id']
-assert m['script']['version'] == '10.1.4' and (m['script']['git_commit'] == 'unknown' or len(m['script']['git_commit']) == 40)
+assert m['script']['version'] == '10.1.5' and (m['script']['git_commit'] == 'unknown' or len(m['script']['git_commit']) == 40)
 assert m['source']['dump_method'] == 'mongodump --archive --gzip --oplog' and '100.11.0' in m['source']['database_tools_version']
 assert m['started_at_utc'].endswith('Z') and m['completed_at_utc'].endswith('Z') and m['local_result'] == 'LOCAL_COMPLETE'
 assert m['encryption']['private_key_present_on_host'] is False and m['encryption']['single_recipient_verified'] is True
@@ -242,40 +322,117 @@ PY
 t "2. archive encrypted to exactly the verified key; manifest complete (ID, env, UTC, tool version, size, SHA-256, fingerprint, script version)"
 
 quiesce_agents
-# ================================================================ 3. fingerprint pinning (production trust anchor)
+# ================================================================ 3. trust anchor: BACKUP_GPG_FINGERPRINT (real script, no source patching)
+bad_fpr_case() { # <label> <value> [expected-error-text] : the REAL script must fail closed before ANY docker/database access
+  local label="$1" val="$2" want="${3:-must be a full 40-hex}"
+  : > "$DOCKER_ARGS_LOG"
+  run BACKUP_GPG_FINGERPRINT="$val"
+  { (( RC != 0 )) && grep -q -- "$want" "$TMP/err"; } || die "3[$label]: expected a hard failure containing '$want' (rc=$RC)"
+  no_docker_call || die "3[$label]: a docker/database call happened before the fingerprint was rejected"
+  [[ -z "$(work_dirs)" ]] || die "3[$label]: a work directory was created"
+}
 : > "$DOCKER_ARGS_LOG"
-for bad in "Phase 10.1.4 Synthetic" "${FPR: -16}" "${FPR:0:39}" "${FPR}0" "ZZ${FPR:2}" ""; do
-  run GPG_RECIPIENT="$bad"; (( RC != 0 )) || die "invalid recipient '$bad' was accepted"
-done
-no_dump_started || die "dump started for an invalid recipient"
-# The REAL script: the ephemeral key must be refused no matter which env vars try to redefine the anchor.
-for extra in "X=1" "GPG_EXPECTED_FINGERPRINT=$FPR" "NODE_ENV=test" "TEST_MODE=1" "CI=true" "BACKUP_TEST_FINGERPRINT=$FPR"; do
-  run_real "$extra"
-  { (( RC != 0 )) && grep -q 'does not match the approved fingerprint' "$TMP/err"; } || die "real script accepted the ephemeral key with $extra"
-done
-if grep -q 'NOTE' "$TMP/err"; then die "mismatch must be a hard failure, not a NOTE"; fi
-no_dump_started || die "dump started although the fingerprint mismatched"
-run_real GPG_RECIPIENT="$APPROVED"   # approved fingerprint, but its key is not in the keyring
-{ (( RC != 0 )) && grep -q 'not found' "$TMP/err"; } || die "approved fingerprint without a key must fail"
-run GPG_RECIPIENT="$(printf '%s' "$FPR" | tr 'A-F' 'a-f')"
-(( RC == 0 )) || die "lowercase form of the pinned fingerprint should be normalised"
-t "3. real script refuses any non-approved fingerprint (UID/short/malformed/ephemeral) with a hard failure before any dump; env vars cannot redefine the anchor"
+run_unset BACKUP_GPG_FINGERPRINT
+{ (( RC != 0 )) && grep -q 'BACKUP_GPG_FINGERPRINT is required' "$TMP/err"; } || die "3[unset]: a missing BACKUP_GPG_FINGERPRINT must fail (rc=$RC)"
+no_docker_call || die "3[unset]: docker was called"
+bad_fpr_case empty "" "BACKUP_GPG_FINGERPRINT is required"
+bad_fpr_case incomplete-39 "${FPR:0:39}"
+bad_fpr_case too-long-41 "${FPR}0"
+bad_fpr_case too-long-80 "${FPR}${FPR}"
+bad_fpr_case short-key-id-8 "${FPR: -8}"
+bad_fpr_case long-key-id-16 "${FPR: -16}"
+bad_fpr_case uid "Phase 10.1.5 Synthetic A"
+bad_fpr_case email "a@example.invalid"
+bad_fpr_case non-hex "ZZ${FPR:2}"
+bad_fpr_case spaces "$(printf '%s' "$FPR" | sed 's/..../& /g')"
+bad_fpr_case leading-0x "0x${FPR:2}"
+bad_fpr_case trailing-newline "$FPR"$'\n'
+bad_fpr_case leading-space " $FPR"
+bad_fpr_case quoted "\"$FPR\""
+# A valid-looking value that no keyring knows: unknown key.
+UNKNOWN_FPR="$(printf 'A%.0s' $(seq 1 40))"
+: > "$DOCKER_ARGS_LOG"; run BACKUP_GPG_FINGERPRINT="$UNKNOWN_FPR"
+{ (( RC != 0 )) && grep -q 'not found' "$TMP/err"; } || die "3[unknown]: an unknown key must fail"
+no_docker_call || die "3[unknown]: docker was called"
+# The fingerprint of a SUBKEY is not a trust anchor: only the PRIMARY key's fingerprint is accepted.
+: > "$DOCKER_ARGS_LOG"; run BACKUP_GPG_FINGERPRINT="$SUBFPR_C" GNUPGHOME="$GPG_PUB_C"
+{ (( RC != 0 )) && grep -q 'not the primary key fingerprint' "$TMP/err"; } || die "3[subkey-fpr]: a subkey fingerprint must be refused (rc=$RC)"
+no_docker_call || die "3[subkey-fpr]: docker was called"
+# Case handling: lowercase and mixed case are accepted AFTER normalisation to upper case; the manifest records upper case.
+run_new BACKUP_GPG_FINGERPRINT="$(printf '%s' "$FPR" | tr 'A-F' 'a-f')"
+(( RC == 0 )) || die "3[lowercase]: lowercase fingerprint should be normalised (rc=$RC)"
+[[ "$(json "$NEWDIR/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR" ]] || die "3[lowercase]: the manifest must record the upper-case fingerprint"
+mixed="$(printf '%s' "$FPR" | sed 's/\(.\)\(.\)/\L\1\U\2/g')"
+run_new BACKUP_GPG_FINGERPRINT="$mixed"; (( RC == 0 )) || die "3[mixed-case]: mixed case should be normalised (rc=$RC)"
+[[ "$(json "$NEWDIR/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR" ]] || die "3[mixed-case]: the manifest must record the normalised upper-case fingerprint"
+t "3a. BACKUP_GPG_FINGERPRINT: unset, empty, 39/41/80 chars, 8/16-digit key IDs, UID, e-mail, non-hex, spaces, 0x prefix, newline, quotes, unknown key and a SUBKEY fingerprint all fail hard before any docker/database call; lower/mixed case is normalised"
 
-# ================================================================ 4. unusable keys
-MISSING="$(printf 'A%.0s' $(seq 1 40))"
-SAVE="$RUN_SCRIPT"; RUN_SCRIPT="$(mkcopy "$MISSING" missing)"; run GPG_RECIPIENT="$MISSING"; RUN_SCRIPT="$SAVE"
-{ (( RC != 0 )) && grep -q 'not found' "$TMP/err"; } || die "missing public key must fail"
+# Which key is used is decided ONLY by BACKUP_GPG_FINGERPRINT: same keyring (A and B), different variable value.
+run_new GNUPGHOME="$GPG_PUB_AB" BACKUP_GPG_FINGERPRINT="$FPR"; (( RC == 0 )) || die "3[A in AB keyring] rc=$RC"
+DA="$NEWDIR"
+run_new GNUPGHOME="$GPG_PUB_AB" BACKUP_GPG_FINGERPRINT="$FPR_B"; (( RC == 0 )) || die "3[B in AB keyring] rc=$RC"
+DB="$NEWDIR"; [[ "$DA" != "$DB" ]] || die "3: two runs must create two backups"
+[[ "$(json "$DA/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR" ]] || die "3: manifest A"
+[[ "$(json "$DB/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR_B" ]] || die "3: manifest B"
+gpgh "$GPG_FULL" --decrypt "$DA/mongo.archive.gz.gpg" 2>/dev/null | grep -q 'SYNTHETIC-MONGO-ARCHIVE' || die "3: A's archive must open with A's private key"
+gpgh "$GPG_B" --decrypt "$DB/mongo.archive.gz.gpg" 2>/dev/null | grep -q 'SYNTHETIC-MONGO-ARCHIVE' || die "3: B's archive must open with B's private key"
+if gpgh "$GPG_B" --decrypt "$DA/mongo.archive.gz.gpg" >/dev/null 2>&1; then die "3: archive addressed to A must NOT open with B's key"; fi
+if gpgh "$GPG_FULL" --decrypt "$DB/mongo.archive.gz.gpg" >/dev/null 2>&1; then die "3: archive addressed to B must NOT open with A's key"; fi
+# Real-world key layout: signing primary + encryption SUBKEY (the encrypted packet is addressed to the subkey).
+run_new GNUPGHOME="$GPG_PUB_C" BACKUP_GPG_FINGERPRINT="$FPR_C"; (( RC == 0 )) || die "3[C primary+subkey] rc=$RC: $(tail -n 3 "$TMP/err")"
+DC="$NEWDIR"
+gpgh "$GPG_C" --decrypt "$DC/mongo.archive.gz.gpg" 2>/dev/null | grep -q 'SYNTHETIC-MONGO-ARCHIVE' || die "3: C archive must open with C's private key"
+t "3b. the configured fingerprint alone selects the recipient: A vs B in the same keyring (each archive opens only with its own private key); a signing primary with an encryption SUBKEY works"
+
+# No other variable, argument or mode can replace or influence the trust anchor.
+for extra in "X=1" "GPG_EXPECTED_FINGERPRINT=$FPR_B" "APPROVED_GPG_FINGERPRINT=$FPR_B" "BACKUP_TEST_FINGERPRINT=$FPR_B" "EXPECTED_GPG_FINGERPRINT=$FPR_B" "NODE_ENV=test" "TEST_MODE=1" "CI=true" "GPG_TTY=/dev/null" "BACKUP_GPG_FINGERPRINT_OVERRIDE=$FPR_B"; do
+  run_new GNUPGHOME="$GPG_PUB_AB" "$extra"
+  (( RC == 0 )) || die "3[extra $extra]: unrelated variable broke a valid run (rc=$RC)"
+  [[ "$(json "$NEWDIR/manifest.json" "d['encryption']['recipient_fingerprint']")" == "$FPR" ]] || die "3[extra $extra]: the variable changed the recipient"
+done
+# without BACKUP_GPG_FINGERPRINT there is no fallback to any other variable or key, even if a valid key and another variable exist
+: > "$DOCKER_ARGS_LOG"
+run_unset BACKUP_GPG_FINGERPRINT GNUPGHOME="$GPG_PUB_AB" APPROVED_GPG_FINGERPRINT="$FPR" GPG_EXPECTED_FINGERPRINT="$FPR" EXPECTED_GPG_FINGERPRINT="$FPR" BACKUP_TEST_FINGERPRINT="$FPR"
+{ (( RC != 0 )) && grep -q 'BACKUP_GPG_FINGERPRINT is required' "$TMP/err"; } || die "3[no-fallback]: no other variable may stand in for the trust anchor (rc=$RC)"
+no_docker_call || die "3[no-fallback]: docker was called"
+# the removed variable is rejected loudly, whether or not BACKUP_GPG_FINGERPRINT is set, and whatever it contains
+for val in "$FPR" "$FPR_B" "Phase 10.1.5 Synthetic A" ""; do
+  : > "$DOCKER_ARGS_LOG"; run GPG_RECIPIENT="$val"
+  { (( RC != 0 )) && grep -q 'GPG_RECIPIENT was removed' "$TMP/err"; } || die "3[GPG_RECIPIENT='$val']: the removed variable must be refused (rc=$RC)"
+  no_docker_call || die "3[GPG_RECIPIENT]: docker was called"
+done
+# command-line arguments can never carry the fingerprint or any option
+for args in "$FPR_B" "--fingerprint $FPR_B" "BACKUP_GPG_FINGERPRINT=$FPR_B" "--recipient=$FPR_B" "--help" "-- $FPR_B"; do
+  : > "$DOCKER_ARGS_LOG"; read -r -a RUN_ARGS <<<"$args"; run; AR=$RC; RUN_ARGS=()
+  { (( AR != 0 )) && grep -q 'takes no arguments' "$TMP/err"; } || die "3[args '$args']: command-line arguments must be refused (rc=$AR)"
+  no_docker_call || die "3[args '$args']: docker was called"
+done
+t "3c. no variable (APPROVED_*, *_EXPECTED_*, test/CI flags), no fallback, no removed GPG_RECIPIENT and no command-line argument can set or change the trust anchor; refusals happen before any docker call"
+
+# ================================================================ 4. unusable keys (real gpg behaviour, isolated keyrings)
+unusable_case() { # <label> <keyring> <fingerprint> <specific reason>
+  : > "$DOCKER_ARGS_LOG"
+  run GNUPGHOME="$2" BACKUP_GPG_FINGERPRINT="$3"
+  { (( RC != 0 )) && grep -q 'not usable for encryption' "$TMP/err" && grep -q -- "$4" "$TMP/err"; } || die "4[$1]: expected refusal with '$4' (rc=$RC): $(tail -n 3 "$TMP/err")"
+  no_docker_call || die "4[$1]: docker was called"
+  [[ -z "$(work_dirs)" ]] || die "4[$1]: a work directory was created"
+}
+UNUSABLE_DONE=""
 if [[ -n "$EXP_FPR" ]]; then
-  GNUPGHOME="$GPG_EXP" "$REAL_GPG" --batch --export "$EXP_FPR" > "$TMP/exp.gpg"
-  cp -a "$GPG_PUB" "$TMP/gnupg-pub-exp"; GNUPGHOME="$TMP/gnupg-pub-exp" "$REAL_GPG" --batch --import "$TMP/exp.gpg" >/dev/null 2>&1
-  SAVE="$RUN_SCRIPT"; RUN_SCRIPT="$(mkcopy "$EXP_FPR" expired)"
-  run GPG_RECIPIENT="$EXP_FPR" GNUPGHOME="$TMP/gnupg-pub-exp"; RUN_SCRIPT="$SAVE"
-  { (( RC != 0 )) && grep -q 'not usable' "$TMP/err"; } || die "expired key must be refused"
-  t "4. missing and expired public keys are refused"
-else
-  skip "expired-key part of test 4: this gpg could not create a key with a faked past system time"
-  t "4. missing public key is refused"
-fi
+  gpgh "$GPG_EXP" --export "$EXP_FPR" > "$TMP/exp.gpg"
+  GPG_PUB_EXP="$(mkpub exp-pub "$TMP/exp.gpg")" || die "fixture: expired keyring"
+  [[ "$(state_of "$GPG_PUB_EXP" "$EXP_FPR")" == e:* ]] || die "fixture: expired key must show validity 'e'"
+  unusable_case expired-primary "$GPG_PUB_EXP" "$EXP_FPR" 'primary key is unusable'; UNUSABLE_DONE="$UNUSABLE_DONE expired-primary"
+else skip "4[expired-primary]: this gpg could not create a key with a faked past system time — NOT VERIFIED"; fi
+if [[ -n "$FIX_REV" ]]; then unusable_case revoked "$GPG_REVK" "$FPR_REV" 'primary key is unusable (validity r)'; UNUSABLE_DONE="$UNUSABLE_DONE revoked"
+else skip "4[revoked]: a revocation certificate could not be built with this gpg — NOT VERIFIED"; fi
+if [[ -n "$FIX_DIS" ]]; then unusable_case disabled "$GPG_DISK" "$FPR_DIS" 'primary key is disabled'; UNUSABLE_DONE="$UNUSABLE_DONE disabled"
+else skip "4[disabled]: gpg could not mark the key disabled in a public keyring — NOT VERIFIED"; fi
+if [[ -n "$FIX_NOENC" ]]; then unusable_case no-encryption-key "$GPG_NOENC" "$FPR_NOENC" 'no usable encryption key'; UNUSABLE_DONE="$UNUSABLE_DONE no-encryption-key"
+else skip "4[no-encryption-key]: fixture could not be built — NOT VERIFIED"; fi
+if [[ -n "$FIX_EXPSUB" ]]; then unusable_case expired-encryption-subkey "$GPG_EXPSUB" "$FPR_EXPSUB" 'no usable encryption key'; UNUSABLE_DONE="$UNUSABLE_DONE expired-encryption-subkey"
+else skip "4[expired-encryption-subkey]: this gpg could not create a subkey with a faked past clock — NOT VERIFIED"; fi
+t "4. real gpg behaviour in isolated keyrings: refused before any docker call —$UNUSABLE_DONE (missing/unknown key: see 3a)"
 
 # ================================================================ 5. private-key protection (fail closed, no bypass)
 : > "$DOCKER_ARGS_LOG"
@@ -485,7 +642,7 @@ run; (( RC == 0 )) || die "13d: clean recovery failed"
 
 # ================================================================ 13e. scanner boundary failure INJECTION (simulated; production decision logic runs unchanged)
 inject_scanner() { # inject_scanner <name> <python-body> ; sets INJ to the copy's script path
-  INJ="$(mkcopy "$FPR" "$1")"; printf '%s\n' "$2" > "$(dirname "$INJ")/lib/scan-workdir.py"; chmod 644 "$(dirname "$INJ")/lib/scan-workdir.py"
+  INJ="$(mkcopy_dir "$1")"; printf '%s\n' "$2" > "$(dirname "$INJ")/lib/scan-workdir.py"; chmod 644 "$(dirname "$INJ")/lib/scan-workdir.py"
 }
 check_injected() { # <name> <python-body> <expected-rc> <expected-text|-> <expect-recovered>
   local d SNP
@@ -509,9 +666,9 @@ check_injected inj-killed 'import os, signal; os.kill(os.getpid(), signal.SIGKIL
 check_injected inj-garbage-output 'print("UNUSED"); import sys; sys.exit(7)' 3 INCONCLUSIVE no
 check_injected inj-unused 'import sys; sys.exit(0)' 0 - yes
 t "13e. SIMULATED scanner failures (stub scanner behind the production decision logic): INCONCLUSIVE/IN_USE/unexpected code/crash/SIGKILL/garbage all refuse with exit 3 and leave the dir byte-identical; only exit 0 (UNUSED) allows recovery"
-SAVE="$RUN_SCRIPT"; RUN_SCRIPT="$(mkcopy "$FPR" lib-missing)"; rm -f "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
+SAVE="$RUN_SCRIPT"; RUN_SCRIPT="$(mkcopy_dir lib-missing)"; rm -f "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
 run; { (( RC == 1 )) && grep -q 'missing helper' "$TMP/err"; } || die "missing helper file must stop the run"
-RUN_SCRIPT="$(mkcopy "$FPR" lib-writable)"; chmod 666 "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
+RUN_SCRIPT="$(mkcopy_dir lib-writable)"; chmod 666 "$(dirname "$RUN_SCRIPT")/lib/scan-workdir.py"
 run; { (( RC == 1 )) && grep -q 'writable by others' "$TMP/err"; } || die "group/world-writable helper must stop the run"
 RUN_SCRIPT="$SAVE"
 t "13f. helper library integrity: missing or world-writable helper files stop the run"
@@ -576,7 +733,7 @@ t "A2. verify_group_leader accepts only a process that leads its own, different 
 shorten() { local d; d="$(dirname "$1")"; sed -i 's/^TERM_GRACE_TICKS=50/TERM_GRACE_TICKS=4/; s/^KILL_GRACE_TICKS=30/KILL_GRACE_TICKS=3/' "$d/lib/process-safety.sh"; }
 unsafe_case() { # <tag> <path-dir> <extra env...>
   local tag="$1" pdir="$2"; shift 2
-  local save="$RUN_SCRIPT" cp; cp="$(mkcopy "$FPR" "short-$tag")"; shorten "$cp"; RUN_SCRIPT="$cp"
+  local save="$RUN_SCRIPT" cp; cp="$(mkcopy_dir "short-$tag")"; shorten "$cp"; RUN_SCRIPT="$cp"
   local before_dirs; before_dirs="$(backup_dirs staging | wc -l)"
   start_bg "$tag" 60 PATH="$TMP/$pdir:$PATH" "$@"
   WD="$(work_dirs | head -1)"; printf 'must-survive' > "$WD/SHA256SUMS"

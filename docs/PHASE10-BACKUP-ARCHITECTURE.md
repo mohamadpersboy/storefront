@@ -1,6 +1,6 @@
 # Phase 10 — معماری Backup (وضعیت واقعی)
 
-آخرین بررسی: 2026-12-14 — به‌روزرسانی Phase 10.1.4 (اسکریپت v10.1.4). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
+آخرین بررسی: 2026-12-16 — به‌روزرسانی Phase 10.1.5 (اسکریپت v10.1.5). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
 چهار مفهوم جدا هستند: **کد وجود دارد / اجرا شده / تست شده / مستقر شده.**
 
 | قابلیت | کد | تست | روی VPS اجرا شده | یادداشت |
@@ -14,7 +14,7 @@
 | بازیابی Work Dir مانده (Lock + اسکن `/proc` بدون قاعده سنی؛ UNUSED/IN_USE/INCONCLUSIVE؛ در شک Exit 3 و حفظ بایت‌به‌بایت) | ✅ | ✅ (واقعی: فرزند زنده، فایل حذف‌شده، non-dumpable) | NOT VERIFIED | |
 | اجرای فقط با کاربر سرویس غیر-Root؛ Base Dir ‎0700 | ✅ | ✅ | NOT VERIFIED | سازگاری: Root رد می‌شود |
 | ردّ کلید خصوصی روی میزبان (Fail-closed، بدون Bypass) | ✅ | ✅ | NOT VERIFIED | |
-| Pin کردن Fingerprint کامل GPG + بررسی بسته‌های رمزنگاری | ✅ | ✅ | NOT VERIFIED | |
+| Trust Anchor: Fingerprint کامل از `BACKUP_GPG_FINGERPRINT` (EnvironmentFile مورداعتماد) + بررسی کلید (Expired/Revoked/Disabled/زیرکلید) + بررسی بسته‌های رمزنگاری | ✅ | ✅ (GnuPG واقعی در Keyring موقت) | NOT VERIFIED | کلید جدید روی VPS نصب نشده |
 | `status.json` محلی (`local.status`, `result`) | ✅ | ✅ | NOT VERIFIED | |
 | Atomic move (`.partial` ← نهایی) | ✅ | ✅ | NOT VERIFIED | |
 | `verify-local-backup.sh` | ✅ | — | NOT VERIFIED | |

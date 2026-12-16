@@ -1,4 +1,4 @@
-# Phase 10.1 — Local MongoDB Backup (script `backup-mongo.sh` v10.1.4)
+# Phase 10.1 — Local MongoDB Backup (script `backup-mongo.sh` v10.1.5)
 
 **Status:** implemented and tested with synthetic data only (fake Docker + ephemeral GPG keys).
 **Not deployed. Never run on the VPS, Staging or Production.** Every VPS step needs separate approval.
@@ -14,17 +14,22 @@
 ## What it does NOT do
 Upload (ParsPack S3 / Google Drive), upload verification, retry queue, remote retention, scheduling (no cron/timer), alerting, restore, config backup, image backup. Content validity of the dump is **not** proven until a restore rehearsal passes.
 
-## GPG recipient pinning (no override)
-- The approved fingerprint `43F38F65C7022C9AA187DCFCCFF200A452586EB0` is a constant **inside the script**. It is the only trust anchor.
-- `GPG_RECIPIENT` must be a full 40-hex fingerprint and must equal that constant. Any mismatch is a **hard failure before any database access**. Short IDs, UIDs and malformed values are rejected. There is no `GPG_EXPECTED_FINGERPRINT`, no test flag and no environment switch.
-- The key must exist, the fingerprint must be the **primary** key's, the key must not be revoked/expired/disabled/invalid, and it must have a usable encryption key. No fallback to another key.
+## GPG recipient: trust anchor from `BACKUP_GPG_FINGERPRINT` (no fallback)
+- **Source.** The full fingerprint of the backup public key is read from one environment variable, `BACKUP_GPG_FINGERPRINT`, and from nowhere else. No fingerprint is written in the script, the tests (as an anchor), or any helper file. There is no default and no fallback key.
+- **This variable is not a secret, but it is a security control.** Whoever can set it (together with the public keyring) decides which key the backups are encrypted to. Define it **only** in a trusted `EnvironmentFile` of the backup service: owned by `root`, not writable by the backup user, never taken from user input, a request, a job parameter, a CLI argument or an untrusted shell environment. The script cannot prove where the value came from; this is an operational control (see `docs/PHASE10-ENCRYPTION-GPG.md`).
+- **Format.** Exactly 40 hexadecimal digits. Lower case is accepted and normalised to upper case. Empty, missing, 39/41+ characters, 8/16-digit key IDs, UIDs, e-mail addresses, spaces, `0x` prefixes, quotes and trailing newlines are rejected. The value of a **subkey** fingerprint is rejected too: only the **primary** key fingerprint is accepted.
+- **Order.** All of this is checked before any `docker` call, so an invalid anchor never reaches the database (tested: the fake `docker` log stays empty).
+- **Key checks (real gpg, public keyring).** The key must exist, the fingerprint must be the primary key's, the key must not be revoked, expired, disabled or invalid, and it must have a usable encryption key (the primary key or an unexpired, unrevoked subkey). No fallback to another key.
+- **Removed.** The in-script constant `APPROVED_GPG_FINGERPRINT` and the variable `GPG_RECIPIENT` no longer exist. If `GPG_RECIPIENT` is still set, the script **fails** (it is never read), so a stale configuration cannot look as if it still worked. `GPG_EXPECTED_FINGERPRINT` and any test/CI/mode variable have no effect.
+- **No command-line arguments.** Any argument makes the script exit 1 before anything else. Nothing can be passed on the command line.
 - gpg runs with `--no-options` (no `encrypt-to`/default recipient from config), no key lookup, no autostart.
 - After encryption the packets are checked: exactly one recipient, matching the verified key.
-- `--trust-model always` is kept **only because** of the pin above: identity is fixed by the full fingerprint, revoked/expired keys are still refused, and the alternative would be editing ownertrust in the host keyring (a host change that needs separate approval).
+- `--trust-model always` is kept **only because** identity is fixed by the full fingerprint above; revoked, expired and disabled keys are still refused. The alternative would be editing ownertrust in the host keyring (a host change that needs separate approval).
 - Tool names (`docker`, `gpg`, `python3`) and the lock directory are fixed; run with a trusted `PATH`.
+- **Changing the key = changing the environment and the keyring, not the code:** update `BACKUP_GPG_FINGERPRINT` in the trusted EnvironmentFile and import the matching **public** key (separate approval). Changing the code in the repository changes neither the VPS keyring nor the VPS configuration.
 
-### Test-only isolation
-Tests need ephemeral keys. The harness (`test-backup-mongo.sh`) writes a **temporary copy** of the script in which exactly one line (the pinned constant) is rewritten, and asserts the copy differs in that one line only. Production code has no test mode. The real script is also run against the ephemeral key and must refuse it, whatever environment variables are set (`NODE_ENV=test`, `TEST_MODE`, `CI`, …). Test keys and keyrings live only in a `mktemp` directory.
+### How the tests use it
+The tests run the **real, unmodified** script. The fingerprint is passed through the environment, as the service would do. The old method (rewriting a constant in a copy of the script) was removed. Every GnuPG home is a fresh `mktemp` directory (ephemeral keys A, B, C and fixtures for expired, revoked, disabled, no-encryption-key and expired-subkey keys); the keyring of the user running the suite is never touched and no private key is stored in the repository. The only remaining script copies are byte-identical (checked with `cmp`) and exist solely to replace the **helper library** with a stub in fault-injection tests.
 
 ## Private-key protection (fail closed, no override)
 The run stops unless the absence of private keys is **proven** for the keyring it uses (`GNUPGHOME`, default `~/.gnupg`):
@@ -41,7 +46,7 @@ A missing, unreadable, corrupt or inconclusive keyring is a failure, not a pass.
 | `ENVIRONMENT` | `production` or `staging` (anything else: exit 2) |
 | `MONGO_CONTAINER` | `storefront-mongo` (production) / `staging-mongo` (staging). Production refuses a name containing `staging`; staging requires it. |
 | `BACKUP_SECRETS_FILE` | regular file, owned by the running user, no group/other permissions, with `MONGO_BACKUP_USER` and `MONGO_BACKUP_PASSWORD`. It is **parsed, not executed**. |
-| `GPG_RECIPIENT` | must equal the approved full fingerprint |
+| `BACKUP_GPG_FINGERPRINT` | **required.** Full 40-hex fingerprint of the backup public key (trust anchor). Trusted EnvironmentFile only. `GPG_RECIPIENT` is removed and is refused if set. |
 | `GNUPGHOME` | keyring directory holding the **public** key only (see private-key protection) |
 | `BACKUP_BASE_DIR` | absolute path, default `/opt/storefront/backups`; owned by the backup user with mode `0700` (validated, never chmod-ed; group/other bits — including ACL masks — are rejected); locks live in `<base>/.locks` (fixed) |
 | `MIN_FREE_KB` | positive integer, default 1 GiB |
@@ -52,8 +57,9 @@ Example (do not run on the VPS until approved):
 ```bash
 ENVIRONMENT=staging MONGO_CONTAINER=staging-mongo \
 BACKUP_SECRETS_FILE=/opt/storefront-staging/secrets/mongo.secrets.env \
-GPG_RECIPIENT=43F38F65C7022C9AA187DCFCCFF200A452586EB0 \
   bash scripts/backup/backup-mongo.sh
+# BACKUP_GPG_FINGERPRINT is NOT typed here: the service's trusted EnvironmentFile provides it
+# (public key fingerprint 8132B5D30CB1C4703B347E74EC64C9C8AE2A65EA, see docs/PHASE10-ENCRYPTION-GPG.md).
 ```
 
 The Mongo password never appears in argv, logs or output. Diagnostics from failed steps are masked before they are printed or stored.
@@ -115,7 +121,7 @@ Zombies count as not alive (they have released every descriptor). A failed `ps` 
 | `INCONCLUSIVE` | `/proc` unusable; a same-user process cannot be inspected; status unreadable; scanner crashed/killed/unexpected exit code; running as root | exit 3, directory preserved |
 **Process age is not used as evidence** (a process older than the directory can open files in it later; tested). An exit 3 happens before anything is changed and before a new backup starts; the directory stays byte-identical (content and metadata). Healthy backups are never touched.
 
-**Exit codes:** `1` failure (includes root refusal, bad config, missing/unsafe helper files); `2` invalid `ENVIRONMENT`; `3` automatic recovery refused; `4` process state unconfirmed (nothing cleaned up); `130`/`143`/`129` interrupted. Failures before the work directory exists leave no record.
+**Exit codes:** `1` failure (includes root refusal, any command-line argument, bad or missing `BACKUP_GPG_FINGERPRINT`, removed `GPG_RECIPIENT`, bad config, missing/unsafe helper files); `2` invalid `ENVIRONMENT`; `3` automatic recovery refused; `4` process state unconfirmed (nothing cleaned up); `130`/`143`/`129` interrupted. Failures before the work directory exists leave no record.
 **Remaining limits:** a process that opens a file after the scan but before the move (TOCTOU) is only excluded by the lock (descendants hold it) and by the fact that no non-descendant has a reason to use the directory; the check does not see other mount namespaces; a clock step or PID-namespace tricks are out of scope.
 
 ## Verification and tests
@@ -129,6 +135,7 @@ The tests never contact MongoDB or use real secrets or a real keyring; the suite
 |---|---|
 | **REAL processes / kernel** | group ALIVE/DEAD/zombie; leader verification; fd 9 inheritance through docker-client/sleep/real gpg; SIGTERM/SIGINT/SIGHUP child cleanup; SIGKILL with live descendants; a process **older than the work dir** opening a file later (also deleted-but-open); a **real non-dumpable same-user process** → INCONCLUSIVE (real kernel permission failure); unrelated same-user process not misclassified; foreign-uid processes excluded; lock loss (writers closed fd 9) caught by the scan; unwritable lock dir/over-permissive base dir |
 | **SIMULATED (injection at the boundary)** | `ps` failing / denied / missing / empty / garbage / missing own PID → UNKNOWN (shimmed `ps` on `PATH`); "ps claims a live member" → ALIVE; end-to-end SIGTERM with those `ps` shims (children really die, the table is what is faked); stub scanners returning INCONCLUSIVE/IN_USE/unexpected code/crash/SIGKILL/garbage behind the **unchanged** production decision code |
+| **REAL gpg, isolated keyrings** | fingerprint format/normalisation, unknown key, subkey fingerprint, primary+encryption-subkey layout, A-vs-B recipient selection (each archive opens only with its own private key), expired primary key, revoked key (real revocation certificate), disabled key, key without encryption capability, expired encryption subkey; the public-only host keyring cannot decrypt its own output |
 | NOT VERIFIED | a real kernel denying `/proc/<pid>/fd` of a *relevant* process other than the non-dumpable case; behaviour with a real Docker client binary and real MongoDB; Ubuntu 22.04 VPS |
 
 ## Limits

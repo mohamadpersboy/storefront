@@ -5402,7 +5402,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 ## Phase 9.5 — Reconciliation مستندات و زیرساخت (Dec 2026، `docker-migration`)
 
 - **ماهیت:** فقط مستندات + یک اسکریپت فقط‌خواندنی (`scripts/vps/reconcile-readonly.sh`). هیچ تغییری روی VPS یا Production انجام نشد.
-- **تصمیم رمزنگاری:** GPG. `age` منسوخ. Fingerprint عمومی: `43F38F65C7022C9AA187DCFCCFF200A452586EB0`. کلید خصوصی فقط خارج از VPS.
+- **تصمیم رمزنگاری:** GPG. `age` منسوخ. Fingerprint عمومی (تاریخی؛ از Phase 10.1.5 جایگزین شد، فقط برای Backup قدیمی Staging): `43F38F65C7022C9AA187DCFCCFF200A452586EB0`. کلید خصوصی فقط خارج از VPS.
 - **فاز ۱۰ تا الان:** فقط Local Backup (`scripts/backup/*`، Commit `62b1991` یا جدیدتر). `status.json` = `PENDING`؛ `LOCAL_COMPLETE` فقط در stdout. نه Upload، نه Timer، نه Retention، نه Restore، نه Backup تصاویر/تنظیمات.
 - **اسناد جدید:** `docs/VPS-GITHUB-RECONCILIATION.md`، `docs/INFRASTRUCTURE-OPEN-ITEMS.md`، `docs/PHASE9-INFRASTRUCTURE-STATUS.md`، `docs/PHASE10-BACKUP-ARCHITECTURE.md`، `PHASE10-ENCRYPTION-GPG.md`، `PHASE10-RESTORE-RUNBOOK.md`، `PHASE10-IMAGES-BACKUP.md`، `PHASE10-RETENTION-AND-ALERTING.md`.
 - **Blocker:** (۱) خروجی `reconcile-readonly.sh` از VPS؛ (۲) سه سند در هیچ Repo نیست: `CARPET-RISK-REGISTER.md`، `COLLABORATION-RULES.md`، `Phase-10-Backup-Execution-Design-GPG.md`؛ (۳) تأیید برای Restore آزمایشی.
@@ -5421,7 +5421,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 ## Phase 10.1.3 — Security Hardening & SIGKILL Recovery (Dec 2026، `docker-migration`)
 
 - **فقط Repository.** بدون اجرای VPS/Production/Staging.
-- **Fingerprint:** ثابت داخل اسکریپت؛ هیچ Override (حذف `GPG_EXPECTED_FINGERPRINT`، `*_BIN`، `LOCK_DIR`). تست با **کپی موقت یک‌خطی‌تغییریافته** (نه Env).
+- **Fingerprint (تاریخی؛ در 10.1.5 به `BACKUP_GPG_FINGERPRINT` منتقل شد):** ثابت داخل اسکریپت؛ هیچ Override (حذف `GPG_EXPECTED_FINGERPRINT`، `*_BIN`، `LOCK_DIR`). تست با **کپی موقت یک‌خطی‌تغییریافته** (نه Env).
 - **کلید خصوصی:** هر کلید خصوصی در Keyring همین اجرا یا عدم‌اثبات نبودن آن ⇒ توقف؛ `BACKUP_ALLOW_LOCAL_SECRET_KEY` حذف شد.
 - **چرخه Process:** Lock `flock` به ارث رسیده به فرزندان؛ Process Group؛ تأیید مرگ همه اعضا قبل از دست‌زدن به فایل؛ بازیابی Work Dir فقط با Lock + اسکن `/proc`؛ در شک Exit 3 و حفظ Dir.
 - **NOT VERIFIED:** اجرا روی VPS؛ حالت Inconclusive واقعی. سند: `docs/PHASE10-BACKUP-LOCAL.md`.
@@ -5431,3 +5431,13 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - **فقط Repository.** `lib/process-safety.sh` (وضعیت گروه: ALIVE/DEAD/UNKNOWN؛ فقط DEAD اجازه پاک‌سازی)، `lib/scan-workdir.py` (UNUSED/IN_USE/INCONCLUSIVE؛ بدون قاعده سنی؛ مرز دسترسی: کاربر سرویس غیر-Root، Base Dir ‎0700).
 - **Exit Codes:** 3 = بازیابی رد شد؛ 4 = وضعیت Process تأیید نشد (هیچ‌چیز پاک/جابه‌جا نشد).
 - **سازگاری:** اجرای Root رد می‌شود. **NOT VERIFIED:** VPS. سند: `docs/PHASE10-BACKUP-LOCAL.md`.
+
+## Phase 10.1.5 — انتقال Trust Anchor GPG به `BACKUP_GPG_FINGERPRINT` (Dec 2026، `docker-migration`)
+
+- **فقط Repository** (کد + تست + مستندات). هیچ تغییری روی VPS، Staging یا Production. هیچ Backup/Restore واقعی. هیچ کلید خصوصی در Repository یا VPS. کلید عمومی جدید روی VPS نصب **نشد**.
+- **تغییر کد:** `backup-mongo.sh` (نسخه 10.1.5) Fingerprint را فقط از متغیر محیطی `BACKUP_GPG_FINGERPRINT` می‌خواند. ثابت `APPROVED_GPG_FINGERPRINT` و متغیر `GPG_RECIPIENT` حذف شدند (`GPG_RECIPIENT` اگر تعریف باشد، شکست). فقط ۴۰ Hex کامل (حروف کوچک → بزرگ)؛ Fingerprint زیرکلید رد می‌شود؛ آرگومان CLI رد می‌شود؛ بدون Fallback؛ همه بررسی‌ها قبل از هر `docker`/DB. کلید Disabled هم رد می‌شود (قبلاً فقط Expired/Revoked/Invalid رد می‌شد).
+- **Trust Anchor جدید (در مستندات):** `8132B5D30CB1C4703B347E74EC64C9C8AE2A65EA`. **کلید قدیمی** `43F38F65C7022C9AA187DCFCCFF200A452586EB0` فقط مربوط به Backup قبلی Staging است؛ آن Backup فقط با Private Key قدیمی باز می‌شود. دو Trust Anchor جدا هستند.
+- **الزام عملیاتی:** `BACKUP_GPG_FINGERPRINT` Secret نیست ولی کنترل امنیتی است. فقط در EnvironmentFile مورداعتماد (مالک root، غیرقابل‌نوشتن برای کاربر Backup). تغییر کلید = تغییر Environment + Import کلید عمومی، نه تغییر کد.
+- **تست:** `test-backup-mongo.sh` اسکریپت واقعی و دست‌نخورده را اجرا می‌کند (`mkcopy` ثابت‌دستکاری‌شده حذف شد). Keyringهای موقت و ایزوله؛ Fixtureهای GnuPG واقعی (Expired، Revoked، Disabled، بدون کلید رمزنگاری، زیرکلید Expired، کلید با زیرکلید رمزنگاری). تنها کپی‌های باقی‌مانده بایت‌به‌بایت یکسان‌اند (`cmp`) و فقط برای جایگزینی Helper Library در تست‌های Fault-Injection.
+- **NOT VERIFIED:** نصب کلید جدید و تعریف Env روی VPS؛ اجرا با Docker/Mongo واقعی؛ Restore با کلید جدید.
+- **اقدام بعدی برای VPS (اجرا نشده، نیازمند تأیید):** تأیید مستقل Fingerprint؛ Import کلید **عمومی**؛ ساخت EnvironmentFile؛ اجرای آزمایشی Staging؛ Restore آزمایشی. اسناد: `docs/PHASE10-ENCRYPTION-GPG.md`، `docs/PHASE10-BACKUP-LOCAL.md`.

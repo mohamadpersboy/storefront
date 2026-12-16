@@ -4,11 +4,16 @@
 # apply retention, or restore. Remote destinations stay PENDING; the overall status is never SUCCESS here.
 set -Eeuo pipefail
 umask 077
+# No command-line argument can configure or override anything (in particular not the trust anchor).
+if (( $# > 0 )); then echo "ERROR: this script takes no arguments; configuration comes from the trusted environment only" >&2; exit 1; fi
 
-SCRIPT_VERSION="10.1.4"
-# Approved recipient (public fingerprint, not a secret). It is the ONLY trust anchor: no environment variable,
-# argument or file can replace it. The private key must never be on this host.
-APPROVED_GPG_FINGERPRINT="43F38F65C7022C9AA187DCFCCFF200A452586EB0"
+SCRIPT_VERSION="10.1.5"
+# Trust anchor (Phase 10.1.5): the full fingerprint of the recipient's public key comes from the environment
+# variable BACKUP_GPG_FINGERPRINT, and from nowhere else. It is not a secret, but it IS a security control: it must be
+# defined only in a TRUSTED EnvironmentFile of the service (root-owned, not writable by the backup user) and never
+# from user input, requests, job parameters or an untrusted environment. This script cannot prove where the value came
+# from; it only proves that the value is a full fingerprint and that the matching key in the keyring is usable.
+# No fingerprint is written in this file, there is no fallback key, and the private key must never be on this host.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 fail() { echo "ERROR: $*" >&2; exit 1; }
@@ -38,7 +43,6 @@ done
 # shellcheck source=lib/process-safety.sh
 source "$LIB_DIR/process-safety.sh"
 MONGO_CONTAINER="${MONGO_CONTAINER:-}"
-GPG_RECIPIENT="${GPG_RECIPIENT:-}"
 MIN_FREE_KB="${MIN_FREE_KB:-1048576}" # 1 GiB safety reserve
 LOCK_DIR="$BACKUP_BASE_DIR/.locks"
 # Commands run INSIDE the MongoDB container (docker exec), so loopback is the container's own mongod.
@@ -57,14 +61,18 @@ if [[ "$ENVIRONMENT" == staging && "$MONGO_CONTAINER" != *staging* ]]; then fail
 [[ "$MONGO_RS" =~ ^[A-Za-z0-9_-]+$ ]] || fail "MONGO_RS has an invalid replica-set name"
 [[ "$MONGO_HOSTS" =~ ^[A-Za-z0-9._-]+:[0-9]{1,5}(,[A-Za-z0-9._-]+:[0-9]{1,5})*$ ]] || fail "MONGO_HOSTS must be host:port[,host:port...]"
 
-# ---------------------------------------------------------------- GPG recipient (full fingerprint only)
+# ---------------------------------------------------------------- GPG recipient (trust anchor from the environment)
+# Only a full 40-hex-digit primary-key fingerprint is accepted (case is normalised to upper case). Empty, short, long,
+# key IDs, UIDs, spaces and prefixes are all rejected. Everything here runs BEFORE any docker/database access.
 is_fpr() { [[ "$1" =~ ^[0-9A-Fa-f]{40}$ ]]; }
-[[ -n "$GPG_RECIPIENT" ]] || fail "GPG_RECIPIENT must be the full 40-hex-digit fingerprint of the approved public key"
-is_fpr "$APPROVED_GPG_FINGERPRINT" || fail "internal error: approved fingerprint constant is malformed"
-is_fpr "$GPG_RECIPIENT" || fail "GPG_RECIPIENT must be a full 40-hex-digit fingerprint (UIDs and short key IDs are rejected)"
-RECIPIENT_FPR="$(printf '%s' "$GPG_RECIPIENT" | tr 'a-f' 'A-F')"
-# Hard failure, before any database access. There is no override.
-[[ "$RECIPIENT_FPR" == "$APPROVED_GPG_FINGERPRINT" ]] || fail "GPG_RECIPIENT does not match the approved fingerprint (no override exists)"
+# The old variable (and the old in-script constant) no longer exist. Fail loudly instead of silently ignoring it, so
+# a stale configuration cannot make an operator believe that it still selects the recipient.
+[[ -z "${GPG_RECIPIENT+set}" ]] || fail "GPG_RECIPIENT was removed in 10.1.5; unset it and define BACKUP_GPG_FINGERPRINT in the trusted EnvironmentFile"
+RECIPIENT_RAW="${BACKUP_GPG_FINGERPRINT-}"
+[[ -n "$RECIPIENT_RAW" ]] || fail "BACKUP_GPG_FINGERPRINT is required (the full 40-hex-digit fingerprint of the backup public key, from the trusted EnvironmentFile)"
+is_fpr "$RECIPIENT_RAW" || fail "BACKUP_GPG_FINGERPRINT must be a full 40-hex-digit fingerprint (UIDs, short/long key IDs, spaces and prefixes are rejected)"
+RECIPIENT_FPR="$(printf '%s' "$RECIPIENT_RAW" | tr 'a-f' 'A-F')"
+unset RECIPIENT_RAW
 
 command -v "$DOCKER_BIN" >/dev/null 2>&1 || fail "docker executable not found"
 command -v "$GPG_BIN" >/dev/null 2>&1 || fail "gpg executable not found"
@@ -93,6 +101,7 @@ if pub is None: sys.exit('no public key record')
 if primary != fpr: sys.exit('fingerprint is not the primary key fingerprint')
 bad = set('idren')  # invalid, disabled, revoked, expired, not valid
 if pub[1] in bad: sys.exit('primary key is unusable (validity %s)' % pub[1])
+if 'D' in pub[11]: sys.exit('primary key is disabled')  # gpg --edit-key disable keeps validity 'u' and sets capability D
 ids = []
 if 'e' in pub[11]: ids.append(primary[-16:])
 for s, f in subs:
@@ -374,8 +383,10 @@ hosts = os.environ['MONGO_HOSTS']; rs = os.environ['MONGO_RS']
 print('uri: ' + json.dumps(f"mongodb://{user}:{password}@{hosts}/?replicaSet={rs}&authSource=admin&serverSelectionTimeoutMS=8000"))
 PY
 }
-# --trust-model always is kept deliberately: identity is pinned by the verified FULL fingerprint above
-# (plus revoked/expired checks); the web of trust would need an ownertrust edit on the host keyring.
+# --trust-model always is kept deliberately: identity is pinned by the verified FULL fingerprint from
+# BACKUP_GPG_FINGERPRINT (plus revoked/expired/disabled checks); the web of trust would need an ownertrust edit on the
+# host keyring. The security of this pin therefore rests on the integrity of the trusted EnvironmentFile and of the
+# keyring (GNUPGHOME) - see docs/PHASE10-ENCRYPTION-GPG.md.
 run_bg dump_step || fail "mongodump or GPG encryption failed"
 [[ -s "$WORK_DIR/mongo.archive.gz.gpg.partial" ]] || fail "encrypted archive is empty"
 
