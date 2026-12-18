@@ -1,36 +1,63 @@
-# Phase 10 — معماری Backup (وضعیت واقعی)
+# Phase 10 — معماری Backup (وضعیت واقعی و مسیر تکمیل)
 
-آخرین بررسی: 2026-12-16 — به‌روزرسانی Phase 10.1.5 (اسکریپت v10.1.5). جزئیات: `PHASE10-BACKUP-LOCAL.md`.
-چهار مفهوم جدا هستند: **کد وجود دارد / اجرا شده / تست شده / مستقر شده.**
+آخرین بازبینی: 2026-12-18 — شاخه `docker-migration`.
 
-| قابلیت | کد | تست | روی VPS اجرا شده | یادداشت |
-|---|---|---|---|---|
-| `mongodump --archive --gzip --oplog` | ✅ | Synthetic (Docker جعلی) | NOT VERIFIED | URI در ریشه Deployment؛ `--db` ممنوع با `--oplog` |
-| رمزنگاری GPG (stream، بدون فایل متن‌ساده) | ✅ | کلید موقت | NOT VERIFIED | |
-| Manifest + `SHA256SUMS` + `databases.json` | ✅ | ✅ | NOT VERIFIED | |
-| `flock` به‌ازای هر Environment | ✅ | ✅ | NOT VERIFIED | |
-| بررسی فضای آزاد (پیش‌فرض ۱ GiB) | ✅ | ✅ | NOT VERIFIED | |
-| Process Group با تأیید رهبر گروه، وضعیت سه‌حالته ALIVE/DEAD/UNKNOWN (فقط DEAD اجازه پاک‌سازی)، Exit 4، SIGINT/SIGTERM/SIGHUP | ✅ | ✅ (واقعی + شبیه‌سازی `ps`) | NOT VERIFIED | |
-| بازیابی Work Dir مانده (Lock + اسکن `/proc` بدون قاعده سنی؛ UNUSED/IN_USE/INCONCLUSIVE؛ در شک Exit 3 و حفظ بایت‌به‌بایت) | ✅ | ✅ (واقعی: فرزند زنده، فایل حذف‌شده، non-dumpable) | NOT VERIFIED | |
-| اجرای فقط با کاربر سرویس غیر-Root؛ Base Dir ‎0700 | ✅ | ✅ | NOT VERIFIED | سازگاری: Root رد می‌شود |
-| ردّ کلید خصوصی روی میزبان (Fail-closed، بدون Bypass) | ✅ | ✅ | NOT VERIFIED | |
-| Trust Anchor: Fingerprint کامل از `BACKUP_GPG_FINGERPRINT` (EnvironmentFile مورداعتماد) + بررسی کلید (Expired/Revoked/Disabled/زیرکلید) + بررسی بسته‌های رمزنگاری | ✅ | ✅ (GnuPG واقعی در Keyring موقت) | NOT VERIFIED | کلید جدید روی VPS نصب نشده |
-| `status.json` محلی (`local.status`, `result`) | ✅ | ✅ | NOT VERIFIED | |
-| Atomic move (`.partial` ← نهایی) | ✅ | ✅ | NOT VERIFIED | |
-| `verify-local-backup.sh` | ✅ | — | NOT VERIFIED | |
-| Upload به ParsPack S3 / Google Drive | ❌ | — | — | فقط تست فایل آزمایشی |
-| Verification پس از Upload | ❌ | — | — | |
-| Retry Queue / PARTIAL / Remote Retention | ❌ | — | — | طرح: `PHASE10-RETENTION-AND-ALERTING.md` |
-| Timer / Cron Backup | ❌ | — | — | هیچ Timer نیست |
-| Restore | ❌ (فقط Runbook) | — | — | `PHASE10-RESTORE-RUNBOOK.md` |
-| Backup تنظیمات (`.env.production`، Compose، Nginx، timerها) | ❌ | — | — | |
-| Backup تصاویر | ❌ | — | — | `PHASE10-IMAGES-BACKUP.md` |
+چهار مفهوم جدا هستند: **کد وجود دارد / تست شده / روی VPS مستقر شده / در محیط واقعی اجرا و تأیید شده است.** وجود کد یا موفقیت اجرای محلی، به‌تنهایی اثبات بازیابی‌پذیری نیست.
 
-## کدهای خروج و وضعیت
-- Exit 2: `ENVIRONMENT` نامعتبر. Exit 1: هر خطای دیگر (`fail`).
-- `status.json` (Schema 2، Phase 10.1.2): `status` کلی `PENDING` یا `FAILED`؛ `local.status` = `SUCCESS`/`FAILED`؛ `result` = `LOCAL_COMPLETE`/`LOCAL_FAILED`؛ مقصدها `PENDING`. دیگر با stdout تناقض ندارد. `SUCCESS` کلی فقط بعد از تأیید دو مقصد.
-- پوشه نهایی: `<BASE>/<env>/<yyyy>/<mm>/<dd>/<backup-id>/`؛ شکست: `failed/<env>/<id>/`.
+## وضعیت مبتنی بر شواهد
 
-## آنچه پوشش داده نمی‌شود
-Upload، Retry، Retention، Timer، هشدار شکست، Restore، Config، تصاویر، دیسک مستقل (R-07).
-قانون: `LOCAL_COMPLETE` ≠ Backup کامل. معیار کامل: دو مقصد خارجی + Restore آزمایشی موفق.
+| قابلیت | وضعیت | شواهد / محدودیت |
+|---|---|---|
+| اسکریپت محلی MongoDB نسخه 10.1.5 برای Staging | **VERIFIED** | مسیر فعال Systemd برابر `/opt/storefront/backup-tools/backup-mongo.sh` است؛ دو اجرای واقعی در 16 و 17 دسامبر با `LOCAL_COMPLETE` و `LOCAL_STATUS=SUCCESS` ثبت شده‌اند. |
+| تهیه آرشیو رمزنگاری‌شده محلی Staging | **VERIFIED** | هر دو اجرای ثبت‌شده خروجی محلی موفق داشته‌اند؛ Manifest وضعیت رمزنگاری‌شده را ثبت کرده است. |
+| کنترل SHA-256 نسخه‌های محلی | **VERIFIED** | در بررسی قبلی 12/12 فایل مورد انتظار با `SHA256SUMS` تطبیق داشتند. این فقط یکپارچگی فایل نسبت به checksum محلی را اثبات می‌کند، نه صحت محتوای Mongo یا قابلیت Restore. |
+| Backup واقعی Production | **NOT VERIFIED** | شواهد اجرای موفق Production در بررسی موجود نبود. |
+| تست محلی اسکریپت و کنترل‌های امنیتی | **VERIFIED (Synthetic)** | تست‌ها از Docker ساختگی و Keyringهای موقت استفاده می‌کنند؛ رفتار واقعی Mongo/Docker را به‌تنهایی اثبات نمی‌کنند. |
+| Rehearsal ساختگی Dump/Restore | **VERIFIED (Synthetic)** | در 6 دسامبر، 43 Collection، تعداد 1,078 سند و 82 Index در محیط آزمایشی مقایسه شدند؛ نتیجه گزارش‌شده IDENTICAL بود. این Restore از Backup واقعی Staging/Production نیست. |
+| Restore از Backup واقعی | **NOT VERIFIED** | هیچ شاهدی از رمزگشایی و Restore یک آرشیو واقعی Staging/Production روی MongoDB ایزوله ثبت نشده است. |
+| Upload دیتابیس به ParsPack Cloud Storage و Google Drive | **NOT IMPLEMENTED** | کد Upload و تأیید مستقل مقصدها در Repository وجود ندارد. |
+| تأیید checksum پس از Upload | **NOT IMPLEMENTED** | باید برای هر مقصد مستقل پیاده‌سازی شود؛ در صورت نبود SHA-256 سمت سرویس، دانلود مجدد و محاسبه محلی لازم است. |
+| صف Retry پایدار و وضعیت PARTIAL | **NOT IMPLEMENTED** | طراحی در سند Retention/Alerting ثبت شده؛ پیاده‌سازی نشده است. |
+| زمان‌بندی خودکار Backup | **NOT VERIFIED / NOT FOUND** | در بررسی Systemd Timerها، Cronهای مسیرهای بررسی‌شده و Reverse Dependencies، زمان‌بندی Backup پیدا نشد. Trigger خارجی یا اجرای دستی همچنان ممکن است. |
+| Retention خودکار | **NOT IMPLEMENTED** | تا Restore واقعی موفق و تأیید جداگانه نباید فعال شود. |
+| Backup تنظیمات و Secretها | **NOT IMPLEMENTED** | باید فقط مسیرهای Allowlistشده و به‌صورت رمزنگاری‌شده بسته‌بندی شوند. |
+| Backup تصاویر | **NOT IMPLEMENTED — R-06 OPEN** | Manifest و آرشیو مستقل تصاویر در Repository وجود ندارد. |
+| هشدار عملیاتی Backup | **NOT VERIFIED** | Hook نمونه موجود است؛ اتصال واقعی کانال و هشدارهای Backup اثبات نشده‌اند. |
+| بازیابی کلید خصوصی | **NOT VERIFIED** | کلید خصوصی باید خارج از VPS بماند؛ تمرین بازیابی و رمزگشایی Backup واقعی هنوز اثبات نشده است. |
+
+## قرارداد وضعیت
+
+- `LOCAL_COMPLETE`: Dump و رمزنگاری محلی و فایل‌های متادیتا کامل شده‌اند؛ **به معنی Backup کامل نیست**.
+- `PENDING`: حداقل یک مقصد موردنیاز هنوز تأیید نشده است.
+- `PARTIAL`: یکی از مقصدها تأیید شده و دیگری ناموفق/در انتظار Retry است.
+- `SUCCESS`: فقط وقتی مجاز است که همه اجزای لازم و هر دو مقصد دیتابیس با روش معتبر تأیید شده باشند.
+- `FAILED`: مرحله محلی یا جریان ضروری شکست خورده است.
+
+## معماری هدف
+
+یک Entry Point عملیاتی واحد با فرمان‌های `backup`، `upload`، `retry`، `verify`، `images`، `config`، `retention`، `restore` و `status` ایجاد شود. این فرمان‌ها می‌توانند از ماژول‌های داخلی استفاده کنند؛ لازم نیست منطق در یک فایل بزرگ و غیرقابل نگهداری ادغام شود.
+
+1. **Database:** برای Production و Staging اجرای مستقل `mongodump --archive --gzip --oplog`؛ بدون `--db` یا `--collection` در Dump کامل Replica Set.
+2. **Encryption:** حفظ GPG/OpenPGP فعلی؛ VPS فقط کلید عمومی داشته باشد. Fingerprint کامل از EnvironmentFile مورداعتماد خوانده شود. کلید خصوصی و Passphrase هرگز به VPS یا Git منتقل نشوند.
+3. **Local staging:** نسخه محلی فقط صف/کپی موقت است و جای دو مقصد خارجی را نمی‌گیرد.
+4. **Remote:** ارسال مستقل به ParsPack S3-compatible و Google Drive؛ ثبت نتیجه و Verify مستقل هر مقصد.
+5. **Retry:** صف پایدار و Idempotent؛ Retry فقط برای مقصد شکست‌خورده، با Backoff و سقف تلاش.
+6. **Images:** Manifest مرجع، دریافت HTTPS، checksum، آرشیو Append-only و ثبت حذف‌ها؛ از `rclone sync` بدون طراحی صریح حذف استفاده نشود.
+7. **Config:** بسته Allowlistشده از فایل‌های عملیاتی؛ فایل‌های دارای Secret فقط رمزنگاری‌شده.
+8. **Retention:** فقط نسخه‌های SUCCESS و فقط بعد از Restore موفق و مجوز فعال‌سازی؛ آخرین نسخه سالم هرگز حذف نشود.
+9. **Scheduling:** Systemd service/timer روزانه؛ بدون دست‌کاری Timerهای موجود و با واحدهای مستقل برای Production و Staging.
+10. **Restore:** فرمان دستی و صریح، فقط روی MongoDB تازه و ایزوله؛ Restore خودکار یا روی Production ممنوع.
+11. **Alerting:** استفاده از Hook موجود پس از بررسی؛ SMS یا سرویس پولی بدون تأیید هزینه فعال نشود.
+
+## اسناد مرتبط
+
+- `PHASE10-BACKUP-LOCAL.md`
+- `PHASE10-BACKUP-AUTOMATION-CONFIG.md`
+- `PHASE10-ENCRYPTION-GPG.md`
+- `PHASE10-IMAGES-BACKUP.md`
+- `PHASE10-RETENTION-AND-ALERTING.md`
+- `PHASE10-RESTORE-RUNBOOK.md`
+
+## دروازه نهایی
+
+Phase 10 تا زمان Backup واقعی Production و Staging، تأیید دو مقصد، بازیابی کلید، Restore از مقصد خارجی روی MongoDB ایزوله، تطبیق داده و تصاویر، و تست Retry/Alert/Retention همچنان **NOT VERIFIED** باقی می‌ماند.
