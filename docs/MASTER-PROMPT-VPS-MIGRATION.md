@@ -206,22 +206,33 @@
 
 ## فاز ۱۰ — سامانه Backup
 
-> **وضعیت واقعی (Phase 9.5، 2026-12-14):** فاز ۹ = «PASS WITH DOCUMENTED LIMITATIONS»؛ مسیر `/media` در Nginx عمداً وجود ندارد (Media روی ParsPack). فاز ۱۰ = فقط Local Backup رمزنگاری‌شده (کد + تست Synthetic)؛ Upload، Timer، Retention، Restore، Backup تصاویر و تنظیمات پیاده‌سازی نشده‌اند. جزئیات: `docs/VPS-GITHUB-RECONCILIATION.md` و `docs/INFRASTRUCTURE-OPEN-ITEMS.md`.
+> **وضعیت واقعی در 2026-12-18:** اسکریپت محلی 10.1.5 روی VPS برای Staging مستقر شده و دو اجرای واقعی `LOCAL_COMPLETE` دارد. این فقط Local Backup Staging را اثبات می‌کند. Backup واقعی Production، Upload خارجی، زمان‌بندی خودکار، Retention، Backup تنظیمات/تصاویر و Restore واقعی هنوز تکمیل یا تأیید نشده‌اند. جزئیات و شواهد: `docs/PHASE10-BACKUP-ARCHITECTURE.md`.
 
-**هدف:** هیچ داده‌ای بدون دو نسخه سالم نماند.
+**هدف:** چرخه کامل Backup/Restore خودکار، رمزنگاری‌شده، قابل‌اعتبارسنجی و دارای دو مقصد خارجی مستقل.
 
 کارها:
-1. **دیتابیس:** Job روزانه: `mongodump --gzip --oplog` (یا Archive)، رمزنگاری با **GPG** (تصمیم نهایی؛ `age` منسوخ است — Phase 9.5)، آپلود به ParsPack و Google Drive (`rclone`).
-2. **تصاویر:** نسخه اصلی روی ParsPack. نسخه پشتیبان با `rclone sync` به Google Drive. حذف‌ها در Drive به پوشه آرشیو بروند (نه حذف فوری).
-3. **نسخه محلی:** یک کپی روی دیسک VPS (دیسک جدا اگر ممکن). اگر Google Drive یا ParsPack در دسترس نبود، Retry با صف و هشدار.
-4. نگه‌داری: ۷ روزانه، ۴ هفتگی، ۳ ماهانه.
-5. کلید رمزنگاری: خارج از VPS هم نگه‌داری شود (من نسخه‌اش را نگه می‌دارم). بدون کلید، Backup بی‌فایده است.
-6. هر Backup یک Checksum و فایل وضعیت دارد. شکست = هشدار فوری.
-7. اسکریپت `restore.sh` و راهنمای گام‌به‌گام Restore.
-8. **تمرین Restore:** روی یک Mongo جدا Restore کن. تعداد اسناد و نمونه تصاویر را بررسی کن. نتیجه را گزارش بده.
-9. Backup تنظیمات: `.env.production`، Compose، Nginx، `crontab` (رمزنگاری‌شده).
+1. **هسته موجود را حفظ و تکمیل کن:** کنترل‌های امنیتی و تست‌های `scripts/backup/backup-mongo.sh` نسخه 10.1.5 حذف یا تضعیف نشوند. ابتدا ساختار را بررسی کن و سپس Orchestrator واحد با فرمان‌های backup/upload/retry/verify/images/config/retention/restore/status بساز؛ ماژول‌های داخلی مجازند.
+2. **دیتابیس:** Backup مستقل Production و Staging با `mongodump --archive --gzip --oplog`؛ رمزنگاری GPG/OpenPGP؛ VPS فقط کلید عمومی داشته باشد. کلید خصوصی و Passphrase خارج از VPS و Git بمانند.
+3. **مقصدها:** ارسال مستقل به ParsPack Cloud Storage از طریق S3-compatible API و Google Drive؛ Verify مستقل هر مقصد با Hash معتبر یا Download مجدد و محاسبه SHA-256.
+4. **Retry:** صف پایدار و Idempotent؛ Retry فقط برای مقصد ناموفق، با Backoff، سقف تلاش و هشدار.
+5. **تصاویر:** Manifest مرجع، دریافت HTTPS، SHA-256، آرشیو Append-only در Google Drive و ثبت حذف‌ها. از `rclone sync` مستقیم بدون طراحی دقیق حذف استفاده نکن؛ Backup Job نباید فایل اصلی یا نسخه آرشیو را حذف کند.
+6. **تنظیمات:** بسته Allowlistشده از Compose، Nginx، Systemd و فایل‌های عملیاتی. فایل‌های حاوی Secret فقط رمزنگاری‌شده باشند.
+7. **تنظیمات اجرایی:** تنظیمات رفتاری در EnvironmentFile مرکزی و فایل‌های مخصوص هر Environment تعریف شوند؛ Secretها در Systemd Credentials یا فایل‌های خصوصی با Permission محدود. هیچ مقدار عملیاتی پراکنده و hard-code نشود.
+8. **زمان‌بندی:** Systemd Service/Timer مستقل برای Production و Staging، بدون تداخل با Timerهای موجود. زمان Manifest و مسیرها UTC باشد.
+9. **Retention:** ۷ روزانه، ۴ هفتگی، ۳ ماهانه؛ فقط Backupهای SUCCESS. Retention پیش‌فرض خاموش بماند و فقط پس از Restore واقعی موفق و تأیید جداگانه فعال شود.
+10. **Restore:** فرمان دستی و صریح فقط برای MongoDB تازه و ایزوله. Restore روی Production/Staging زنده، اجرای زمان‌بندی‌شده Restore و `--drop` روی دیتابیس زنده ممنوع.
+11. **Alerting:** Hook موجود را بررسی و استفاده کن. SMS یا سرویس پولی بدون تأیید هزینه فعال نشود.
 
-**دروازه خروج:** یک چرخه کامل Backup روی هر دو مقصد موفق است. Restore آزمایشی موفق است. هشدار شکست تست شده است.
+**دروازه خروج:** Backup واقعی Production و Staging به هر دو مقصد رسیده و مستقلاً Verify شده است؛ بازیابی کلید مستقل و Restore از مقصد خارجی روی MongoDB ایزوله موفق است؛ داده‌ها، Indexها و نمونه تصاویر تطبیق داده شده‌اند؛ Retry، هشدار و Retention امن آزمایش شده‌اند.
+
+**اسناد طراحی و قرارداد تنظیمات:**
+- `docs/PHASE10-BACKUP-ARCHITECTURE.md`
+- `docs/PHASE10-BACKUP-AUTOMATION-CONFIG.md`
+- `docs/PHASE10-BACKUP-LOCAL.md`
+- `docs/PHASE10-ENCRYPTION-GPG.md`
+- `docs/PHASE10-IMAGES-BACKUP.md`
+- `docs/PHASE10-RETENTION-AND-ALERTING.md`
+- `docs/PHASE10-RESTORE-RUNBOOK.md`
 
 ## فاز ۱۱ — سرویس‌های خارجی روی IP ایرانی
 
