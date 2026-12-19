@@ -35,8 +35,8 @@ def scrub(t):
     return re.sub(r"(mongodb://[^:\s/@]+:)[^@\s]*@", r"\1***@", t)
 
 
-def rec(i, label, ev=""):
-    RES.append({"id": i, "label": label, "evidence": scrub(ev)[:220].replace("\n", " ")})
+def rec(i, label, ev="", limit=220):
+    RES.append({"id": i, "label": label, "evidence": scrub(ev)[:limit].replace("\n", " ")})
     print("[%s] %s: %s" % (label, i, RES[-1]["evidence"]), flush=True)
 
 
@@ -357,14 +357,15 @@ def group_A():
     # no secret / environment leakage
     p = shim(["inspect", STG]); allout = out(p) + err(p)
     leak = [shim(["exec", STG, "mongodump", "--version"]), shim(["inspect", STG])]
-    check("A10-container-env-secret-never-reaches-client", sec["sentinel"] not in "".join(out(x) + err(x) for x in leak + [p]), "sentinel set in container env; absent from all broker outputs")
+    check("A10-container-env-secret-never-reaches-client", all(x.returncode == 0 for x in leak + [p]) and "mongodump version" in out(leak[0]) and sec["sentinel"] not in "".join(out(x) + err(x) for x in leak + [p]), "commands succeeded (rc=0) and the sentinel set in the container env is absent from all broker outputs")
     # docker daemon stopped
     t = time.time()
     sh(["systemctl", "stop", "docker.service", "docker.socket"], timeout=90)
     p = shim(["exec", STG, "mongodump", "--version"], timeout=60); el = time.time() - t
-    check("A11-docker-daemon-down-fails-fast-no-hang", p.returncode not in (0, 124) and el < 45 and err(p) != "", "rc=%s after %.1fs err=%s" % (p.returncode, el, err(p)[:120]))
+    down = lambda x: x.returncode not in (0, 124, 125, 126) and "cannot connect to the docker daemon" in err(x).lower()
+    check("A11-docker-daemon-down-fails-fast-no-hang", down(p) and el < 45, "rc=%s after %.1fs err=%s" % (p.returncode, el, err(p)[:120]))
     p0 = shim(["inspect", STG])
-    check("A12-inspect-also-fails-when-daemon-down", p0.returncode != 0, "rc=%s" % p0.returncode)
+    check("A12-inspect-also-fails-when-daemon-down", down(p0), "rc=%s err=%s" % (p0.returncode, err(p0)[:100]))
     sh(["systemctl", "start", "docker.socket"], timeout=60); sh(["systemctl", "start", "docker.service"], timeout=120)
     ok = wait(lambda: sh(["docker", "exec", STG, "mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary"]).returncode == 0 and "true" in out(sh(["docker", "exec", STG, "mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary"])), 150, "mongo back")
     p = shim(["exec", STG, "mongodump", "--version"])
@@ -621,7 +622,7 @@ def group_E():
     badu = uri(STG + ":27017", "rs0", "test_backup", "wrong-" + secrets.token_hex(4))
     SECRETS.add(badu.split(":")[2].split("@")[0])
     p = shim(["exec", "-i", STG, "mongosh", "--quiet", "--nodb", "--file", "/dev/stdin"], stdin=(INVENTORY % j(badu)).encode())
-    check("E9-wrong-password-nonzero-exit-propagated-no-credential-echo", p.returncode != 0 and p.returncode != 126 and sec["backup_pw"] not in out(p) + err(p), "rc=%s err=%s" % (p.returncode, err(p)[:100]))
+    check("E9-wrong-password-nonzero-exit-propagated-no-credential-echo", p.returncode not in (0, 125, 126) and "auth" in (out(p) + err(p)).lower() and sec["backup_pw"] not in out(p) + err(p), "rc=%s err=%s" % (p.returncode, err(p)[:100]))
     # mongo unreachable: real service run must fail closed
     sh(["docker", "stop", STG]); t = time.time()
     pu = sh(["systemctl", "start", "storefront-backupctl-staging.service"], timeout=420)
@@ -765,6 +766,22 @@ def final():
     sys.exit(1 if tot.get("FAIL") or tot.get("MISSING") else 0)
 
 
+def diagnostics():
+    d = out(sh(["docker", "ps", "-a", "--format", "{{.Names}}:{{.Status}}"]))
+    logs = " | ".join("%s: %s" % (n, out(sh(["docker", "logs", "--tail", "6", n])).replace("\n", " / ")[-220:]) for n in (STG, PRD))
+    return "docker ps -a: %s || logs: %s" % (d.replace("\n", ", "), logs)
+
+
 if __name__ == "__main__":
-    guard() if sys.argv[1] != "final" else None
-    {"setup": setup, "A": group_A, "B": group_B, "C": group_C, "D": group_D, "E": group_E, "F": group_F, "final": final}[sys.argv[1]]()
+    g = sys.argv[1]
+    if g != "final":
+        guard()
+    import traceback
+    try:
+        {"setup": setup, "A": group_A, "B": group_B, "C": group_C, "D": group_D, "E": group_E, "F": group_F, "final": final}[g]()
+    except SystemExit:
+        raise
+    except BaseException:
+        tb = traceback.format_exc().strip().splitlines()
+        rec("EXCEPTION", "FAIL", "%s | %s" % (" / ".join(tb[-6:]), diagnostics() if g == "setup" else ""), limit=900)
+        emit(g)

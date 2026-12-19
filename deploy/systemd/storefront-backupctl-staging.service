@@ -18,6 +18,8 @@ EnvironmentFile=-/etc/storefront/backup.env
 EnvironmentFile=-/etc/storefront/backup-staging.env
 # Secrets: systemd credentials (private, per-run). Source files are root-owned 0600 under /etc/storefront/credentials.
 LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-staging.env
+RuntimeDirectory=storefront-backupctl-staging
+RuntimeDirectoryMode=0700
 ExecStart=/opt/storefront/backup-tools/backupctl.sh run
 TimeoutStartSec=8h
 Nice=10

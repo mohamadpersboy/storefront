@@ -19,6 +19,39 @@ def secrets_path(cfg, environ):
     return p
 
 
+def prepare_secrets(cfg, environ):
+    """Make cfg['BACKUP_SECRETS_FILE'] point at a file backup-mongo.sh accepts (owned by the service user, no group/other bits).
+    A systemd credential is root-owned with an ACL for the service user (observed on real systemd, Phase 10.3.2), so it is
+    copied into the unit's private RuntimeDirectory (tmpfs, 0700) for the duration of the run and removed afterwards."""
+    import atexit
+    import stat
+    if cfg["BACKUP_SECRETS_FILE"]:
+        return
+    cd = environ.get("CREDENTIALS_DIRECTORY")
+    if not cd:
+        return
+    src = os.path.join(cd, "backup-secrets")
+    st = os.lstat(src)
+    if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o077:
+        cfg["BACKUP_SECRETS_FILE"] = src
+        return
+    rd = (environ.get("RUNTIME_DIRECTORY") or "").split(":")[0]
+    if not rd or not os.path.isdir(rd) or os.lstat(rd).st_uid != os.getuid() or os.lstat(rd).st_mode & 0o077:
+        raise BackupError("the systemd credential is not owned by the service user and no private RuntimeDirectory (0700) is available")
+    dst = os.path.join(rd, "backup-secrets")
+    try:
+        os.unlink(dst)
+    except FileNotFoundError:
+        pass
+    with open(src, "rb") as fin:
+        data = fin.read()
+    fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as fout:
+        fout.write(data)
+    atexit.register(lambda: os.path.exists(dst) and os.unlink(dst))
+    cfg["BACKUP_SECRETS_FILE"] = dst
+
+
 def free_kb(path):
     st = os.statvfs(path)
     return st.f_bavail * st.f_frsize // 1024

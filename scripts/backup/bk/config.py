@@ -126,7 +126,7 @@ def resolve(environ, files=(), mode="backup"):
     merged = {}
     for fpath in files:
         for k, val in parse_env_file(fpath).items():
-            if SECRET_NAME.search(k):
+            if SECRET_NAME.search(k) and k != "BACKUP_SECRETS_FILE":  # a PATH to the credential file, never its content
                 raise BackupError("secret-like setting %s must not be in an environment file" % k)
             if k not in known:
                 raise BackupError("unknown setting %s in %s" % (k, os.path.basename(fpath)))

@@ -206,6 +206,35 @@ class FlowTests(Base):
         self.assertEqual(r.returncode, 3, r.stdout)
         self.assertIn('"google_drive": "NOT_VERIFIED"', r.stdout)
 
+    def credential_env(self, with_runtime=True):
+        cd = os.path.join(self.S, "cred"); os.makedirs(cd, exist_ok=True)
+        cf = os.path.join(cd, "backup-secrets")
+        open(cf, "w").write(open(self.secrets).read()); os.chmod(cf, 0o440)  # like systemd: not 0600-private (root-owned + ACL there)
+        rd = os.path.join(self.S, "rundir"); os.makedirs(rd, mode=0o700, exist_ok=True)
+        e = {"BACKUP_SECRETS_FILE": None, "CREDENTIALS_DIRECTORY": cd}
+        if with_runtime:
+            e["RUNTIME_DIRECTORY"] = rd
+        return e, rd
+
+    def test_18_systemd_style_credential_is_materialised_privately_and_removed(self):
+        e, rd = self.credential_env()
+        r = self.ctl("run", **e)
+        self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+        self.assertEqual(os.listdir(rd), [])  # the private copy is gone after the run
+        self.assertNotIn(PW.encode(), (r.stdout + r.stderr).encode())
+
+    def test_19_credential_without_private_runtime_directory_fails_closed(self):
+        e, rd = self.credential_env(with_runtime=False)
+        r = self.ctl("run", **e)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("RuntimeDirectory", r.stderr)
+
+    def test_20_env_file_may_name_the_secrets_file_path(self):
+        f = os.path.join(self.cfgdir, "backup.env")
+        open(f, "w").write("BACKUP_SECRETS_FILE=%s\n" % self.secrets); os.chmod(f, 0o644)
+        r = self.ctl("preflight", "--offline", BACKUP_SECRETS_FILE=None)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

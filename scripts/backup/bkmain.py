@@ -198,6 +198,7 @@ def evaluate_alerts(cfg, paths):
 def cmd_run(args):
     cfg, environ = load_config(args)
     refuse_root()
+    dbbackup.prepare_secrets(cfg, environ)
     fd = take_lock(cfg)
     if fd is None:
         log("warn", "another backupctl run is active for this environment")
@@ -241,12 +242,14 @@ def cmd_run(args):
 
 def cmd_preflight(args):
     cfg, environ = load_config(args)
+    dbbackup.prepare_secrets(cfg, environ)
     return EXIT_OK if print_checks(preflight(cfg, environ, args.offline)) else EXIT_FAIL
 
 
 def cmd_backup(args):
     cfg, environ = load_config(args)
     refuse_root()
+    dbbackup.prepare_secrets(cfg, environ)
     if take_lock(cfg) is None:
         return EXIT_BUSY
     paths = state.Paths(cfg["BACKUP_BASE_DIR"], cfg["BACKUP_ENVIRONMENT"])
@@ -325,6 +328,7 @@ def cmd_images(args):
     refuse_root()
     if cfg["BACKUP_IMAGES_ENABLED"] != "1":
         raise BackupError("BACKUP_IMAGES_ENABLED is not 1")
+    dbbackup.prepare_secrets(cfg, environ)
     if take_lock(cfg, "images") is None:
         return EXIT_BUSY
     paths = state.Paths(cfg["BACKUP_BASE_DIR"], cfg["BACKUP_ENVIRONMENT"])
@@ -370,6 +374,7 @@ def cmd_stats(args):
     uri = None
     if args.container == cfg.get("MONGO_CONTAINER"):  # live source has auth enabled: use the backup user's credential
         import urllib.parse
+        dbbackup.prepare_secrets(cfg, environ)
         sec = load_secrets(cfg, environ)
         uri = "mongodb://%s:%s@%s/admin?replicaSet=%s&authSource=admin&serverSelectionTimeoutMS=8000" % (
             urllib.parse.quote(sec["MONGO_BACKUP_USER"], safe=""), urllib.parse.quote(sec["MONGO_BACKUP_PASSWORD"], safe=""),
