@@ -1,0 +1,66 @@
+name: Broker isolated validation (Phase 10.3.2)
+
+# Runs the Docker access broker against REAL Docker, REAL systemd (socket activation, hardening, LoadCredential) and REAL MongoDB
+# containers with synthetic data and credentials generated at run time, on a disposable GitHub-hosted VM (discarded after the job).
+# It never touches a VPS, production, a project secret or an external service. Docker-in-Docker and mocks are NOT used for the
+# systemd/Docker claims. Results are reported as workflow annotations per group; any FAIL fails the job.
+on:
+  push:
+    branches: [docker-migration]
+    paths:
+      - "scripts/backup/**"
+      - "deploy/systemd/storefront-backup*"
+      - ".github/workflows/broker-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: broker-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VALIDATE: scripts/backup/validation/validate.py
+  PRESERVE: GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_WORKSPACE
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install pinned tools (rclone 1.68.2 by SHA-256; gnupg and unzip from Ubuntu)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq gnupg unzip
+          curl -fsSL -o /tmp/rclone.zip https://github.com/rclone/rclone/releases/download/v1.68.2/rclone-v1.68.2-linux-amd64.zip
+          echo "0e6fa18051e67fc600d803a2dcb10ddedb092247fc6eee61be97f64ec080a13c  /tmp/rclone.zip" | sha256sum -c -
+          unzip -q /tmp/rclone.zip -d /tmp/rclone-x
+          sudo install -m 0755 /tmp/rclone-x/rclone-v1.68.2-linux-amd64/rclone /usr/local/bin/rclone
+          docker --version; systemctl --version | head -1; python3 --version
+      - name: "Setup: real Docker networks, two real MongoDB replica sets, unmodified broker units, real systemd sockets"
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE setup
+      - name: "A: real Docker CLI and Unix socket"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE A
+      - name: "B: real systemd socket activation (Accept=yes, MaxConnections, SO_PEERCRED, crash, restart)"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE B
+      - name: "C: systemd hardening observed in runtime"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE C
+      - name: "D: LoadCredential and a real backupctl run without docker group"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE D
+      - name: "E: real mongosh/mongodump/mongorestore, isolated restore, failure modes"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE E
+      - name: "F: bounded seeded fuzz against the live socket"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE F
+      - name: "Summary (fails if any group failed or produced no result)"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE final

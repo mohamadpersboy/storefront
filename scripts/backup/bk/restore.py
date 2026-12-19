@@ -63,7 +63,7 @@ def guard_target(cfg, name):
 
 
 STATS_JS = """
-const c = new Mongo('mongodb://127.0.0.1:27017/');
+const c = new Mongo(@URI@);
 const adm = c.getDB('admin');
 const out = {};
 adm.runCommand({listDatabases: 1, nameOnly: true}).databases.forEach(x => {
@@ -79,9 +79,12 @@ print(JSON.stringify(out)); c.close();
 """
 
 
-def collect_stats(container):
+def collect_stats(container, uri=None):
+    """uri is None for an isolated no-auth restore target; for an authenticated live source the URI (with the backup
+    user's credential) travels on stdin only, never in argv."""
+    script = STATS_JS.replace("@URI@", json.dumps(uri or "mongodb://127.0.0.1:27017/"))
     rc, out, err = run(["docker", "exec", "-i", container, "mongosh", "--quiet", "--nodb", "--file", "/dev/stdin"], 1800,
-                       input_bytes=STATS_JS.encode())
+                       input_bytes=script.encode())
     if rc != 0:
         raise BackupError("statistics query failed: %s" % sanitize(err.decode("utf-8", "replace"), 150))
     for line in reversed(out.decode().strip().splitlines()):

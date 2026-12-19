@@ -367,7 +367,14 @@ def cmd_stats(args):
     refuse_root()
     if not (args.container == cfg.get("MONGO_CONTAINER") or args.container.startswith("restore-")):
         raise BackupError("stats may only read the configured source container or a restore- target")
-    util.write_json_atomic(args.output, restore.collect_stats(args.container))
+    uri = None
+    if args.container == cfg.get("MONGO_CONTAINER"):  # live source has auth enabled: use the backup user's credential
+        import urllib.parse
+        sec = load_secrets(cfg, environ)
+        uri = "mongodb://%s:%s@%s/admin?replicaSet=%s&authSource=admin&serverSelectionTimeoutMS=8000" % (
+            urllib.parse.quote(sec["MONGO_BACKUP_USER"], safe=""), urllib.parse.quote(sec["MONGO_BACKUP_PASSWORD"], safe=""),
+            cfg["MONGO_HOSTS"], cfg["MONGO_RS"])
+    util.write_json_atomic(args.output, restore.collect_stats(args.container, uri))
     print("baseline written to %s" % args.output)
     return EXIT_OK
 

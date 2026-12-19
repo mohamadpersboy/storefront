@@ -153,6 +153,17 @@ class RestoreTests(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.load(open(self.report))["images_checked"], 1)
 
+    def test_14_stats_on_authenticated_live_source_uses_credential_via_stdin_only(self):
+        out = os.path.join(self.S, "base.json")
+        r = self.ctl("stats", "--container", "staging-mongo", "--output", out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        js = open(os.path.join(self.bin, "mongosh-stdin.js")).read()
+        self.assertIn("mongodb://test_backup:", js)
+        self.assertNotIn("pw", "".join(open(os.path.join(self.bin, "docker-args.log")).read().splitlines()))  # argv carries no credential
+        r = self.ctl("stats", "--container", "restore-test1", "--output", out, BACKUP_RESTORE_CONTAINER="restore-test1", BACKUP_RESTORE_GNUPGHOME=self.full)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("127.0.0.1:27017", open(os.path.join(self.bin, "mongosh-stdin.js")).read())
+
 
 if __name__ == "__main__":
     unittest.main()
