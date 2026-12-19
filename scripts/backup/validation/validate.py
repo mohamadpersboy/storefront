@@ -135,7 +135,8 @@ def mongosh_local(name, js, auth=None, timeout=90):
 
 def start_mongo(name, net, sentinel):
     kf = "%s/keyfile-%s" % (S, name)
-    open(kf, "w").write(secrets.token_urlsafe(600))
+    import base64
+    open(kf, "w").write(base64.b64encode(os.urandom(512)).decode())  # keyfiles accept only the base64 alphabet
     os.chown(kf, 999, 999); os.chmod(kf, 0o400)
     p = sh(["docker", "run", "-d", "--name", name, "--hostname", name, "--network", net, "--restart", "unless-stopped",
             "-e", "SENTINEL_SECRET=" + sentinel, "-v", kf + ":/etc/mongo-keyfile:ro", MONGO_IMAGE,
@@ -768,7 +769,11 @@ def final():
 
 def diagnostics():
     d = out(sh(["docker", "ps", "-a", "--format", "{{.Names}}:{{.Status}}"]))
-    logs = " | ".join("%s: %s" % (n, out(sh(["docker", "logs", "--tail", "6", n])).replace("\n", " / ")[-220:]) for n in (STG, PRD))
+    def errlines(n):
+        txt = out(sh(["docker", "logs", "--tail", "60", n])) + " " + err(sh(["docker", "logs", "--tail", "60", n]))
+        keep = [l for l in txt.splitlines() if re.search(r'"s":"[FE]"|rror|FATAL|keyfile|key file', l)]
+        return " / ".join(re.sub(r'\{"t".*?"msg":"', "", l)[:160] for l in keep[-3:])
+    logs = " | ".join("%s: %s" % (n, errlines(n)) for n in (STG, PRD))
     return "docker ps -a: %s || logs: %s" % (d.replace("\n", ", "), logs)
 
 
