@@ -78,7 +78,7 @@ class StaticTests(unittest.TestCase):
             for need in ("Accept=yes", "SocketMode=0600", "SocketUser=storefront-backup", "ListenStream=/run/storefront-backup-broker-%s.sock" % env, "MaxConnections="):
                 self.assertIn(need, sock)
             svc = text(os.path.join(d, "storefront-backup-broker-%s@.service" % env))
-            for need in ("BROKER_CONTAINER=%s" % cont, "BROKER_CLIENT_USER=storefront-backup", "NoNewPrivileges=yes", "CapabilityBoundingSet=\n",
+            for need in ("BROKER_CONTAINER=%s" % cont, "BROKER_CLIENT_USER=storefront-backup", "BROKER_MONGO_HOSTS=%s:27017" % cont, "BROKER_MONGO_RS=rs0", "BROKER_HEADER_TIMEOUT_SECONDS=5", "BROKER_REQUEST_DEADLINE_SECONDS=30", "MemoryMax=", "TasksMax=", "NoNewPrivileges=yes", "CapabilityBoundingSet=\n",
                          "RestrictAddressFamilies=AF_UNIX", "ProtectSystem=strict", "StandardInput=socket", "SystemCallFilter=@system-service"):
                 self.assertIn(need, svc)
             self.assertNotIn(other, svc)
@@ -110,10 +110,11 @@ class StaticTests(unittest.TestCase):
             self.assertIn(cmd, r.stdout)
 
     def test_08_old_script_unchanged_by_this_work(self):
-        if not os.path.isdir(os.path.join(ROOT, ".git")):
-            self.skipTest("not a git checkout (CI/clean copy): compare in the repository instead")
-        r = subprocess.run(["git", "-C", ROOT, "diff", "--quiet", "origin/docker-migration", "--", "scripts/backup/backup-mongo.sh", "scripts/backup/verify-local-backup.sh", "scripts/backup/test-backup-mongo.sh", "scripts/backup/lib/process-safety.sh", "scripts/backup/lib/scan-workdir.py"])
-        self.assertEqual(r.returncode, 0, "10.1.5 core files must not be modified by Phase 10.2")
+        base = "351d657"  # last commit before Phase 10.2: the 10.1.5 core must still be byte-identical
+        if not os.path.isdir(os.path.join(ROOT, ".git")) or subprocess.run(["git", "-C", ROOT, "cat-file", "-e", base + "^{commit}"], capture_output=True).returncode != 0:
+            self.skipTest("SKIP-REASON: base commit %s is not available (not a full git checkout); CI uses fetch-depth 0 so it runs there" % base)
+        r = subprocess.run(["git", "-C", ROOT, "diff", "--quiet", base, "--", "scripts/backup/backup-mongo.sh", "scripts/backup/verify-local-backup.sh", "scripts/backup/test-backup-mongo.sh", "scripts/backup/lib/process-safety.sh", "scripts/backup/lib/scan-workdir.py"])
+        self.assertEqual(r.returncode, 0, "10.1.5 core files must not be modified by Phase 10.2/10.3")
 
 
 if __name__ == "__main__":

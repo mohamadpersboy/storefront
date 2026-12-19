@@ -18,6 +18,7 @@ FAKE_DOCKER = r'''#!/usr/bin/env bash
 set -uo pipefail
 D="$(cd "$(dirname "$0")" && pwd)"
 printf '%s|%s\n' "${BROKER_VIA:-direct}" "$*" >> "$D/docker-args.log"
+if [[ -n "${BROKER_VIA:-}" ]]; then env | grep -E '^(DOCKER_|HOME=|EVIL|LD_|BROKER_|PATH=)' | sort >> "$D/docker-env.log"; fi
 case " $* " in
   *" inspect "*)
     name="${@: -1}"
@@ -34,6 +35,7 @@ case " $* " in
     if [[ -f "$D/restore-fail" ]]; then echo "synthetic restore failure" >&2; exit 5; fi ;;
   *" mongodump "*)
     cat > /dev/null
+    if [[ -f "$D/dump-big" ]]; then head -c 33554432 /dev/zero; exit 0; fi
     if [[ -f "$D/dump-fail" ]]; then echo "synthetic mongodump failure mongodb://u:p@h" >&2; exit 42; fi
     printf 'SYNTHETIC-MONGO-ARCHIVE-%s\n' "$(cat "$D/dump-salt" 2>/dev/null || echo 0)" ;;
   *) echo "unexpected fake docker args: $*" >&2; exit 90 ;;

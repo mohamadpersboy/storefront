@@ -12,8 +12,9 @@
 1. **Broker ثابت‌کار** (`scripts/backup/broker/docker-broker.py`): با Socket Activation در systemd (`Accept=yes`) برای هر اتصال یک فرایند root اجرا می‌شود. Socket در `/run/storefront-backup-broker-<env>.sock` با `SocketMode=0600` و مالک `storefront-backup` است؛ علاوه بر آن `SO_PEERCRED` بررسی می‌شود.
 2. **Allowlist دقیق (برابری کامل Argv، نه الگو):** فقط چهار دستور، فقط برای Container که **Unit ریشه‌ای** مشخص می‌کند (نه Client):
    `inspect C` (خروجی حذف می‌شود، چون Env کانتینر ممکن است Secret داشته باشد؛ فقط کد خروج برمی‌گردد)، `exec C mongodump --version`، `exec -i C mongosh --quiet --nodb --file /dev/stdin`، `exec -i C sh -c <DUMP_SH ثابت>`.
-3. **اعتبارسنجی stdin با قالب ثابت، پیش از شروع Docker:** برای `mongosh` فقط دو قالب (Inventory و استخراج کلید تصویر) با جاگذاری فقط‌-URI/DB/Base URL با الگوی سخت‌گیرانه؛ برای Dump فقط `uri: "mongodb://…"`. هر Statement اضافه، `require`، `load`، URI دیگر یا Host دیگر رد می‌شود. سقف ۱ MiB.
-4. **محیط تمیز:** Docker با Environment حداقلی اجرا می‌شود؛ هیچ مقداری از Client (مثل `DOCKER_HOST`) منتقل نمی‌شود. بدون `shell=True`.
+3. **اعتبارسنجی stdin با قالب ثابت + مقصد مجاز، پیش از شروع Docker:** برای `mongosh` فقط دو قالب (Inventory و استخراج کلید تصویر)؛ برای Dump فقط `uri: "mongodb://…"`. URI با Parser واقعی و تطبیق دقیق با `BROKER_MONGO_HOSTS`/`BROKER_MONGO_RS` (Unit ریشه‌ای) بررسی می‌شود؛ هر Host/Port/RS/مسیر/پارامتر دیگر، Userinfo مبهم، Fragment، پارامتر تکراری رد می‌شود (10.3.1). سقف stdin ۱ MiB.
+3b. **Deadline مطلق (10.3.1):** Header 5s، کل دریافت درخواست 30s، Timeout ارسال 60s، مستقل از Timeout اجرای Docker؛ پس از هر شکست دریافت، Deny و بستن اتصال بدون اجرای Docker.
+4. **محیط ثابت:** Docker با Environment ثابت اجرا می‌شود (`DOCKER_HOST=unix:///var/run/docker.sock`، `DOCKER_CONTEXT=default`، `DOCKER_CONFIG` و `HOME` ناموجود)؛ هیچ مقداری از Client منتقل نمی‌شود. بدون `shell=True`.
 5. **Shim:** `scripts/backup/shim/docker` فقط درخواست را به Socket می‌فرستد و خروجی/کد خروج را برمی‌گرداند. `backupctl` در حالت `BACKUP_DOCKER_MODE=broker` آن را اول PATH می‌گذارد؛ در صورت نبود Broker **بدون بازگشت به Docker مستقیم** شکست می‌خورد (تست دارد).
 6. **سخت‌سازی Unit:** `NoNewPrivileges`، `CapabilityBoundingSet=` (خالی)، `RestrictAddressFamilies=AF_UNIX`، `ProtectSystem=strict`، `SystemCallFilter=@system-service`، `MemoryDenyWriteExecute`، `MaxConnections=4`، Timeout.
 7. **سرویس‌های Backup** بدون `SupplementaryGroups`، بدون sudo و با `NoNewPrivileges=yes` ماندند.
@@ -27,3 +28,6 @@
 - کاربر Backup همچنان می‌تواند با Credential پایگاه‌داده (نقش Backup) داده را از Mongo بخواند؛ این ذاتی کار Backup است.
 - Regex قالب‌ها باید با تغییر `backup-mongo.sh`/`images.py` هماهنگ بماند (تست‌ها هشدار می‌دهند؛ تغییر سخت‌گیرانه‌تر Broker نیاز به نصب مجدد دارد).
 - `restore` و `stats` عمداً مستقیم Docker می‌خواهند (ماشین/اپراتور ایزوله)، نه سرویس Backup.
+
+
+> بازبینی امنیتی و سخت‌سازی 10.3.1 و فهرست محدودیت‌ها: `docs/PHASE10.3.1-BROKER-SECURITY-REVIEW.md`. تصمیم فعلی: آماده نصب نیست.

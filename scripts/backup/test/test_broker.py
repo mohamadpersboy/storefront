@@ -24,6 +24,7 @@ class BrokerBase(Base):
         self.srv.bind(self.sock_path); os.chmod(self.sock_path, 0o600); self.srv.listen(8)
         self.user = pwd.getpwuid(os.getuid()).pw_name
         self.client_user = self.user
+        self.broker_env = {}
         self.running = True
         self.procs = []
         threading.Thread(target=self.serve, daemon=True).start()
@@ -39,8 +40,12 @@ class BrokerBase(Base):
                 conn, _ = self.srv.accept()
             except OSError:
                 return
+            if sum(1 for q in self.procs if q.poll() is None) >= getattr(self, "max_conn", 4):
+                conn.close()  # systemd refuses connections beyond MaxConnections
+                continue
             env = {"PATH": os.environ["PATH"], "BROKER_CONTAINER": self.CONTAINER, "BROKER_CLIENT_USER": self.client_user,
-                   "BROKER_DOCKER": os.path.join(self.bin, "docker")}
+                   "BROKER_DOCKER": os.path.join(self.bin, "docker"),
+                   "BROKER_MONGO_HOSTS": HOSTS, "BROKER_MONGO_RS": "rs0", **self.broker_env}
             p = subprocess.Popen([sys.executable, BROKER], stdin=conn.fileno(), env=env, stderr=subprocess.PIPE)
             conn.close()
             self.procs.append(p)
@@ -54,6 +59,7 @@ class BrokerBase(Base):
         return open(p).read().splitlines() if os.path.exists(p) else []
 
 
+HOSTS = "127.0.0.1:27017"
 URI = "mongodb://test_backup:pw%21x@127.0.0.1:27017/admin?replicaSet=rs0&authSource=admin&serverSelectionTimeoutMS=8000"
 URI_ROOT = URI.replace("/admin?", "/?")
 INVENTORY = ("const c = new Mongo(%s);\nconst r = c.getDB('admin').runCommand({listDatabases:1,nameOnly:true});\n"
@@ -167,12 +173,12 @@ class BrokerTests(BrokerBase):
         body = txt.split("inventory_step() {")[1].split("<<'PY'")[1].split("\nPY\n")[0]
         # the heredoc python of backup-mongo.sh is the real producer of the inventory script
         out = subprocess.run([sys.executable, "-c", body.split("\n", 1)[1]], env=env, capture_output=True, text=True).stdout
-        self.assertTrue(m.stdin_ok("mongosh", out.encode()), out)
+        self.assertTrue(m.stdin_ok("mongosh", out.encode(), m.parse_hosts(HOSTS), "rs0"), out)
         js = images._mongo_js("https://media.example.invalid/", "carpet", "test_backup", "pw!x", "127.0.0.1:27017", "rs0")
-        self.assertTrue(m.stdin_ok("mongosh", js.encode()), js[:200])
-        self.assertFalse(m.stdin_ok("mongosh", (js + "x").encode()))
-        yaml_gen = 'import json,urllib.parse as u;print("uri: "+json.dumps("mongodb://%s:%s@h:1/?replicaSet=r&authSource=admin&serverSelectionTimeoutMS=8000"%(u.quote("test_backup",safe=""),u.quote("pw!x",safe=""))))'
-        self.assertTrue(m.stdin_ok("dump", subprocess.run([sys.executable, "-c", yaml_gen], capture_output=True, text=True).stdout.encode()))
+        self.assertTrue(m.stdin_ok("mongosh", js.encode(), m.parse_hosts(HOSTS), "rs0"), js[:200])
+        self.assertFalse(m.stdin_ok("mongosh", (js + "x").encode(), m.parse_hosts(HOSTS), "rs0"))
+        yaml_gen = 'import json,urllib.parse as u;print("uri: "+json.dumps("mongodb://%s:%s@127.0.0.1:27017/?replicaSet=rs0&authSource=admin&serverSelectionTimeoutMS=8000"%(u.quote("test_backup",safe=""),u.quote("pw!x",safe=""))))'
+        self.assertTrue(m.stdin_ok("dump", subprocess.run([sys.executable, "-c", yaml_gen], capture_output=True, text=True).stdout.encode(), m.parse_hosts(HOSTS), "rs0"))
 
     def test_09_client_environment_cannot_influence_docker(self):
         env = {"PATH": os.environ["PATH"], "STOREFRONT_BACKUP_BROKER_SOCKET": self.sock_path, "DOCKER_HOST": "tcp://evil:1", "DOCKER_CONFIG": "/tmp/evil"}

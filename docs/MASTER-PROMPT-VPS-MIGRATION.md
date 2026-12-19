@@ -225,6 +225,8 @@
 
 **دروازه خروج:** Backup واقعی Production و Staging به هر دو مقصد رسیده و مستقلاً Verify شده است؛ بازیابی کلید مستقل و Restore از مقصد خارجی روی MongoDB ایزوله موفق است؛ داده‌ها، Indexها و نمونه تصاویر تطبیق داده شده‌اند؛ Retry، هشدار و Retention امن آزمایش شده‌اند.
 
+**وضعیت Repository (10.2/10.3/10.3.1):** Entry Point `scripts/backup/backupctl.sh`؛ کاربر Backup بدون گروه `docker` و با Broker محدود (`docs/PHASE10-DOCKER-ACCESS-BROKER.md`)؛ تست‌ها در Job `backup-local` در CI. Broker هنوز **برای نصب تأیید نشده** است (`docs/PHASE10.3.1-BROKER-SECURITY-REVIEW.md`). دروازه بالا فقط با اجرای واقعی روی VPS سبز می‌شود.
+
 **اسناد طراحی و قرارداد تنظیمات:**
 - `docs/PHASE10-BACKUP-ARCHITECTURE.md`
 - `docs/PHASE10-BACKUP-AUTOMATION-CONFIG.md`

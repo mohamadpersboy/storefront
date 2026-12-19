@@ -10,6 +10,12 @@ Requires=docker.service
 User=root
 Environment=BROKER_CONTAINER=storefront-mongo
 Environment=BROKER_CLIENT_USER=storefront-backup
+# Allowed MongoDB destination for THIS environment (must equal MONGO_HOSTS / MONGO_RS in backup-production.env). The client cannot choose it.
+Environment=BROKER_MONGO_HOSTS=storefront-mongo:27017
+Environment=BROKER_MONGO_RS=rs0
+Environment=BROKER_HEADER_TIMEOUT_SECONDS=5
+Environment=BROKER_REQUEST_DEADLINE_SECONDS=30
+Environment=BROKER_SEND_TIMEOUT_SECONDS=60
 Environment=BROKER_TIMEOUT_SECONDS=28800
 ExecStart=/usr/bin/python3 /opt/storefront/backup-tools/broker/docker-broker.py
 StandardInput=socket
@@ -36,3 +42,6 @@ SystemCallFilter=@system-service
 CapabilityBoundingSet=
 UMask=0077
 TimeoutStartSec=8h
+MemoryMax=256M
+TasksMax=32
+LimitNOFILE=64

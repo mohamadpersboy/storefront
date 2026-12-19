@@ -16,20 +16,22 @@ import struct
 import subprocess
 import sys
 import threading
+import time
+from urllib.parse import urlsplit
 
 # Exact text of REMOTE_DUMP_SH in backup-mongo.sh (a test compares them byte for byte).
 DUMP_SH = ('set -eu; umask 077; cfg="/tmp/backup-mongo-$$.yaml"; trap \'rm -f "$cfg"\' EXIT; cat > "$cfg"; '
            'mongodump --config "$cfg" --archive --gzip --oplog')
 MAX_HEADER = 4096
+HEADER_TIMEOUT = 5          # seconds, absolute, for the header line
+REQUEST_DEADLINE = 30       # seconds, absolute, for header + stdin together
+SEND_TIMEOUT = 60           # seconds a client may stall while we send output
 MAX_STDIN = 1024 * 1024  # stdin carries only a fixed-template script or a one-line config, never data
 DENY = 126
 
 # ---- stdin templates: the ONLY script texts the broker will feed to mongosh / mongodump inside the container. Placeholders are
 # replaced by strictly-shaped JSON string literals; anything else (extra statements, other commands, other URIs) is denied.
-_USERPASS = r"[A-Za-z0-9%._~-]+"
-_HOSTS = r"[A-Za-z0-9._-]+:[0-9]{1,5}(?:,[A-Za-z0-9._-]+:[0-9]{1,5})*"
-_URI_ADMIN = r'"mongodb://%s:%s@%s/admin\?replicaSet=[A-Za-z0-9_-]+&authSource=admin&serverSelectionTimeoutMS=8000"' % (_USERPASS, _USERPASS, _HOSTS)
-_URI_ROOT = r'"mongodb://%s:%s@%s/\?replicaSet=[A-Za-z0-9_-]+&authSource=admin&serverSelectionTimeoutMS=8000"' % (_USERPASS, _USERPASS, _HOSTS)
+_LIT = r'"[^"\\\x00-\x1f\x7f-\uffff]*"'   # any plain JSON string literal; its CONTENT is judged by uri_ok(), not by regex
 _DB = r'"[A-Za-z0-9][A-Za-z0-9_.-]*"'
 _BASE = r'"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~%/-]*)?"'
 INVENTORY_TMPL = (
@@ -50,23 +52,83 @@ IMAGES_TMPL = (
 
 def _compile(tmpl):
     pat = re.escape(tmpl)
-    for ph, rx in (("@URI@", "(?:%s)" % _URI_ADMIN), ("@DB@", _DB), ("@BASE@", _BASE)):
+    for ph, rx in (("@URI@", "(?P<uri>%s)" % _LIT), ("@DB@", _DB), ("@BASE@", _BASE)):
         pat = pat.replace(re.escape(ph), rx)
     return re.compile("\\A" + pat + "\\Z")
 
 
 MONGOSH_PATTERNS = (_compile(INVENTORY_TMPL), _compile(IMAGES_TMPL))
-DUMP_CONFIG = re.compile(r"\Auri: (?:%s|%s)\n\Z" % (_URI_ROOT, _URI_ADMIN))
+DUMP_CONFIG = re.compile(r"\Auri: (?P<uri>%s)\n\Z" % _LIT)
+
+_PCT = r"(?:[A-Za-z0-9._~-]|%[0-9A-F]{2})+"
+_USERINFO = re.compile(r"\A%s:%s\Z" % (_PCT, _PCT))
+_HOSTPORT = re.compile(r"\A[A-Za-z0-9._-]+:[0-9]{1,5}\Z")
+_RS = re.compile(r"\A[A-Za-z0-9_-]+\Z")
 
 
-def stdin_ok(kind, data):
+def parse_hosts(text):
+    """Configured allowlist -> frozenset of 'host:port'. Strict: no duplicates, canonical ports."""
+    items = text.split(",") if text else []
+    if not items or len(set(items)) != len(items):
+        return None
+    for it in items:
+        if not _HOSTPORT.match(it) or str(int(it.rsplit(":", 1)[1])) != it.rsplit(":", 1)[1] or not 1 <= int(it.rsplit(":", 1)[1]) <= 65535:
+            return None
+    return frozenset(items)
+
+
+def uri_ok(uri, hosts, rs, paths=("/admin",)):
+    """Parse the URI with a real parser and require an exact match with the destination named by the root-owned unit.
+    Nothing about host, port, database path, auth source or options is taken on trust from the client."""
+    if not isinstance(uri, str) or not uri.isascii() or any(c in uri for c in ' \t\r\n"\\') or not hosts or not rs:
+        return False
+    try:
+        sp = urlsplit(uri)
+    except ValueError:
+        return False
+    # urlsplit() lower-cases the scheme, so the RAW text is checked too (no case-insensitive scheme ambiguity)
+    if not uri.startswith("mongodb://") or sp.scheme != "mongodb" or sp.fragment or "#" in uri or sp.path not in paths:
+        return False
+    if sp.netloc.count("@") != 1:
+        return False
+    userinfo, hostpart = sp.netloc.split("@")
+    if not _USERINFO.match(userinfo):
+        return False
+    given = hostpart.split(",")
+    if not all(_HOSTPORT.match(h) for h in given):  # independent of how the allowlist was built
+        return False
+    if len(set(given)) != len(given) or frozenset(given) != hosts:
+        return False
+    if sp.query.count("?") or not sp.query:
+        return False
+    pairs = [p.split("=") for p in sp.query.split("&")]
+    if any(len(p) != 2 or not p[0] or not p[1] for p in pairs):
+        return False
+    keys = [p[0] for p in pairs]
+    if len(set(keys)) != len(keys) or set(keys) != {"replicaSet", "authSource", "serverSelectionTimeoutMS"}:
+        return False
+    q = dict(pairs)
+    return q["replicaSet"] == rs and _RS.match(rs) is not None and q["authSource"] == "admin" and q["serverSelectionTimeoutMS"] == "8000"
+
+
+def stdin_ok(kind, data, hosts, rs):
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return False
     if kind == "mongosh":
-        return any(p.match(text) for p in MONGOSH_PATTERNS)
-    return bool(DUMP_CONFIG.match(text))
+        pats, paths = MONGOSH_PATTERNS, ("/admin",)
+    else:
+        pats, paths = (DUMP_CONFIG,), ("/", "/admin")
+    for p in pats:
+        m = p.match(text)
+        if m:
+            try:
+                uri = json.loads(m.group("uri"))
+            except ValueError:
+                return False
+            return uri_ok(uri, hosts, rs, paths)
+    return False
 
 
 def allowed(argv, container):
@@ -85,9 +147,65 @@ def allowed(argv, container):
     return None
 
 
-def frame(out, kind, data):
-    out.write(kind + struct.pack(">I", len(data)) + data)
-    out.flush()
+class RequestRejected(Exception):
+    pass
+
+
+def _int_env(name, default, lo, hi):
+    try:
+        v = int(os.environ.get(name, default))
+    except ValueError:
+        return default
+    return max(lo, min(hi, v))
+
+
+def read_request(conn, header_timeout, deadline_s, want_stdin_for):
+    """Absolute deadlines: a client that trickles bytes cannot extend them. Returns (argv, stdin_bytes)."""
+    start = time.monotonic()
+    t_header, t_all = start + header_timeout, start + deadline_s
+
+    def recv(limit_t, n):
+        rem = limit_t - time.monotonic()
+        if rem <= 0:
+            raise RequestRejected("request timed out")
+        conn.settimeout(rem)
+        try:
+            return conn.recv(n)
+        except socket.timeout:
+            raise RequestRejected("request timed out")
+        except OSError:
+            raise RequestRejected("connection error")
+
+    buf = b""
+    while b"\n" not in buf:
+        if len(buf) > MAX_HEADER:
+            raise RequestRejected("header too large")
+        chunk = recv(min(t_header, t_all), 4096)
+        if not chunk:
+            raise RequestRejected("incomplete header")
+        buf += chunk
+    line, rest = buf.split(b"\n", 1)
+    if len(line) > MAX_HEADER:
+        raise RequestRejected("header too large")
+    try:
+        argv = json.loads(line.decode("utf-8")).get("argv")
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        raise RequestRejected("header is not valid JSON")
+    kind = want_stdin_for(argv)
+    payload = rest
+    if kind:
+        while True:
+            if len(payload) > MAX_STDIN:
+                raise RequestRejected("stdin is too large")
+            chunk = recv(t_all, 65536)
+            if not chunk:
+                break
+            payload += chunk
+    return argv, payload
+
+
+def frame_bytes(kind, data):
+    return kind + struct.pack(">I", len(data)) + data
 
 
 def peer_ok(sock, client_user):
@@ -103,52 +221,72 @@ def peer_ok(sock, client_user):
 def main():
     container = os.environ.get("BROKER_CONTAINER", "")
     client_user = os.environ.get("BROKER_CLIENT_USER", "")
+    hosts = parse_hosts(os.environ.get("BROKER_MONGO_HOSTS", ""))
+    rs = os.environ.get("BROKER_MONGO_RS", "")
     docker = os.environ.get("BROKER_DOCKER", "/usr/bin/docker")
-    timeout = int(os.environ.get("BROKER_TIMEOUT_SECONDS", "28800"))
+    exec_timeout = _int_env("BROKER_TIMEOUT_SECONDS", 28800, 1, 172800)
+    header_timeout = _int_env("BROKER_HEADER_TIMEOUT_SECONDS", HEADER_TIMEOUT, 1, 60)
+    deadline_s = _int_env("BROKER_REQUEST_DEADLINE_SECONDS", REQUEST_DEADLINE, 1, 300)
+    send_timeout = _int_env("BROKER_SEND_TIMEOUT_SECONDS", SEND_TIMEOUT, 1, 600)
     conn = socket.socket(fileno=os.dup(0))
-    rfile, wfile = conn.makefile("rb", buffering=0), conn.makefile("wb", buffering=0)
 
     def deny(msg):
-        sys.stderr.write("broker denied: %s\n" % msg)  # journald
-        frame(wfile, b"E", ("denied: %s\n" % msg).encode())
-        frame(wfile, b"X", str(DENY).encode())
-        sys.exit(0)
+        sys.stderr.write("broker denied: %s\n" % msg)  # journald only; never includes request content
+        try:
+            conn.settimeout(2)
+            conn.sendall(frame_bytes(b"E", ("denied: %s\n" % msg).encode()) + frame_bytes(b"X", str(DENY).encode()))
+        except OSError:
+            pass
+        try:
+            conn.close()
+        finally:
+            sys.exit(0)
 
-    if not container or not client_user:
+    if not container or not client_user or hosts is None or not _RS.match(rs):
         deny("broker is not configured")
     if not peer_ok(conn, client_user):
         deny("peer is not the authorised backup user")
-    header = b""
-    while not header.endswith(b"\n"):
-        ch = rfile.read(1)
-        if not ch or len(header) >= MAX_HEADER:
-            deny("bad or oversized header")
-        header += ch
+    holder = {}
+
+    def want(argv):
+        ok = allowed(argv, container)
+        holder["ok"] = ok
+        if ok is None:
+            raise RequestRejected("command is not on the allowlist for this environment")
+        return ok[1]
+
     try:
-        argv = json.loads(header.decode("utf-8")).get("argv")
-    except (ValueError, AttributeError, UnicodeDecodeError):
-        deny("header is not valid JSON")
-    ok = allowed(argv, container)
-    if ok is None:
-        deny("command is not on the allowlist for this environment")
-    dargs, stdin_kind, suppress = ok
-    payload = b""
-    if stdin_kind:
-        while True:  # the whole stdin (bounded) is validated BEFORE docker is started
-            block = rfile.read(65536)
-            if not block:
-                break
-            payload += block
-            if len(payload) > MAX_STDIN:
-                deny("stdin is too large")
-        if not stdin_ok(stdin_kind, payload):
-            deny("stdin does not match the fixed template for this command")
-    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "BROKER_VIA": "broker"}  # nothing from the client; no DOCKER_HOST/DOCKER_CONFIG
+        argv, payload = read_request(conn, header_timeout, deadline_s, want)
+    except RequestRejected as exc:
+        deny(str(exc))
+    dargs, stdin_kind, suppress = holder["ok"]
+    if stdin_kind and not stdin_ok(stdin_kind, payload, hosts, rs):
+        deny("stdin does not match the fixed template or the allowed MongoDB destination")
+    # Docker gets a fixed, minimal environment: fixed socket, default context, no client value, no config directory.
+    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "BROKER_VIA": "broker", "DOCKER_HOST": "unix:///var/run/docker.sock",
+           "DOCKER_CONTEXT": "default", "DOCKER_CONFIG": "/nonexistent-docker-config", "HOME": "/nonexistent"}
     p = subprocess.Popen([docker] + dargs, stdin=subprocess.PIPE if stdin_kind else subprocess.DEVNULL, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, env=env, start_new_session=True)
-    timer = threading.Timer(timeout, lambda: os.killpg(p.pid, signal.SIGKILL))
+    killed = threading.Event()
+
+    def kill():
+        killed.set()
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+
+    timer = threading.Timer(exec_timeout, kill)
     timer.start()
+    conn.settimeout(send_timeout)
     lock = threading.Lock()
+
+    def send(data):
+        with lock:
+            try:
+                conn.sendall(data)
+            except OSError:  # client vanished or stalled longer than SEND_TIMEOUT: stop the command
+                kill()
 
     def pump_in():
         try:
@@ -164,8 +302,7 @@ def main():
     def pump_out(stream, kind, drop):
         for block in iter(lambda: stream.read(65536), b""):
             if not drop:
-                with lock:
-                    frame(wfile, kind, block)
+                send(frame_bytes(kind, block))
 
     ts = [threading.Thread(target=pump_out, args=(p.stdout, b"O", suppress)), threading.Thread(target=pump_out, args=(p.stderr, b"E", False))]
     if stdin_kind:
@@ -177,7 +314,8 @@ def main():
     for t in ts[:2]:
         t.join(30)
     timer.cancel()
-    frame(wfile, b"X", str(128 + (-rc) if rc < 0 else rc).encode())
+    send(frame_bytes(b"X", str(128 + (-rc) if rc < 0 else rc).encode()))
+    conn.close()
 
 
 if __name__ == "__main__":

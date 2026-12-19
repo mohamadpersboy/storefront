@@ -221,3 +221,6 @@ Systemd Service و Timer روزانه برای هر Environment جدا باشد.
 - تست Upload/Verify/Retry هر مقصد مستقل و Idempotent باشد.
 - تست Retention فقط در Dry-run و Fixtureهای آزمایشی انجام شود تا مجوز فعال‌سازی واقعی صادر شود.
 - Restore واقعی فقط در مرحله مجاز و روی MongoDB ایزوله اجرا شود.
+
+## 10.3.1 — مقصد Mongo در Broker
+در حالت `BACKUP_DOCKER_MODE=broker` مقدار `MONGO_HOSTS` و `MONGO_RS` در `backup-<env>.env` **باید دقیقاً** با `BROKER_MONGO_HOSTS` و `BROKER_MONGO_RS` در Unit `storefront-backup-broker-<env>@.service` یکی باشد؛ Broker هر URI دیگری را رد می‌کند. Production و Staging باید مقصد متفاوت داشته باشند (تست ایستا). نمونه‌های `examples/backup-<env>.env.example` مقدار پیش‌فرض متفاوت دارند و باید با واقعیت Compose تطبیق داده شوند (NOT VERIFIED).

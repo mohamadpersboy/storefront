@@ -4,7 +4,7 @@ name: CI (migration)
 # every check passes, and the pushed image is the exact one that was scanned.
 #   quality      : eslint, typecheck, vitest, next build, secret scan
 #   integration  : real MongoDB (single-node replica set) tests
-#   backup-local : synthetic encrypted backup tests (fake Docker; no VPS/production data)
+#   backup-local : synthetic backup/backupctl/Docker-broker tests (fake Docker; no VPS/production data)
 #   image        : docker build -> Trivy -> runtime smoke test -> push (tag = full SHA)
 # The VPS pulls ghcr.io/<repo>:<sha>. There is no `latest` tag.
 on:
@@ -110,15 +110,38 @@ jobs:
         run: python3 scripts/ci/test-summary.py /tmp/cart.json cart-integration
 
   backup-local:
-    # Phase 10.1: exercises only synthetic data and a fake Docker CLI; never connects to a real MongoDB.
+    # Phase 10.1 + 10.2 + 10.3 + 10.3.1: synthetic data only (fake Docker/curl, ephemeral GPG keys, rclone against LOCAL-DISK remotes).
+    # No Credential, no VPS, no Production, no external service. A failing test here blocks the `image` job (it `needs` this job).
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Synthetic encrypted backup tests (fake Docker + ephemeral GPG key)
+          fetch-depth: 0 # the 10.1.5-core-unchanged test needs the base commit
+      - name: Install test tools (rclone 1.68.2 pinned by SHA-256; gnupg, shellcheck, unzip from Ubuntu)
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gnupg shellcheck unzip
+          curl -fsSL -o /tmp/rclone.zip https://github.com/rclone/rclone/releases/download/v1.68.2/rclone-v1.68.2-linux-amd64.zip
+          echo "0e6fa18051e67fc600d803a2dcb10ddedb092247fc6eee61be97f64ec080a13c  /tmp/rclone.zip" | sha256sum -c -
+          unzip -q /tmp/rclone.zip -d /tmp/rclone-x
+          sudo install -m 0755 /tmp/rclone-x/rclone-v1.68.2-linux-amd64/rclone /usr/local/bin/rclone
+          rclone version | head -1
+          python3 --version; gpg --version | head -1; shellcheck --version | sed -n 2p
+      - name: Synthetic encrypted backup tests 10.1.5 (fake Docker + ephemeral GPG key)
         run: bash scripts/backup/test-backup-mongo.sh
+      - name: backupctl, config, retention, restore, Docker broker (URI policy, slow-client DoS) tests
+        run: |
+          set -o pipefail
+          bash scripts/backup/test/run-tests.sh 2>&1 | tee /tmp/backup-tests.log
+          grep -E "^Ran [0-9]+ tests" /tmp/backup-tests.log
+          # the broker suites must really have run, not been skipped or silently dropped
+          for t in test_broker_uri test_broker_dos test_broker test_retention test_restore test_static; do
+            grep -q "($t\." /tmp/backup-tests.log || { echo "MISSING TEST MODULE: $t"; exit 1; }
+          done
+          grep -E "\.\.\. skipped" /tmp/backup-tests.log || echo "no skipped tests"
 
   mongo-compose:
     # Phase 6: the REAL docker-compose.mongo.yml (auth + keyFile + rs0, internal network) on a real Docker daemon, Node 24.

@@ -216,7 +216,7 @@ def example_text(env=None):
         lines += ["# backup.env.example - shared, NON-SECRET settings for backupctl.sh (Phase 10.2).",
                   "# Install as /etc/storefront/backup.env (root:root 0644). Generated from scripts/backup/config-schema.tsv.",
                   "# NEVER put passwords, keys or tokens here. Credentials live in a private file or a systemd credential.", ""]
-        per_env = {"BACKUP_ENVIRONMENT", "MONGO_CONTAINER", "BACKUP_BASE_DIR", "GNUPGHOME", "PARSPACK_PREFIX", "GDRIVE_PREFIX", "BACKUP_SECRETS_FILE", "BACKUP_RESTORE_CONTAINER"}
+        per_env = {"BACKUP_ENVIRONMENT", "MONGO_CONTAINER", "BACKUP_BASE_DIR", "GNUPGHOME", "MONGO_HOSTS", "PARSPACK_PREFIX", "GDRIVE_PREFIX", "BACKUP_SECRETS_FILE", "BACKUP_RESTORE_CONTAINER"}
         for g in shared_groups:
             items = [v for v in schema if v.group == g and v.name not in per_env]
             if not items:
@@ -228,7 +228,7 @@ def example_text(env=None):
         lines += ["# backup-%s.env.example - settings that differ per environment (%s)." % (env, env),
                   "# Install as /etc/storefront/backup-%s.env (root:root 0644). Values below are PLACEHOLDERS, not real settings." % env, ""]
         cont = "storefront-mongo" if env == "production" else "staging-mongo"
-        vals = {"BACKUP_ENVIRONMENT": env, "MONGO_CONTAINER": cont,
+        vals = {"BACKUP_ENVIRONMENT": env, "MONGO_CONTAINER": cont, "MONGO_HOSTS": cont + ":27017",
                 "BACKUP_BASE_DIR": "/opt/storefront/backups" if env == "production" else "/opt/storefront-staging/backups",
                 "GNUPGHOME": "/opt/storefront/backup-gnupg" if env == "production" else "/opt/storefront-staging/backup-gnupg",
                 "PARSPACK_PREFIX": "storefront-backups", "GDRIVE_PREFIX": "storefront-backups",
