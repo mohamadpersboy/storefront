@@ -8,37 +8,24 @@
 
 هدف، حذف تنظیمات پراکنده و اجرای دستی زنجیره Backup است. یک Entry Point عملیاتی واحد باید تمام فرمان‌های روزمره را ارائه کند و تنظیمات رفتاری از EnvironmentFile خوانده شوند.
 
-ساختار پیشنهادی:
+ساختار **واقعی** (پیاده‌سازی 10.2، منطبق با کد Repository):
 
 ```text
 scripts/backup/
-  backupctl.sh                 # تنها Entry Point عملیاتی
-  lib/
-    config.sh
-    mongo.sh
-    encryption-gpg.sh
-    manifest.sh
-    remote-parspack.sh
-    remote-gdrive.sh
-    retry.sh
-    images.sh
-    config-archive.sh
-    retention.sh
-    verify.sh
-    restore.sh
-    alert.sh
-    process-safety.sh
-    scan-workdir.py
-  test/
-  examples/
-    backup.env.example
-
+  backupctl.sh                 # تنها Entry Point عملیاتی (Bash؛ فقط اعتماد به فایل‌ها را بررسی و Python را اجرا می‌کند)
+  bkmain.py                    # پیاده‌سازی فرمان‌ها
+  bk/                          # ماژول‌ها: config, state, remote, dbbackup, configarchive, images, retention, restore, alert, util
+  config-schema.tsv            # تنها منبع حقیقت متغیرها (نام، نوع، الزام، پیش‌فرض، گروه، توضیح، نکته امنیتی)
+  examples/                    # backup.env.example و نمونه‌های production/staging (تولیدشده از schema)
+  backup-mongo.sh              # هسته 10.1.5 (بدون تغییر)  + lib/process-safety.sh + lib/scan-workdir.py + verify-local-backup.sh
+  test/                        # تست‌های 10.2 (run-tests.sh)؛ تست 10.1.5: test-backup-mongo.sh
 deploy/systemd/
-  storefront-backup@.service
-  storefront-backup@.timer
+  storefront-backupctl-{production,staging}.{service,timer}         # Job روزانه
+  storefront-backupctl-watch-{production,staging}.{service,timer}   # Retry سررسیدشده و هشدارها (ساعتی)
+docs/PHASE10-BACKUP-ENV-REFERENCE.md   # جدول کامل متغیرها (تولیدشده؛ تست آن را با کد مقایسه می‌کند)
 ```
 
-این نام‌ها پیشنهادی‌اند؛ پیش از تغییر باید با ساختار واقعی Repo و VPS تطبیق داده شوند. اسکریپت فعلی `backup-mongo.sh` و تست‌های امنیتی آن باید حفظ و در صورت نیاز به‌صورت مرحله‌ای به ماژول تبدیل شوند؛ نه اینکه کنترل‌های اثبات‌شده حذف شوند.
+`backup-mongo.sh` دست‌نخورده ماند و `backupctl.sh backup` آن را به‌عنوان زیرفرایند اجرا می‌کند؛ بنابراین همه کنترل‌های 10.1.5 (Process Safety، Lock، Trust Anchor، نبود کلید خصوصی، رمزنگاری Stream) حفظ شده‌اند. نام Unitها عمداً با `storefront-backup-staging.service` موجود روی VPS تداخل ندارد.
 
 ## 2. فرمان‌های Entry Point
 
@@ -57,6 +44,12 @@ deploy/systemd/
 | `retention --dry-run` | فقط نمایش مواردی که طبق سیاست واجد شرایط حذف‌اند |
 | `retention --apply` | حذف کنترل‌شده؛ فقط با Enable و مجوز جداگانه و پس از Restore موفق |
 | `restore` | بازیابی دستی فقط روی Target ایزوله؛ هرگز از Timer فراخوانی نشود |
+| `run` | کل Job روزانه: Preflight، Dump، Verify محلی، Upload هر دو مقصد، Retry، تصاویر (اگر Enable)، هشدارها |
+| `watch` | فقط Retry سررسیدشده و ارزیابی هشدارها (Timer ساعتی) |
+| `setup --output-dir DIR` | ساخت الگوی فایل‌های تنظیمات و Credential با مقدار `CHANGE_ME` در مسیر دلخواه؛ هرگز Overwrite یا نصب نمی‌کند |
+| `schema [--markdown|--example ENV]` | چاپ قرارداد متغیرها و تولید نمونه‌ها و مستند مرجع |
+| `stats --container C --output F` | تولید Baseline شمارش/Index برای مقایسه در Restore |
+| `retention --register-proof REPORT` | ثبت گزارش Restore موفق (PASS کامل با Baseline) به‌عنوان شرط Retention |
 
 تست‌ها و ابزارهای توسعه می‌توانند فایل‌های جداگانه داشته باشند؛ منظور از Entry Point واحد، حذف نیاز به اجرای دستی چندین اسکریپت عملیاتی در استفاده روزمره است.
 
@@ -97,6 +90,9 @@ deploy/systemd/
 - هرگونه حذف از منبع تصاویر، Restore روی داده زنده، تغییر دسترسی‌ها یا تغییر سرویس‌های Production.
 
 ## 4. قرارداد EnvironmentFile
+
+> **منبع حقیقت:** `scripts/backup/config-schema.tsv` و جدول تولیدشده `PHASE10-BACKUP-ENV-REFERENCE.md`. جدول‌های زیر توضیح مفهومی‌اند؛ متغیرهای افزوده‌شده در 10.2: `GDRIVE_PREFIX`، `PARSPACK_MAX_REQUESTS_PER_MINUTE`، `BACKUP_DUMP_TIMEOUT_SECONDS`، `BACKUP_QUEUE_MAX_ENTRIES`، `BACKUP_ALERT_COOLDOWN_MINUTES`، `IMAGE_DB_NAME`، `IMAGE_DOWNLOAD_TIMEOUT_SECONDS`، `BACKUP_IMAGES_RETENTION_GRACE_DAYS`، `BACKUP_RESTORE_GNUPGHOME`، `BACKUP_RESTORE_CONTAINER`.
+> قواعد بارگذاری: فایل‌ها Parse می‌شوند (نه Execute)، مالک root یا کاربر سرویس و غیرقابل‌نوشتن برای group/other، بدون Symlink، بدون `$` یا Backtick، کلید ناشناخته یا شبیه Secret (`PASSWORD/SECRET/TOKEN/ACCESS_KEY`) رد می‌شود، و اگر یک کلید در Environment فرایند و فایل مقدار متفاوت داشته باشد خطا می‌دهد (اولویت مبهم وجود ندارد). `ENVIRONMENT` قدیمی به‌عنوان نام مستعار `BACKUP_ENVIRONMENT` پذیرفته می‌شود؛ `BACKUP_SECRETS_FILE` سازگار می‌ماند و در نبود آن Credential سیستمی `backup-secrets` استفاده می‌شود.
 
 تنظیمات غیرمحرمانه باید از یک فایل مرکزی مورداعتماد خوانده شوند؛ برای مثال:
 

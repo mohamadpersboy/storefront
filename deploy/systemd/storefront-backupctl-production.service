@@ -1,0 +1,34 @@
+[Unit]
+Description=Storefront backup job (production): dump, encrypt, upload to both destinations, retry sweep
+Documentation=file:///opt/storefront/repo/docs/PHASE10-BACKUP-AUTOMATION-CONFIG.md
+After=docker.service network-online.target storefront-backup-broker-production.socket
+Wants=network-online.target
+Requires=storefront-backup-broker-production.socket
+# Never started by Restore, Retention --apply or any other timer. Restore is manual and isolated only.
+
+[Service]
+Type=oneshot
+User=storefront-backup
+Group=storefront-backup
+# Non-secret settings: central EnvironmentFiles (the backup script also parses them itself; equal values never conflict).
+Environment=BACKUP_ENVIRONMENT=production
+Environment=BACKUP_CONFIG_DIR=/etc/storefront
+Environment=BACKUP_DOCKER_MODE=broker
+EnvironmentFile=-/etc/storefront/backup.env
+EnvironmentFile=-/etc/storefront/backup-production.env
+# Secrets: systemd credentials (private, per-run). Source files are root-owned 0600 under /etc/storefront/credentials.
+LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-production.env
+ExecStart=/opt/storefront/backup-tools/backupctl.sh run
+TimeoutStartSec=8h
+Nice=10
+IOSchedulingClass=idle
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=-/opt/storefront/backups -/opt/storefront-staging/backups
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077

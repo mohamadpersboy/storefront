@@ -61,3 +61,11 @@ Hook نمونه موجود: `deploy/alert-hook.example.sh`. این Hook به‌�
 ## تنظیمات محیطی
 
 نام و مقدار پیش‌فرض متغیرها در `PHASE10-BACKUP-AUTOMATION-CONFIG.md` تعریف می‌شود. در کد مقدارهای عملیاتی پراکنده یا تکراری hard-code نشوند. Retention باید با `BACKUP_RETENTION_ENABLED=0` پیش‌فرض خاموش باشد تا پس از Restore موفق و تأیید جداگانه فعال شود.
+
+## پیاده‌سازی 10.2 (کد؛ اجرای واقعی NOT VERIFIED)
+
+- `backupctl.sh retention` پیش‌فرض Dry-run است. `--apply` فقط وقتی کار می‌کند که `BACKUP_RETENTION_ENABLED=1` باشد **و** گزارش Restore با PASS کامل (Baseline مقایسه‌شده) با `retention --register-proof` ثبت شده باشد.
+- Stop file: وجود `<BACKUP_BASE_DIR>/state/<env>-retention.stop` حذف را قطع می‌کند. هر حذف قبل و بعد در `audit/<env>/retention-*.jsonl` ثبت می‌شود.
+- قبل از حذف در یک مقصد، نسخه‌های نگه‌داشته‌شده در همان مقصد از نظر وجود و اندازه اثبات می‌شوند؛ هر تردید فقط همان مقصد را می‌بندد و هشدار می‌دهد.
+- Retention تصاویر فقط **Dry-run** (`images_plan`) پیاده شده است؛ `--apply` برای تصاویر عمداً پیاده‌سازی نشده (NOT IMPLEMENTED). Job روزانه هیچ فایلی را از ParsPack یا آرشیو تصاویر حذف نمی‌کند.
+- هشدارها: `backup-failed`، `backup-upload-failed`، `backup-partial`، `backup-missing`، `backup-queue`، `backup-disk`، `backup-images`، `backup-config`، `backup-retention` از Hook موجود با Cooldown (`BACKUP_ALERT_COOLDOWN_MINUTES`). فعال‌سازی SMS در خود Hook و با تأیید هزینه است؛ این کد هرگز SMS را فعال نمی‌کند.

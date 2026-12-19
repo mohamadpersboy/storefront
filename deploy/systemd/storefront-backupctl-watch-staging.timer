@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly storefront backup watch (staging)
+
+[Timer]
+OnCalendar=*-*-* *:47:00 UTC
+RandomizedDelaySec=120
+Persistent=no
+Unit=storefront-backupctl-watch-staging.service
+
+[Install]
+WantedBy=timers.target

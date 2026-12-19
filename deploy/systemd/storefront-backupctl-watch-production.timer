@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly storefront backup watch (production)
+
+[Timer]
+OnCalendar=*-*-* *:17:00 UTC
+RandomizedDelaySec=120
+Persistent=no
+Unit=storefront-backupctl-watch-production.service
+
+[Install]
+WantedBy=timers.target

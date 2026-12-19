@@ -1,0 +1,13 @@
+[Unit]
+Description=Daily storefront backup (production), UTC
+
+[Timer]
+# UTC on purpose: backup ids and retention days are UTC. Persistent=yes runs a missed job after downtime.
+OnCalendar=*-*-* 02:40:00 UTC
+RandomizedDelaySec=300
+Persistent=yes
+AccuracySec=30s
+Unit=storefront-backupctl-production.service
+
+[Install]
+WantedBy=timers.target

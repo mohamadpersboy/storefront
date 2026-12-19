@@ -1,0 +1,38 @@
+[Unit]
+Description=Storefront backup Docker broker (production), one instance per connection
+Documentation=file:///opt/storefront/repo/docs/PHASE10-DOCKER-ACCESS-BROKER.md
+After=docker.service
+Requires=docker.service
+
+[Service]
+# Root only because /var/run/docker.sock is root-owned. The program accepts four exact commands for ONE container
+# (named here, not by the client) and validates stdin against fixed templates. See docs/PHASE10-DOCKER-ACCESS-BROKER.md.
+User=root
+Environment=BROKER_CONTAINER=storefront-mongo
+Environment=BROKER_CLIENT_USER=storefront-backup
+Environment=BROKER_TIMEOUT_SECONDS=28800
+ExecStart=/usr/bin/python3 /opt/storefront/backup-tools/broker/docker-broker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+CapabilityBoundingSet=
+UMask=0077
+TimeoutStartSec=8h

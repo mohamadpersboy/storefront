@@ -25,6 +25,24 @@
 | هشدار عملیاتی Backup | **NOT VERIFIED** | Hook نمونه موجود است؛ اتصال واقعی کانال و هشدارهای Backup اثبات نشده‌اند. |
 | بازیابی کلید خصوصی | **NOT VERIFIED** | کلید خصوصی باید خارج از VPS بماند؛ تمرین بازیابی و رمزگشایی Backup واقعی هنوز اثبات نشده است. |
 
+## وضعیت پیاده‌سازی 10.2 (Repository) — جدا از وضعیت VPS
+
+ستون‌ها: **کد** = در Repository هست؛ **تست** = تست Synthetic (Docker/curl ساختگی، GPG موقت، rclone واقعی با Backend محلی)؛ **VPS/واقعی** = هیچ‌چیز از این بخش روی VPS اجرا نشده است.
+
+| قابلیت | کد | تست محلی | VPS / سرویس واقعی |
+|---|---|---|---|
+| `backupctl.sh` + فرمان‌ها | بله | VERIFIED (Synthetic) | NOT VERIFIED |
+| Upload مستقل ParsPack S3 / Google Drive، Verify مستقل، `--immutable` | بله | VERIFIED با rclone واقعی روی Backend محلی (نه S3/Drive واقعی) | NOT VERIFIED |
+| وضعیت PENDING/PARTIAL/SUCCESS/FAILED + صف Retry پایدار با Backoff | بله | VERIFIED (Synthetic) | NOT VERIFIED |
+| رعایت سقف ۳۰۰ درخواست/دقیقه ParsPack (`--tpslimit`، پیش‌فرض ۱۲۰/دقیقه) | بله | فقط اعتبارسنجی مقدار؛ رفتار واقعی سقف اندازه‌گیری نشده | NOT VERIFIED |
+| Backup تنظیمات (Allowlist، رمزنگاری در حافظه) | بله | VERIFIED (Synthetic) | NOT VERIFIED (دسترسی خواندن فایل‌های root برای کاربر سرویس تأیید نشده) |
+| Backup تصاویر → Google Drive (Append-only، Tombstone، Retry) | بله | VERIFIED (Synthetic؛ curl و Mongo ساختگی) | NOT VERIFIED؛ تشخیص فایل یتیم روی ParsPack: NOT IMPLEMENTED |
+| Retention 7/4/3 (Dry-run، Guardها، Audit، Stop file) | بله (دیتابیس)؛ تصاویر فقط Dry-run | VERIFIED (Synthetic) | NOT VERIFIED؛ پیش‌فرض خاموش |
+| Restore ایزوله + Guard + SHA قبل از رمزگشایی | بله | VERIFIED (Synthetic؛ mongorestore ساختگی) | NOT VERIFIED (Restore واقعی انجام نشده) |
+| Unitهای Systemd (۸ فایل) | بله | بررسی ایستا و `systemd-analyze calendar` | نصب نشده، فعال نشده |
+| هشدار از طریق Hook موجود | بله | VERIFIED با Hook ساختگی | SMS: NOT VERIFIED و غیرفعال |
+| بازیابی کلید خصوصی و Backup واقعی Production | — | — | NOT VERIFIED |
+
 ## قرارداد وضعیت
 
 - `LOCAL_COMPLETE`: Dump و رمزنگاری محلی و فایل‌های متادیتا کامل شده‌اند؛ **به معنی Backup کامل نیست**.

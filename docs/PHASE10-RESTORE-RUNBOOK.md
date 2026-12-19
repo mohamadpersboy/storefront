@@ -38,6 +38,15 @@
 - قبل از هر نوشتن، Preflight مقصد ایزوله را اثبات کند؛ در ابهام Fail closed.
 - خروجی نهایی PASS فقط پس از اعتبارسنجی داده و Indexها مجاز است؛ Exit Code کانتینر MongoDB به‌تنهایی کافی نیست.
 
+## پیاده‌سازی 10.2 (کد، تست Synthetic؛ اجرای واقعی NOT VERIFIED)
+
+`backupctl.sh restore --backup-id ID --from parspack|gdrive [--baseline F] [--verify-images N] [--report R]` با این رفتار:
+- Target فقط `BACKUP_RESTORE_CONTAINER` (نام `restore-*`، بدون واژه staging/production/prod/live، برچسب `com.storefront.restore-target=isolated`، بدون Port منتشرشده، بدون Network/Volume مشترک با Container زنده، **خالی**).
+- Artifact از مقصد خارجی دریافت می‌شود؛ SHA-256 پیش از رمزگشایی با `SHA256SUMS` و Manifest مقایسه می‌شود.
+- رمزگشایی با Keyring جدا (`BACKUP_RESTORE_GNUPGHOME`، باید با `GNUPGHOME` فرق کند) و **مستقیم در Pipe** به `mongorestore --archive --gzip --oplogReplay` (فایل متن‌ساده روی دیسک نیست؛ `--drop` در کد وجود ندارد).
+- اعتبارسنجی: وجود Databaseهای Inventory، `_id_` Index و خواندن نمونه سند در هر Collection؛ با `--baseline` مقایسه دقیق شمارش و نام Indexها. بدون Baseline نتیجه `PASS_STRUCTURAL` است و برای Retention کافی نیست.
+- Baseline را با `backupctl.sh stats --container <staging-mongo> --output baseline.json` (فقط‌خواندنی) درست پیش از Backup بساز؛ تفاوت‌های ناشی از نوشتن هم‌زمان باید ارزیابی شوند.
+
 ## معیار پذیرش
 
 Restore از Backup دانلودشده از یک مقصد خارجی، با کلید بازیابی مستقل، روی MongoDB ایزوله انجام شود؛ شمارش‌ها، Indexها، نمونه اسناد و تصاویر تطبیق داده شوند و تست‌های لازم پاس شوند. تا آن زمان وضعیت Restore و کل Phase 10 **NOT VERIFIED** است.
