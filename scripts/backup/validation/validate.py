@@ -176,7 +176,7 @@ def write_envs(d, overrides):
 def setup():
     guard()
     os.makedirs(S, exist_ok=True); os.chmod(S, 0o755)
-    sec = {"seed_pw": secrets.token_hex(12), "backup_pw": secrets.token_hex(12), "sentinel": "SENTINEL-" + secrets.token_hex(8)}
+    sec = {"seed_pw": secrets.token_hex(12), "backup_pw": secrets.token_hex(12), "prod_backup_pw": secrets.token_hex(12), "sentinel": "SENTINEL-" + secrets.token_hex(8)}
     json.dump(sec, open(S + "/secrets.json", "w")); os.chmod(S + "/secrets.json", 0o600)
     load_secrets()
     sh(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--user-group", SVC])
@@ -220,6 +220,8 @@ def setup():
     write_envs("/etc/storefront", {})
     cred = "/etc/storefront/credentials/backup-mongo-staging.env"
     open(cred, "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["backup_pw"]); os.chmod(cred, 0o600)
+    prod_cred = "/etc/storefront/credentials/backup-mongo-production.env"
+    open(prod_cred, "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["prod_backup_pw"]); os.chmod(prod_cred, 0o600)
     # docker side: two isolated networks, two real single-node replica sets
     for n in ("bkv-stg", "bkv-prd", "bkv-restore"):
         sh(["docker", "network", "create", n])
@@ -349,6 +351,9 @@ def group_A():
     # as a verified cross-environment isolation finding, not as a passing security control.
     rec("A14-shared-uid-can-reach-production-broker", "VERIFIED" if p.returncode == 0 else "NOT VERIFIED",
         "request made as UID %s (Staging service identity) to Production socket: rc=%s; both service units and both sockets currently use storefront-backup. This proves socket-level cross-environment access." % (pwd.getpwnam(SVC).pw_uid, p.returncode))
+    p_fs = sh(["sh", "-c", "test -r /etc/storefront/rclone.conf && test -w /opt/storefront/backups && touch /opt/storefront/backups/.staging-cross-env-probe && rm -f /opt/storefront/backups/.staging-cross-env-probe"], user=SVC)
+    rec("A15-shared-uid-can-read-shared-rclone-config-and-write-production-backup-dir", "VERIFIED" if p_fs.returncode == 0 else "NOT VERIFIED",
+        "same service UID can read /etc/storefront/rclone.conf and write /opt/storefront/backups: rc=%s; both backupctl units also grant ReadWritePaths to both environment backup directories." % p_fs.returncode)
     # docker context / endpoint control by client
     sh(["docker", "context", "create", "evil", "--docker", "host=tcp://127.0.0.1:1"]); sh(["docker", "context", "use", "evil"])
     p = shim(["exec", STG, "mongodump", "--version"], env={"DOCKER_HOST": "tcp://127.0.0.1:1", "DOCKER_CONTEXT": "evil", "DOCKER_CONFIG": "/tmp/evil"})
@@ -417,7 +422,10 @@ def group_B():
     sock_unit = STG_UNIT + ".socket"
     p = sh(["systemd-analyze", "verify", "/etc/systemd/system/%s.socket" % STG_UNIT, "/etc/systemd/system/%s@.service" % STG_UNIT])
     msgs = [l for l in (out(p) + "\n" + err(p)).splitlines() if l.strip()]
-    check("B1-systemd-analyze-verify-no-errors", p.returncode == 0 and not any(re.search(r"Unknown key|Invalid|Failed to|error", l, re.I) for l in msgs), "rc=%s msgs=%s" % (p.returncode, msgs[:3]))
+    # Ubuntu 22.04 may print warnings from unrelated vendor units (e.g. snapd) while
+    # verifying our units. Only diagnostics naming the Broker units are in scope.
+    relevant = [l for l in msgs if "storefront-backup-broker-" in l]
+    check("B1-systemd-analyze-verify-no-broker-unit-errors", p.returncode == 0 and not any(re.search(r"Unknown key|Invalid|Failed to|error", l, re.I) for l in relevant), "rc=%s relevant=%s unrelated_warnings=%s" % (p.returncode, relevant[:3], len(msgs)-len(relevant)))
     sp = out(sh(["systemctl", "show", sock_unit, "-p", "Accept", "-p", "MaxConnections", "-p", "SocketMode", "-p", "SocketUser", "-p", "ActiveState", "-p", "TriggerLimitIntervalUSec", "-p", "TriggerLimitBurst"])).replace("\n", " ")
     check("B2-socket-properties-accepted-by-systemd", all(x in sp for x in ("Accept=yes", "MaxConnections=4", "SocketMode=0600", "SocketUser=" + SVC, "ActiveState=active")), sp)
     h = Hold(2, 20)
@@ -474,7 +482,24 @@ def group_B():
     st = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"])); res_ = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
     tripped = st != "active"
     rec("B10-trigger-limit-parallel-burst-960-connections", "FAIL" if tripped else "VERIFIED", "connected/failed/seconds/rate=%s | socket ActiveState=%s Result=%s (TriggerLimitBurst=200 per 2s; a non-active socket would let a compromised backup user stop all backups until reset)" % (out(pb_), st, res_))
+    # Test-only mitigation experiment on this disposable VM: disable systemd's socket trigger rate
+    # limiter while retaining MaxConnections=4. This does NOT modify repository Unit files.
     sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "start", sock_unit]); wait_instances(0, 20)
+    dropdir = "/etc/systemd/system/%s.d" % sock_unit
+    os.makedirs(dropdir, exist_ok=True)
+    dropin = dropdir + "/90-bkv-trigger-limit-validation.conf"
+    open(dropin, "w").write("[Socket]\nTriggerLimitIntervalSec=0\n")
+    sh(["systemctl", "daemon-reload"])
+    verify_override = sh(["systemd-analyze", "verify", "/etc/systemd/system/%s.socket" % STG_UNIT, "/etc/systemd/system/%s@.service" % STG_UNIT])
+    sh(["systemctl", "restart", sock_unit])
+    p_override = sh(["python3", "-c", burst], user=SVC, timeout=90)
+    time.sleep(2)
+    st_override = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"]))
+    res_override = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
+    rec("B10b-test-only-trigger-limit-disabled-MaxConnections-retained",
+        "VERIFIED" if verify_override.returncode == 0 and st_override == "active" and res_override == "success" else "FAIL",
+        "test-only TriggerLimitIntervalSec=0; MaxConnections remains 4; burst=%s; socket=%s result=%s verify_rc=%s" % (out(p_override), st_override, res_override, verify_override.returncode))
+    sh(["rm", "-f", dropin]); sh(["systemctl", "daemon-reload"]); sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "restart", sock_unit]); wait_instances(0, 20)
     t_rec = time.time(); first = shim(["exec", STG, "mongodump", "--version"]); pb = first; tries = 1
     while pb.returncode != 0 and time.time() - t_rec < 40:
         time.sleep(2); pb = shim(["exec", STG, "mongodump", "--version"]); tries += 1
@@ -754,7 +779,7 @@ def group_F():
     base_script = INVENTORY % j(good_uri)
     reqs = []
     MONGOSH = ["exec", "-i", STG, "mongosh", "--quiet", "--nodb", "--file", "/dev/stdin"]
-    for n in range(900):
+    for n in range(1800):
         kind = rnd.choice(["hdr", "argv", "uri", "script", "bytes", "dump"])
         if kind == "hdr":
             raw = mutate(rnd, json.dumps({"argv": ["inspect", STG]})) + "\n"
@@ -778,7 +803,7 @@ def group_F():
     json.dump(reqs, open(S + "/fuzz-reqs.json", "w")); open(S + "/fuzz_client.py", "w").write(FUZZ_CLIENT); os.chmod(S + "/fuzz_client.py", 0o755); os.chmod(S + "/fuzz-reqs.json", 0o644)
     os.makedirs("/tmp/bkv-fuzz", exist_ok=True); sh(["chown", SVC, "/tmp/bkv-fuzz"])
     time.sleep(1.1); t0 = int(time.time()); started = time.time()
-    p = sh(["python3", S + "/fuzz_client.py", STG_SOCK, "10321", "75", "/tmp/bkv-fuzz/out.json", S + "/fuzz-reqs.json"], user=SVC, timeout=150)
+    p = sh(["python3", S + "/fuzz_client.py", STG_SOCK, "10321", "180", "/tmp/bkv-fuzz/out.json", S + "/fuzz-reqs.json"], user=SVC, timeout=240)
     el = time.time() - started
     res = json.load(open("/tmp/bkv-fuzz/out.json")) if os.path.exists("/tmp/bkv-fuzz/out.json") else []
     execs = exec_events(t0)
@@ -804,7 +829,7 @@ def group_F():
         if resp_denied: denied += 1
         if exp == resp_denied:
             wrong.append(r["i"])
-    check("F1-fuzz-oracle-every-request-handled-exactly-as-policy-says", len(res) >= 500 and not wrong, "sent=%d in %.0fs policy_valid=%d denied=%d mismatches=%s" % (len(res), el, expected_valid, denied, wrong[:5]))
+    check("F1-fuzz-oracle-every-request-handled-exactly-as-policy-says", len(res) >= 900 and not wrong, "seed=10321 sent=%d in %.0fs policy_valid=%d denied=%d mismatches=%s" % (len(res), el, expected_valid, denied, wrong[:5]))
     check("F2-docker-executed-only-policy-valid-requests", len(execs) == expected_exec, "docker exec_create events=%d policy-valid exec requests=%d (policy-valid total=%d incl. inspect, which creates no exec)" % (len(execs), expected_exec, expected_valid))
     st = out(sh(["systemctl", "show", STG_UNIT + ".socket", "-p", "ActiveState", "--value"]))
     check("F3-broker-socket-still-active-after-fuzz", st == "active", "socket=%s" % st)
