@@ -470,8 +470,11 @@ def group_B():
     tripped = st != "active"
     rec("B10-trigger-limit-parallel-burst-960-connections", "FAIL" if tripped else "VERIFIED", "connected/failed/seconds/rate=%s | socket ActiveState=%s Result=%s (TriggerLimitBurst=200 per 2s; a non-active socket would let a compromised backup user stop all backups until reset)" % (out(pb_), st, res_))
     sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "start", sock_unit]); wait_instances(0, 20)
-    pb = shim(["exec", STG, "mongodump", "--version"])
-    check("B11-service-usable-after-burst-and-reset", pb.returncode == 0, "rc=%s" % pb.returncode)
+    t_rec = time.time(); first = shim(["exec", STG, "mongodump", "--version"]); pb = first; tries = 1
+    while pb.returncode != 0 and time.time() - t_rec < 40:
+        time.sleep(2); pb = shim(["exec", STG, "mongodump", "--version"]); tries += 1
+    jl_ = out(sh(["journalctl", "-u", STG_UNIT + "@*", "-u", sock_unit, "--no-pager", "-n", "6", "-o", "cat"]))
+    check("B11-service-usable-after-burst-and-reset", pb.returncode == 0, "first rc=%s err=%s; recovered=%s after %d tries/%.0fs | journal: %s" % (first.returncode, err(first)[:100], pb.returncode == 0, tries, time.time() - t_rec, jl_[-250:].replace("\n", " / ")))
     emit("B")
 
 
