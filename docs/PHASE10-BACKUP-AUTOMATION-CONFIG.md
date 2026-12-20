@@ -230,3 +230,12 @@ Systemd Service و Timer روزانه برای هر Environment جدا باشد.
 - Credential فقط برای `run`، `backup`، `images`، `preflight` و `stats` (روی منبع زنده) لازم است. `status`، `verify`، `watch`، `retry`، `upload`، `retention` بدون Credential دیتابیس کار می‌کنند.
 - `BACKUP_SECRETS_FILE` (مسیر فایل) مجاز در فایل env است؛ مقدار Secret هرگز.
 - `stats` روی دیتابیس زنده با Credential کاربر Backup (از Stdin) فقط DBهای غیرسیستمی را می‌شمارد و برای ساخت Baseline Restore استفاده می‌شود.
+
+
+## 10.3.4 — مرزبندی هویت‌های Backup
+- سرویس‌های Staging و Production نباید UID/GID مشترک داشته باشند. نام‌های تثبیت‌شده: `storefront-backup-staging` و `storefront-backup-production`.
+- `BACKUP_CONFIG_DIR` و EnvironmentFileها به دایرکتوری جداگانه هر محیط اشاره می‌کنند: `/etc/storefront/staging` و `/etc/storefront/production`.
+- هر محیط باید `rclone.conf` مختص خود با مالکیت سرویس همان محیط و mode 0600 داشته باشد؛ Credentialها و کلیدهای محیط دیگر قابل خواندن نیستند.
+- `ReadWritePaths` در Backup و Watch فقط مسیر همان محیط را مجاز می‌کند: Staging=/opt/storefront-staging/backups، Production=/opt/storefront/backups.
+- Broker Socket و `BROKER_CLIENT_USER` نیز برای هر محیط UID مستقل دارند. آزمون A14/A15 دسترسی متقاطع را باید رد کند.
+- این تنظیمات تا نصب مجاز روی VPS صرفاً قرارداد Repository هستند.

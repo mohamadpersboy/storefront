@@ -6,13 +6,13 @@ Requires=storefront-backup-broker-production.socket
 
 [Service]
 Type=oneshot
-User=storefront-backup
-Group=storefront-backup
+User=storefront-backup-production
+Group=storefront-backup-production
 Environment=BACKUP_ENVIRONMENT=production
-Environment=BACKUP_CONFIG_DIR=/etc/storefront
+Environment=BACKUP_CONFIG_DIR=/etc/storefront/production
 Environment=BACKUP_DOCKER_MODE=broker
-EnvironmentFile=-/etc/storefront/backup.env
-EnvironmentFile=-/etc/storefront/backup-production.env
+EnvironmentFile=-/etc/storefront/production/backup.env
+EnvironmentFile=-/etc/storefront/production/backup-production.env
 LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-production.env
 ExecStart=/opt/storefront/backup-tools/backupctl.sh watch
 TimeoutStartSec=4h
@@ -21,7 +21,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=-/opt/storefront/backups -/opt/storefront-staging/backups
+ReadWritePaths=-/opt/storefront/backups
 RestrictSUIDSGID=yes
 LockPersonality=yes
 UMask=0077

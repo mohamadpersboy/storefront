@@ -34,7 +34,7 @@ class BrokerBase(Base):
         self.srv.close()
         super().tearDown()
 
-    def serve(self):  # stands in for systemd socket activation (Accept=yes): one broker process per connection
+    def serve(self):  # isolated unit-test adapter for the connected-socket handler; production uses a persistent Accept=no listener
         while self.running:
             try:
                 conn, _ = self.srv.accept()

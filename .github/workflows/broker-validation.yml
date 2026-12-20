@@ -1,4 +1,4 @@
-name: Broker security & compatibility validation (Phase 10.3.3)
+name: Broker security & compatibility validation (Phase 10.3.4)
 
 # Runs the Docker access broker against REAL Docker, REAL systemd (socket activation, hardening, LoadCredential) and REAL MongoDB
 # containers with synthetic data and credentials generated at run time, on a disposable GitHub-hosted VM (discarded after the job).

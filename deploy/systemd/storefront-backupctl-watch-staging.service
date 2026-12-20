@@ -6,13 +6,13 @@ Requires=storefront-backup-broker-staging.socket
 
 [Service]
 Type=oneshot
-User=storefront-backup
-Group=storefront-backup
+User=storefront-backup-staging
+Group=storefront-backup-staging
 Environment=BACKUP_ENVIRONMENT=staging
-Environment=BACKUP_CONFIG_DIR=/etc/storefront
+Environment=BACKUP_CONFIG_DIR=/etc/storefront/staging
 Environment=BACKUP_DOCKER_MODE=broker
-EnvironmentFile=-/etc/storefront/backup.env
-EnvironmentFile=-/etc/storefront/backup-staging.env
+EnvironmentFile=-/etc/storefront/staging/backup.env
+EnvironmentFile=-/etc/storefront/staging/backup-staging.env
 LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-staging.env
 ExecStart=/opt/storefront/backup-tools/backupctl.sh watch
 TimeoutStartSec=4h
@@ -21,7 +21,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=-/opt/storefront/backups -/opt/storefront-staging/backups
+ReadWritePaths=-/opt/storefront-staging/backups
 RestrictSUIDSGID=yes
 LockPersonality=yes
 UMask=0077

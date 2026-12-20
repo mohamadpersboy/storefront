@@ -221,7 +221,7 @@ def peer_ok(sock, client_user):
 def _deny(conn, msg):
     try:
         conn.settimeout(2)
-        conn.sendall(frame_bytes(b"E", ("denied: %s\\n" % msg).encode()) + frame_bytes(b"X", str(DENY).encode()))
+        conn.sendall(frame_bytes(b"E", ("denied: %s\n" % msg).encode()) + frame_bytes(b"X", str(DENY).encode()))
     except OSError:
         pass
     try:
@@ -243,7 +243,7 @@ def handle_connection(conn):
     send_timeout = _int_env("BROKER_SEND_TIMEOUT_SECONDS", SEND_TIMEOUT, 1, 600)
 
     def deny(msg):
-        sys.stderr.write("broker denied: %s\\n" % msg)
+        sys.stderr.write("broker denied: %s\n" % msg)
         _deny(conn, msg)
         raise RequestRejected(msg)
 
@@ -382,7 +382,7 @@ def serve_forever():
         except RequestRejected:
             pass
         except BaseException as exc:
-            sys.stderr.write("broker internal error: %s\\n" % type(exc).__name__)
+            sys.stderr.write("broker internal error: %s\n" % type(exc).__name__)
             _deny(conn, "internal broker error")
         finally:
             try:
@@ -408,7 +408,11 @@ def serve_forever():
                 _deny(conn, "broker is at its concurrent connection limit")
                 continue
             t = threading.Thread(target=worker, args=(conn,), daemon=True)
-            t.start()
+            try:
+                t.start()
+            except RuntimeError:
+                slots.release()
+                _deny(conn, "broker worker could not be started")
     finally:
         try:
             listener.close()
@@ -426,7 +430,10 @@ def main():
         conn = socket.socket(fileno=os.dup(0))
         if conn.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM:
             raise RuntimeError("stdin is not a connected stream socket")
-        handle_connection(conn)
+        try:
+            handle_connection(conn)
+        except RequestRejected:
+            return
     except OSError as exc:
         raise RuntimeError("broker must be started by systemd socket activation: %s" % exc)
 

@@ -11,7 +11,8 @@ import importlib.util, json, os, pwd, random, re, secrets, shutil, signal, socke
 S = "/tmp/bkv"
 REPO = os.environ.get("GITHUB_WORKSPACE") or os.getcwd()
 TOOLS = "/opt/storefront/backup-tools"
-SVC = "storefront-backup"
+SVC = "storefront-backup-staging"
+PRD_SVC = "storefront-backup-production"
 OPERATOR = "bkv-operator"
 STG_SOCK = "/run/storefront-backup-broker-staging.sock"
 PRD_SOCK = "/run/storefront-backup-broker-production.sock"
@@ -159,15 +160,22 @@ def seed(name, sec):
     assert p.returncode == 0, out(p) + err(p)
 
 
-def write_envs(d, overrides):
+def write_envs(d, overrides, environment="staging", service_user=None):
     os.makedirs(d, exist_ok=True)
+    production = environment == "production"
+    svc = service_user or (PRD_SVC if production else SVC)
+    mongo = PRD if production else STG
+    base = "/opt/storefront/backups" if production else "/opt/storefront-staging/backups"
+    gpg = "/opt/storefront/backup-gnupg" if production else "/opt/storefront-staging/backup-gnupg"
+    remote_root = VAR + ("/production" if production else "/staging")
     shared = {"PARSPACK_REMOTE": "parspack", "PARSPACK_BUCKET": "bucket", "GDRIVE_REMOTE": "gdrive", "GDRIVE_ROOT_FOLDER_ID": "1234567890abcdef",
               "BACKUP_ALERT_COOLDOWN_MINUTES": "0", "BACKUP_ALERT_HOOK": "/nonexistent-hook"}
-    per = {"BACKUP_ENVIRONMENT": "staging", "MONGO_CONTAINER": STG, "MONGO_HOSTS": STG + ":27017", "MONGO_RS": "rs0",
-           "BACKUP_BASE_DIR": "/opt/storefront-staging/backups", "GNUPGHOME": "/opt/storefront-staging/backup-gnupg",
-           "BACKUP_GPG_FINGERPRINT": open(S + "/fpr").read().strip(), "RCLONE_CONFIG": "/etc/storefront/rclone.conf", "BACKUP_DOCKER_MODE": "broker"}
+    per = {"BACKUP_ENVIRONMENT": environment, "MONGO_CONTAINER": mongo, "MONGO_HOSTS": mongo + ":27017", "MONGO_RS": "rs0",
+           "BACKUP_BASE_DIR": base, "GNUPGHOME": gpg,
+           "BACKUP_GPG_FINGERPRINT": open(S + "/fpr").read().strip(),
+           "RCLONE_CONFIG": "/etc/storefront/%s/rclone.conf" % environment, "BACKUP_DOCKER_MODE": "broker"}
     per.update(overrides)
-    for name, kv in (("backup.env", shared), ("backup-staging.env", per)):
+    for name, kv in (("backup.env", shared), ("backup-%s.env" % environment, per)):
         with open(os.path.join(d, name), "w") as f:
             f.write("".join("%s=%s\n" % kv_ for kv_ in kv.items()))
         os.chmod(os.path.join(d, name), 0o644)
@@ -180,8 +188,8 @@ def setup():
     json.dump(sec, open(S + "/secrets.json", "w")); os.chmod(S + "/secrets.json", 0o600)
     load_secrets()
     sh(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--user-group", SVC])
+    sh(["useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", "--user-group", PRD_SVC])
     sh(["useradd", "--create-home", "--shell", "/bin/bash", OPERATOR]); sh(["usermod", "-aG", "docker", OPERATOR])
-    # tools (root-owned, not writable by others), as the install runbook describes
     shutil.rmtree(TOOLS, ignore_errors=True)
     src = REPO + "/scripts/backup"
     os.makedirs(TOOLS)
@@ -195,7 +203,6 @@ def setup():
     for f in ("backupctl.sh", "backup-mongo.sh", "verify-local-backup.sh", "bkmain.py", "broker/docker-broker.py", "shim/docker"):
         os.chmod(TOOLS + "/" + f, 0o755)
     sh(["chown", "-R", "root:root", "/opt/storefront"])
-    # synthetic crypto + remotes + config
     os.makedirs(S + "/gpg-full", mode=0o700, exist_ok=True)
     genv = {"GNUPGHOME": S + "/gpg-full"}
     sh(["gpg", "--batch", "--passphrase", "", "--quick-generate-key", "Synthetic <s@example.invalid>", "rsa2048", "encr", "1d"], env=genv)
@@ -203,37 +210,47 @@ def setup():
     fpr = [l.split(":")[9] for l in colons.splitlines() if l.startswith("fpr")][0]
     open(S + "/fpr", "w").write(fpr)
     pub = sh(["gpg", "--batch", "--export", fpr], env=genv).stdout
-    gh = "/opt/storefront-staging/backup-gnupg"
-    os.makedirs(gh, mode=0o700, exist_ok=True)
-    sh(["gpg", "--batch", "--import"], env={"GNUPGHOME": gh}, input=pub)
-    sh(["gpgconf", "--kill", "all"], env={"GNUPGHOME": gh})
-    sh(["chown", "-R", SVC + ":" + SVC, gh])
-    for d in (VAR + "/pars/bucket", VAR + "/gd", "/opt/storefront-staging/backups", "/opt/storefront/backups"):
+    for gh, user in (("/opt/storefront-staging/backup-gnupg", SVC), ("/opt/storefront/backup-gnupg", PRD_SVC)):
+        os.makedirs(gh, mode=0o700, exist_ok=True)
+        sh(["gpg", "--batch", "--import"], env={"GNUPGHOME": gh}, input=pub)
+        sh(["gpgconf", "--kill", "all"], env={"GNUPGHOME": gh})
+        sh(["chown", "-R", user + ":" + user, gh])
+    for d in (VAR + "/staging/pars/bucket", VAR + "/staging/gd", VAR + "/production/pars/bucket", VAR + "/production/gd",
+              "/opt/storefront-staging/backups", "/opt/storefront/backups"):
         os.makedirs(d, exist_ok=True)
-    sh(["chown", "-R", SVC + ":" + SVC, VAR + "/pars", VAR + "/gd", "/opt/storefront-staging/backups", "/opt/storefront/backups"])
-    for d in ("/opt/storefront-staging/backups", "/opt/storefront/backups"):
-        os.chmod(d, 0o700)
+    for path, user in ((VAR + "/staging", SVC), (VAR + "/production", PRD_SVC),
+                       ("/opt/storefront-staging/backups", SVC), ("/opt/storefront/backups", PRD_SVC)):
+        sh(["chown", "-R", user + ":" + user, path])
+        os.chmod(path, 0o700)
     os.makedirs("/etc/storefront/credentials", mode=0o700, exist_ok=True)
-    rc = "/etc/storefront/rclone.conf"
-    open(rc, "w").write("[parspack]\ntype = alias\nremote = %s/pars\n[gdrive]\ntype = alias\nremote = %s/gd\n" % (VAR, VAR))
-    sh(["chown", SVC + ":" + SVC, rc]); os.chmod(rc, 0o600)
-    write_envs("/etc/storefront", {})
+    for environment, user, remote_root in (("staging", SVC, VAR + "/staging"), ("production", PRD_SVC, VAR + "/production")):
+        cfgdir = "/etc/storefront/" + environment
+        os.makedirs(cfgdir, mode=0o750, exist_ok=True)
+        rc = cfgdir + "/rclone.conf"
+        open(rc, "w").write("[parspack]\ntype = alias\nremote = %s/pars\n[gdrive]\ntype = alias\nremote = %s/gd\n" % (remote_root, remote_root))
+        sh(["chown", user + ":" + user, rc]); os.chmod(rc, 0o600)
+        write_envs(cfgdir, {}, environment)
+        sh(["chown", "-R", "root:" + user, cfgdir]); os.chmod(cfgdir, 0o750)
+        for name in ("backup.env", "backup-" + environment + ".env"):
+            os.chown(cfgdir + "/" + name, 0, pwd.getpwnam(user).pw_gid)
+            os.chmod(cfgdir + "/" + name, 0o640)
+        os.chown(rc, pwd.getpwnam(user).pw_uid, pwd.getpwnam(user).pw_gid)
+        os.chmod(rc, 0o600)
     cred = "/etc/storefront/credentials/backup-mongo-staging.env"
     open(cred, "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["backup_pw"]); os.chmod(cred, 0o600)
     prod_cred = "/etc/storefront/credentials/backup-mongo-production.env"
     open(prod_cred, "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["prod_backup_pw"]); os.chmod(prod_cred, 0o600)
-    # docker side: two isolated networks, two real single-node replica sets
+    sh(["chown", "-R", "root:root", "/etc/storefront/credentials"])
     for n in ("bkv-stg", "bkv-prd", "bkv-restore"):
         sh(["docker", "network", "create", n])
     start_mongo(STG, "bkv-stg", sec["sentinel"]); seed(STG, sec)
     start_mongo(PRD, "bkv-prd", sec["sentinel"]); seed(PRD, sec)
-    # real units, UNMODIFIED, from the repository
     for f in os.listdir(REPO + "/deploy/systemd"):
-        if f.startswith("storefront-backup-broker-") or f in ("storefront-backupctl-staging.service",):
+        if f.startswith("storefront-backup-broker-") or f in ("storefront-backupctl-staging.service", "storefront-backupctl-production.service"):
             shutil.copy(REPO + "/deploy/systemd/" + f, "/etc/systemd/system/" + f)
     os.makedirs("/etc/systemd/system/storefront-backupctl-staging.service.d", exist_ok=True)
     open("/etc/systemd/system/storefront-backupctl-staging.service.d/test.conf", "w").write(
-        "# TEST-ONLY deviation: the two remotes are local directories on this disposable VM\n[Service]\nReadWritePaths=%s\n" % VAR)
+        "# TEST-ONLY local synthetic remotes\n[Service]\nReadWritePaths=%s\n" % (VAR + "/staging"))
     sh(["systemctl", "daemon-reload"])
     r1 = sh(["systemctl", "start", STG_UNIT + ".socket", "storefront-backup-broker-production.socket"])
     ver = {
@@ -244,7 +261,7 @@ def setup():
         "image": out(sh(["docker", "image", "inspect", "--format", "{{index .RepoDigests 0}}", MONGO_IMAGE])),
         "rclone": out(sh(["rclone", "version"])).splitlines()[0], "gpg": out(sh(["gpg", "--version"])).splitlines()[0]}
     json.dump(ver, open(S + "/versions.json", "w"), indent=1)
-    check("SETUP-sockets", r1.returncode == 0 and all(sh(["systemctl", "is-active", s]).returncode == 0 for s in (STG_UNIT + ".socket", "storefront-backup-broker-production.socket")), err(r1) or "both broker sockets active (real systemd)")
+    check("SETUP-sockets", r1.returncode == 0 and all(sh(["systemctl", "is-active", x]).returncode == 0 for x in (STG_UNIT + ".socket", "storefront-backup-broker-production.socket")), err(r1) or "both broker sockets active (real systemd)")
     rec("SETUP-versions", "VERIFIED", json.dumps(ver)[:215])
     emit("setup")
 
@@ -270,15 +287,12 @@ time.sleep(secs)
 
 
 class Hold:
-    def __init__(self, n, secs, mode="header", sock=STG_SOCK, container=STG):
+    def __init__(self, n, secs, mode="header", sock=STG_SOCK, container=STG, user=SVC):
         open(S + "/hold.py", "w").write(HOLD.replace("%s", container, 1))
         os.chmod(S + "/hold.py", 0o755)
-        self.p = subprocess.Popen(["sudo", "-n", "-u", SVC, "python3", S + "/hold.py", sock, str(n), str(secs), mode], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        self.p = subprocess.Popen(["sudo", "-n", "-u", user, "python3", S + "/hold.py", sock, str(n), str(secs), mode],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         self.first = self.p.stdout.readline().decode().strip()
-        for _ in range(40):  # until every instance exists (bounded poll)
-            if len(instances()) >= n:
-                break
-            time.sleep(0.1)
 
     def stop(self):
         try:
@@ -289,27 +303,19 @@ class Hold:
         self.p.wait()
 
 
-def instances(unit=STG_UNIT):
-    p = sh(["systemctl", "list-units", "--type=service", "--all", "--no-legend", "--plain", unit + "@*"])
-    return [l.split()[0] for l in out(p).splitlines() if l.strip() and (" active " in l or " activating " in l)]
-
-
 def main_pid(unit):
     return int(out(sh(["systemctl", "show", "--value", "-p", "MainPID", unit])) or 0)
 
 
-def wait_instances(n, secs):
-    return wait(lambda: len(instances()) <= n, secs, "instances<=%d" % n)
-
-
 # ======================================================================= A: real Docker CLI + socket
-INVENTORY = ("const c = new Mongo(%s);\nconst r = c.getDB('admin').runCommand({listDatabases:1,nameOnly:true});\n"
-             "if (r.ok !== 1) { throw new Error('listDatabases failed'); }\n"
-             "print(JSON.stringify(r.databases.map(x => x.name).filter(x => x !== 'local').sort())); c.close();\n")
+INVENTORY = ("const c = new Mongo(%s);\\n"
+             "const r = c.getDB('admin').runCommand({listDatabases:1,nameOnly:true});\\n"
+             "if (r.ok !== 1) { throw new Error('listDatabases failed'); }\\n"
+             "print(JSON.stringify(r.databases.map(x => x.name).filter(x => x !== 'local').sort())); c.close();\\n")
 
 
 def group_A():
-    sec = load_secrets()
+    sec = load_secrets()    sec = load_secrets()
     sys.path.insert(0, REPO + "/scripts/backup/broker"); sys.path.insert(0, REPO + "/scripts/backup")
     import importlib.util
     spec = importlib.util.spec_from_file_location("brk", REPO + "/scripts/backup/broker/docker-broker.py"); brk = importlib.util.module_from_spec(spec); spec.loader.exec_module(brk)
@@ -343,17 +349,42 @@ def group_A():
     p1 = shim(["exec", "-i", STG, "mongosh", "--quiet", "--nodb", "--file", "/dev/stdin"], stdin=bad_uri)
     p2 = shim(["exec", "-i", STG, "mongosh", "--quiet", "--nodb", "--file", "/dev/stdin"], stdin=(INVENTORY % j(uri("evil.example:27017", "rs0", "test_backup", "x"))).encode())
     check("A6-staging-broker-refuses-production-and-foreign-destination", p1.returncode == 126 and p2.returncode == 126 and exec_events(t0) == [], "prod-dest rc=%s foreign rc=%s" % (p1.returncode, p2.returncode))
-    p = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK)
-    p_x = shim(["exec", STG, "mongodump", "--version"], sock=PRD_SOCK)
-    check("A7-production-broker-bound-to-its-own-container-only", p.returncode == 0 and p_x.returncode == 126, "own rc=%s other rc=%s" % (p.returncode, p_x.returncode))
-    # Both backup services currently use the same Unix UID. The call above is made as SVC
-    # (the Staging service identity) but is accepted by the Production socket. Record this
-    # as a verified cross-environment isolation finding, not as a passing security control.
-    rec("A14-shared-uid-can-reach-production-broker", "VERIFIED" if p.returncode == 0 else "NOT VERIFIED",
-        "request made as UID %s (Staging service identity) to Production socket: rc=%s; both service units and both sockets currently use storefront-backup. This proves socket-level cross-environment access." % (pwd.getpwnam(SVC).pw_uid, p.returncode))
-    p_fs = sh(["sh", "-c", "test -r /etc/storefront/rclone.conf && test -w /opt/storefront/backups && touch /opt/storefront/backups/.staging-cross-env-probe && rm -f /opt/storefront/backups/.staging-cross-env-probe"], user=SVC)
-    rec("A15-shared-uid-can-read-shared-rclone-config-and-write-production-backup-dir", "VERIFIED" if p_fs.returncode == 0 else "NOT VERIFIED",
-        "same service UID can read /etc/storefront/rclone.conf and write /opt/storefront/backups: rc=%s; both backupctl units also grant ReadWritePaths to both environment backup directories." % p_fs.returncode)
+    p = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK, user=PRD_SVC)
+    p_x = shim(["exec", STG, "mongodump", "--version"], sock=PRD_SOCK, user=PRD_SVC)
+    check("A7-production-broker-bound-to-its-own-container-only", p.returncode == 0 and p_x.returncode == 126, "own rc=%s other-container rc=%s" % (p.returncode, p_x.returncode))
+    # Staging and Production have distinct identities at both the socket and filesystem boundaries.
+    p_prod = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK, user=PRD_SVC)
+    p_cross_default = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK, user=SVC)
+    # Test SO_PEERCRED independently of filesystem socket permissions: grant the opposite UID
+    # temporary access on this disposable runner, then require the broker to reject the peer.
+    sh(["chgrp", SVC, PRD_SOCK]); sh(["chmod", "0660", PRD_SOCK])
+    p_cross_peer = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK, user=SVC)
+    sh(["chgrp", PRD_SVC, PRD_SOCK]); sh(["chmod", "0600", PRD_SOCK])
+    p_reverse_default = shim(["exec", STG, "mongodump", "--version"], sock=STG_SOCK, user=PRD_SVC)
+    sh(["chgrp", PRD_SVC, STG_SOCK]); sh(["chmod", "0660", STG_SOCK])
+    p_reverse_peer = shim(["exec", STG, "mongodump", "--version"], sock=STG_SOCK, user=PRD_SVC)
+    sh(["chgrp", SVC, STG_SOCK]); sh(["chmod", "0600", STG_SOCK])
+    rec("A14-cross-environment-broker-peer-isolation",
+        "PASS" if p_prod.returncode == 0 and p_cross_default.returncode == 125 and p_cross_peer.returncode == 126 and p_reverse_default.returncode == 125 and p_reverse_peer.returncode == 126 else "FAIL",
+        "Production own rc=%s; Staging->Production default socket rc=%s / peer-check rc=%s; Production->Staging default socket rc=%s / peer-check rc=%s" %
+        (p_prod.returncode, p_cross_default.returncode, p_cross_peer.returncode, p_reverse_default.returncode, p_reverse_peer.returncode))
+    stg_read_prod = sh(["test", "-r", "/etc/storefront/production/rclone.conf"], user=SVC)
+    stg_write_prod = sh(["sh", "-c", "touch /opt/storefront/backups/.staging-cross-env-probe && rm -f /opt/storefront/backups/.staging-cross-env-probe"], user=SVC)
+    prd_read_stg = sh(["test", "-r", "/etc/storefront/staging/rclone.conf"], user=PRD_SVC)
+    prd_write_stg = sh(["sh", "-c", "touch /opt/storefront-staging/backups/.production-cross-env-probe && rm -f /opt/storefront-staging/backups/.production-cross-env-probe"], user=PRD_SVC)
+    stg_read_own = sh(["test", "-r", "/etc/storefront/staging/rclone.conf"], user=SVC)
+    prd_read_own = sh(["test", "-r", "/etc/storefront/production/rclone.conf"], user=PRD_SVC)
+    stg_write_own = sh(["sh", "-c", "touch /opt/storefront-staging/backups/.staging-own-probe && rm -f /opt/storefront-staging/backups/.staging-own-probe"], user=SVC)
+    prd_write_own = sh(["sh", "-c", "touch /opt/storefront/backups/.production-own-probe && rm -f /opt/storefront/backups/.production-own-probe"], user=PRD_SVC)
+    stg_read_prod_cred = sh(["test", "-r", "/etc/storefront/credentials/backup-mongo-production.env"], user=SVC)
+    prd_read_stg_cred = sh(["test", "-r", "/etc/storefront/credentials/backup-mongo-staging.env"], user=PRD_SVC)
+    checks = (stg_read_prod.returncode != 0, stg_write_prod.returncode != 0, prd_read_stg.returncode != 0,
+              prd_write_stg.returncode != 0, stg_read_own.returncode == 0, prd_read_own.returncode == 0,
+              stg_write_own.returncode == 0, prd_write_own.returncode == 0,
+              stg_read_prod_cred.returncode != 0, prd_read_stg_cred.returncode != 0)
+    rec("A15-cross-environment-filesystem-and-credential-isolation", "PASS" if all(checks) else "FAIL",
+        "cross-deny (Staging->Production config/backup, Production->Staging config/backup, cross-credentials)=%s; own-access (both configs and backup dirs)=%s" %
+        (checks[:4] + checks[8:], checks[4:8]))
     # docker context / endpoint control by client
     sh(["docker", "context", "create", "evil", "--docker", "host=tcp://127.0.0.1:1"]); sh(["docker", "context", "use", "evil"])
     p = shim(["exec", STG, "mongodump", "--version"], env={"DOCKER_HOST": "tcp://127.0.0.1:1", "DOCKER_CONTEXT": "evil", "DOCKER_CONFIG": "/tmp/evil"})
@@ -379,7 +410,7 @@ def group_A():
     daemon_down = sh(["docker", "info"], timeout=30).returncode != 0
     t = time.time(); p = shim(["exec", STG, "mongodump", "--version"], timeout=90); el = time.time() - t
     again = sh(["systemctl", "is-active", "docker.service"]).stdout.decode().strip()
-    rec("A11a-unit-Requires-docker-reactivates-a-stopped-daemon", "VERIFIED" if (daemon_down and p.returncode == 0 and again == "active") else "UNKNOWN",
+    rec("A11a-unit-BindsTo-docker-reactivates-a-stopped-daemon", "VERIFIED" if (daemon_down and p.returncode == 0 and again == "active") else "UNKNOWN",
         "daemon_down_before=%s request rc=%s after %.1fs docker.service now=%s (a request can START the daemon; document as behaviour)" % (daemon_down, p.returncode, el, again))
     # (2) daemon really unreachable: stop it again and run the broker directly (no unit, so nothing re-activates docker)
     sh(["systemctl", "stop", "docker.socket"], timeout=60); sh(["systemctl", "stop", "docker.service"], timeout=90)
@@ -416,95 +447,80 @@ def group_A():
     emit("A")
 
 
-# ======================================================================= B: real systemd socket activation
+# ======================================================================= B: persistent systemd socket activation (Accept=no)
 def group_B():
     load_secrets()
     sock_unit = STG_UNIT + ".socket"
-    p = sh(["systemd-analyze", "verify", "/etc/systemd/system/%s.socket" % STG_UNIT, "/etc/systemd/system/%s@.service" % STG_UNIT])
+    svc_unit = STG_UNIT + ".service"
+    p = sh(["systemd-analyze", "verify", "/etc/systemd/system/%s.socket" % STG_UNIT, "/etc/systemd/system/%s.service" % STG_UNIT])
     msgs = [l for l in (out(p) + "\n" + err(p)).splitlines() if l.strip()]
-    # Ubuntu 22.04 may print warnings from unrelated vendor units (e.g. snapd) while
-    # verifying our units. Only diagnostics naming the Broker units are in scope.
     relevant = [l for l in msgs if "storefront-backup-broker-" in l]
-    check("B1-systemd-analyze-verify-no-broker-unit-errors", p.returncode == 0 and not any(re.search(r"Unknown key|Invalid|Failed to|error", l, re.I) for l in relevant), "rc=%s relevant=%s unrelated_warnings=%s" % (p.returncode, relevant[:3], len(msgs)-len(relevant)))
-    sp = out(sh(["systemctl", "show", sock_unit, "-p", "Accept", "-p", "MaxConnections", "-p", "SocketMode", "-p", "SocketUser", "-p", "ActiveState", "-p", "TriggerLimitIntervalUSec", "-p", "TriggerLimitBurst"])).replace("\n", " ")
-    check("B2-socket-properties-accepted-by-systemd", all(x in sp for x in ("Accept=yes", "MaxConnections=4", "SocketMode=0600", "SocketUser=" + SVC, "ActiveState=active")), sp)
-    h = Hold(2, 20)
-    inst = instances(); pids = [main_pid(i) for i in inst]
-    check("B3-accept-yes-one-separate-process-per-connection", len(inst) == 2 and len(set(pids)) == 2 and all(pids), "instances=%d pids=%s" % (len(inst), pids))
-    h.stop(); wait_instances(0, 15)
-    # SO_PEERCRED + socket permission, real kernel credentials
+    check("B1-systemd-analyze-verify-persistent-units", p.returncode == 0 and not any(re.search(r"Unknown key|Invalid|Failed to|error", l, re.I) for l in relevant),
+          "rc=%s relevant=%s unrelated_warnings=%s" % (p.returncode, relevant[:3], len(msgs)-len(relevant)))
+    sp = out(sh(["systemctl", "show", sock_unit, "-p", "Accept", "-p", "Backlog", "-p", "SocketMode", "-p", "SocketUser", "-p", "ActiveState"])).replace("\n", " ")
+    check("B2-Accept-no-private-socket-active", all(x in sp for x in ("Accept=no", "Backlog=64", "SocketMode=0600", "SocketUser=" + SVC, "ActiveState=active")) and "MaxConnections=" not in sp, sp)
+    pb = shim(["exec", STG, "mongodump", "--version"])
+    pid = main_pid(svc_unit)
+    check("B3-single-persistent-broker-process-started-on-demand", pb.returncode == 0 and pid > 0 and out(sh(["systemctl", "is-active", svc_unit])) == "active",
+          "request rc=%s persistent MainPID=%s" % (pb.returncode, pid))
     pn = sh(["python3", "-c", "import socket;s=socket.socket(socket.AF_UNIX);s.connect('%s')" % STG_SOCK], user="nobody")
     check("B4a-other-unprivileged-user-cannot-connect", pn.returncode != 0 and "ermission" in err(pn), "nobody: %s" % err(pn)[-80:])
     pr = sh([TOOLS + "/shim/docker", "exec", STG, "mongodump", "--version"], env={"STOREFRONT_BACKUP_BROKER_SOCKET": STG_SOCK})
-    check("B4b-root-peer-connects-but-SO_PEERCRED-denies", pr.returncode == 126 and "authorised backup user" in err(pr), "root rc=%s err=%s" % (pr.returncode, err(pr)[:80]))
+    check("B4b-root-peer-connects-but-SO_PEERCRED-denies", pr.returncode == 126 and "authorised backup user" in err(pr),
+          "root rc=%s err=%s" % (pr.returncode, err(pr)[:80]))
     pb = shim(["exec", STG, "mongodump", "--version"])
     check("B4c-authorised-uid-accepted", pb.returncode == 0, "rc=%s" % pb.returncode)
-    # MaxConnections
-    h = Hold(4, 20)
-    inst = instances()
-    s5 = subprocess.run(["sudo", "-n", "-u", SVC, "python3", "-c",
-                         "import socket,time\ns=socket.socket(socket.AF_UNIX);s.settimeout(5);t=time.time()\ntry:\n s.connect('%s');s.sendall(b'x');d=s.recv(100);print('recv',len(d),round(time.time()-t,2))\nexcept Exception as e:\n print('exc',type(e).__name__,round(time.time()-t,2))" % STG_SOCK], capture_output=True, text=True, timeout=30)
-    after = len(instances())
-    refused = ("recv 0" in s5.stdout) or ("exc ConnectionReset" in s5.stdout) or ("exc BrokenPipe" in s5.stdout)
-    check("B5-max-4-instances-fifth-connection-refused", len(inst) == 4 and after <= 4 and refused, "instances=%d->%d fifth=%s" % (len(inst), after, s5.stdout.strip()))
-    sysd = out(sh(["journalctl", "-u", sock_unit, "--no-pager", "-n", "5", "-o", "cat"]))
-    rec("B5b-systemd-message-for-refused-connection", "VERIFIED" if "Too many" in sysd else "UNKNOWN", sysd[-150:])
+    h = Hold(4, 20, mode="header")
+    held = h.first
+    pid_held = main_pid(svc_unit)
+    fifth = shim(["exec", STG, "mongodump", "--version"])
+    tasks = out(sh(["systemctl", "show", svc_unit, "-p", "TasksCurrent", "--value"]))
+    check("B5-four-worker-cap-fifth-connection-rejected", held == "HELD 4" and fifth.returncode == 126 and pid_held == pid and int(tasks or 999) <= 32,
+          "held=%s fifth_rc=%s same_pid=%s TasksCurrent=%s" % (held, fifth.returncode, pid_held == pid, tasks))
     h.stop()
-    freed = wait_instances(0, 15)
-    pb = shim(["exec", STG, "mongodump", "--version"])
-    check("B6-disconnect-frees-slots-and-next-request-works", freed and pb.returncode == 0, "freed=%s rc=%s" % (freed, pb.returncode))
-    h = Hold(4, 25, mode="partial")  # incomplete header: the broker's own 5 s header deadline must end them
-    t = time.time(); freed = wait_instances(0, 20); el = time.time() - t
-    pb = shim(["exec", STG, "mongodump", "--version"])
-    check("B7-header-timeout-releases-all-slots", freed and 3 <= el <= 14 and pb.returncode == 0, "released after %.1fs; next rc=%s" % (el, pb.returncode))
-    h.stop()
-    h = Hold(1, 25)
-    inst = instances(); pid = main_pid(inst[0]) if inst else 0
-    if pid:
-        os.kill(pid, signal.SIGKILL)
     time.sleep(1.5)
-    act = out(sh(["systemctl", "is-active", sock_unit]))
     pb = shim(["exec", STG, "mongodump", "--version"])
-    sh(["systemctl", "reset-failed", STG_UNIT + "@*"])
-    check("B8-instance-crash-socket-survives-next-request-works", bool(pid) and act == "active" and pb.returncode == 0, "killed pid=%s socket=%s next rc=%s" % (pid, act, pb.returncode))
-    h.stop(); wait_instances(0, 10)
-    r = sh(["systemctl", "restart", sock_unit]); pb = shim(["exec", STG, "mongodump", "--version"])
-    sh(["systemctl", "stop", sock_unit]); pd = shim(["exec", STG, "mongodump", "--version"]); gone = not os.path.exists(STG_SOCK)
-    sh(["systemctl", "start", sock_unit]); pu = shim(["exec", STG, "mongodump", "--version"])
-    check("B9-socket-restart-stop-start", r.returncode == 0 and pb.returncode == 0 and pd.returncode == 125 and pu.returncode == 0, "restart ok=%s stopped->rc=%s (sock removed=%s) started->rc=%s" % (r.returncode == 0, pd.returncode, gone, pu.returncode))
-    # systemd trigger rate limit (a real DoS surface): burst of connections from the authorised uid
+    check("B6-disconnect-releases-worker-slots", pb.returncode == 0 and main_pid(svc_unit) == pid, "next rc=%s same persistent PID=%s" % (pb.returncode, main_pid(svc_unit) == pid))
+    h = Hold(4, 25, mode="partial")
+    time.sleep(7)
+    pb = shim(["exec", STG, "mongodump", "--version"])
+    check("B7-header-deadline-releases-workers", h.first == "HELD 4" and pb.returncode == 0 and main_pid(svc_unit) == pid,
+          "held=%s next rc=%s persistent PID=%s" % (h.first, pb.returncode, main_pid(svc_unit) == pid))
+    h.stop()
+    old_pid = main_pid(svc_unit)
+    if old_pid:
+        os.kill(old_pid, signal.SIGKILL)
+    recovered = wait(lambda: main_pid(svc_unit) not in (0, old_pid) and out(sh(["systemctl", "is-active", svc_unit])) == "active", 20, "persistent broker restart")
+    pb = shim(["exec", STG, "mongodump", "--version"])
+    check("B8-broker-crash-restarts-with-socket-preserved", recovered and out(sh(["systemctl", "is-active", sock_unit])) == "active" and pb.returncode == 0,
+          "old_pid=%s new_pid=%s next_rc=%s" % (old_pid, main_pid(svc_unit), pb.returncode))
+    r = sh(["systemctl", "restart", sock_unit])
+    pb = shim(["exec", STG, "mongodump", "--version"])
+    sh(["systemctl", "stop", sock_unit])
+    pd = shim(["exec", STG, "mongodump", "--version"])
+    gone = not os.path.exists(STG_SOCK)
+    sh(["systemctl", "start", sock_unit])
+    pu = shim(["exec", STG, "mongodump", "--version"])
+    check("B9-socket-restart-stop-start", r.returncode == 0 and pb.returncode == 0 and pd.returncode == 125 and pu.returncode == 0,
+          "restart=%s stopped_rc=%s removed=%s started_rc=%s" % (r.returncode, pd.returncode, gone, pu.returncode))
     burst = ("import socket, threading, time\nN=8; PER=120; ok=[0]*N; bad=[0]*N\n"
              "def w(k):\n for i in range(PER):\n  s=socket.socket(socket.AF_UNIX)\n  try:\n   s.connect('%s'); ok[k]+=1\n  except OSError:\n   bad[k]+=1\n  finally:\n   s.close()\n"
              "t=time.time(); th=[threading.Thread(target=w,args=(k,)) for k in range(N)]\n[x.start() for x in th]\n[x.join() for x in th]\n"
              "el=time.time()-t; print(sum(ok), sum(bad), round(el,2), round(sum(ok)/max(el,0.001)))\n" % STG_SOCK)
+    before_pid = main_pid(svc_unit)
     pb_ = sh(["python3", "-c", burst], user=SVC, timeout=90)
     time.sleep(2)
-    st = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"])); res_ = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
-    tripped = st != "active"
-    rec("B10-trigger-limit-parallel-burst-960-connections", "FAIL" if tripped else "VERIFIED", "connected/failed/seconds/rate=%s | socket ActiveState=%s Result=%s (TriggerLimitBurst=200 per 2s; a non-active socket would let a compromised backup user stop all backups until reset)" % (out(pb_), st, res_))
-    # Test-only mitigation experiment on this disposable VM: disable systemd's socket trigger rate
-    # limiter while retaining MaxConnections=4. This does NOT modify repository Unit files.
-    sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "start", sock_unit]); wait_instances(0, 20)
-    dropdir = "/etc/systemd/system/%s.d" % sock_unit
-    os.makedirs(dropdir, exist_ok=True)
-    dropin = dropdir + "/90-bkv-trigger-limit-validation.conf"
-    open(dropin, "w").write("[Socket]\nTriggerLimitIntervalSec=0\n")
-    sh(["systemctl", "daemon-reload"])
-    verify_override = sh(["systemd-analyze", "verify", "/etc/systemd/system/%s.socket" % STG_UNIT, "/etc/systemd/system/%s@.service" % STG_UNIT])
-    sh(["systemctl", "restart", sock_unit])
-    p_override = sh(["python3", "-c", burst], user=SVC, timeout=90)
-    time.sleep(2)
-    st_override = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"]))
-    res_override = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
-    rec("B10b-test-only-trigger-limit-disabled-MaxConnections-retained",
-        "VERIFIED" if verify_override.returncode == 0 and st_override == "active" and res_override == "success" else "FAIL",
-        "test-only TriggerLimitIntervalSec=0; MaxConnections remains 4; burst=%s; socket=%s result=%s verify_rc=%s" % (out(p_override), st_override, res_override, verify_override.returncode))
-    sh(["rm", "-f", dropin]); sh(["systemctl", "daemon-reload"]); sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "restart", sock_unit]); wait_instances(0, 20)
-    t_rec = time.time(); first = shim(["exec", STG, "mongodump", "--version"]); pb = first; tries = 1
-    while pb.returncode != 0 and time.time() - t_rec < 40:
-        time.sleep(2); pb = shim(["exec", STG, "mongodump", "--version"]); tries += 1
-    jl_ = out(sh(["journalctl", "-u", STG_UNIT + "@*", "-u", sock_unit, "--no-pager", "-n", "6", "-o", "cat"]))
-    check("B11-service-usable-after-burst-and-reset", pb.returncode == 0, "first rc=%s err=%s; recovered=%s after %d tries/%.0fs | journal: %s" % (first.returncode, err(first)[:100], pb.returncode == 0, tries, time.time() - t_rec, jl_[-250:].replace("\n", " / ")))
+    st = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"]))
+    res_ = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
+    after_pid = main_pid(svc_unit)
+    tasks = int(out(sh(["systemctl", "show", svc_unit, "-p", "TasksCurrent", "--value"])) or 0)
+    rec("B10-960-connection-burst-does-not-trip-systemd-trigger-limit",
+        "VERIFIED" if st == "active" and res_ in ("success", "") and after_pid > 0 and tasks <= 32 else "FAIL",
+        "connected/failed/seconds/rate=%s | socket=%s result=%s service_pid=%s->%s TasksCurrent=%s; Accept=no activates the persistent service once and broker admission is bounded" %
+        (out(pb_), st, res_, before_pid, after_pid, tasks))
+    pb = shim(["exec", STG, "mongodump", "--version"])
+    check("B11-valid-request-after-burst", pb.returncode == 0 and main_pid(svc_unit) == after_pid,
+          "valid_rc=%s service_pid_stable=%s" % (pb.returncode, main_pid(svc_unit) == after_pid))
     emit("B")
 
 
@@ -524,19 +540,17 @@ def group_C():
     load_secrets()
     A = {r["id"]: r["label"] for r in json.load(open(S + "/results-A.json"))} if os.path.exists(S + "/results-A.json") else {}
     functional = all(A.get(k) == "PASS" for k in ("A1-allowed-mongodump-version", "A3-real-mongosh-inventory-through-broker", "A4-real-mongodump-archive-through-broker"))
-    unit_text = open("/etc/systemd/system/%s@.service" % STG_UNIT).read()
-    h = Hold(1, 25)
-    inst = instances()
-    if not inst:
-        rec("C0-live-instance", "FAIL", "no running broker instance to inspect"); h.stop(); emit("C")
-    unit = inst[0]; pid = main_pid(unit)
-    ready = wait(lambda: "docker-broker.py" in open("/proc/%d/cmdline" % pid).read(), 10, "systemd finished exec of the broker")
+    unit = STG_UNIT + ".service"
+    unit_text = open("/etc/systemd/system/" + unit).read()
+    pid = main_pid(unit)
+    if not pid:
+        rec("C0-live-persistent-broker", "FAIL", "no active persistent broker process"); emit("C")
+    ready = wait(lambda: "docker-broker.py" in open("/proc/%d/cmdline" % pid).read(), 10, "broker exec")
     cgp = out(sh(["systemctl", "show", "--value", "-p", "ControlGroup", unit]))
     procs = open("/sys/fs/cgroup%s/cgroup.procs" % cgp).read().split() if os.path.exists("/sys/fs/cgroup%s/cgroup.procs" % cgp) else []
-    cmdline = open("/proc/%d/cmdline" % pid).read().replace("\0", " ")[:80] if pid else ""
-    pcg = open("/proc/%d/cgroup" % pid).read().strip()[-90:] if pid else ""
-    cmdline = open("/proc/%d/cmdline" % pid).read().replace("\0", " ")[:80] if pid else ""
-    rec("C-process-identity", "VERIFIED" if (str(pid) in procs and unit in pcg and ready) else "UNKNOWN", "unit=%s mainpid=%s in_cgroup_procs=%s exec_finished=%s cmd=%s" % (unit[-40:], pid, str(pid) in procs, ready, cmdline), limit=420)
+    pcg = open("/proc/%d/cgroup" % pid).read().strip()[-90:]
+    rec("C-process-identity", "VERIFIED" if (str(pid) in procs and unit in pcg and ready) else "UNKNOWN",
+        "unit=%s mainpid=%s in_cgroup_procs=%s exec_finished=%s" % (unit, pid, str(pid) in procs, ready))
     st, lim = procinfo(pid)
     show = dict(l.split("=", 1) for l in out(sh(["systemctl", "show", unit])).splitlines() if "=" in l)
     ns = lambda cmd: out(sh(["nsenter", "-t", str(pid), "-m", "--", "sh", "-c", cmd]))
@@ -544,46 +558,58 @@ def group_C():
     def row(name, present, accepted, runtime, functional_ok, label, ev):
         rec("C-" + name, label, "unit=%s systemd=%s runtime=%s functional=%s | %s" % (present, accepted, runtime, functional_ok, ev))
     fn = "no-impact" if functional else "UNKNOWN(A failed)"
-    row("NoNewPrivileges", "NoNewPrivileges=yes" in unit_text, show.get("NoNewPrivileges"), "NoNewPrivs:1" in st.replace("\t", ""), fn, "VERIFIED" if "NoNewPrivs:\t1" in st and show.get("NoNewPrivileges") == "yes" else "FAIL", re.search(r"NoNewPrivs:.*", st).group(0))
+    row("NoNewPrivileges", "NoNewPrivileges=yes" in unit_text, show.get("NoNewPrivileges"), "NoNewPrivs:1" in st.replace("\t", ""),
+        fn, "VERIFIED" if "NoNewPrivs:\t1" in st and show.get("NoNewPrivileges") == "yes" else "FAIL", re.search(r"NoNewPrivs:.*", st).group(0))
     r = ns("touch /usr/bkv-x 2>&1; touch /etc/bkv-x 2>&1; echo done")
-    row("ProtectSystem", "ProtectSystem=strict" in unit_text, show.get("ProtectSystem"), r.count("Read-only"), fn, "VERIFIED" if show.get("ProtectSystem") == "strict" and r.count("Read-only") >= 2 else "FAIL", r.replace("\n", ";")[:100])
+    row("ProtectSystem", "ProtectSystem=strict" in unit_text, show.get("ProtectSystem"), r.count("Read-only"), fn,
+        "VERIFIED" if show.get("ProtectSystem") == "strict" and r.count("Read-only") >= 2 else "FAIL", r.replace("\n", ";")[:100])
     r = ns("find /root /home -mindepth 1 2>/dev/null | wc -l")
     host_n = out(sh(["sh", "-c", "find /root /home -mindepth 1 2>/dev/null | wc -l"]))
-    row("ProtectHome", "ProtectHome=yes" in unit_text, show.get("ProtectHome"), "instance_entries=%s host_entries=%s" % (r, host_n), fn, "VERIFIED" if show.get("ProtectHome") == "yes" and r.strip() == "0" and int(host_n or 0) > 0 else "FAIL", "the host has entries under /root and /home, the instance sees none")
+    row("ProtectHome", "ProtectHome=yes" in unit_text, show.get("ProtectHome"), "instance_entries=%s host_entries=%s" % (r, host_n), fn,
+        "VERIFIED" if show.get("ProtectHome") == "yes" and r.strip() == "0" and int(host_n or 0) > 0 else "FAIL", "host /root and /home entries are hidden")
     r = ns("test -e /tmp/bkv-host-marker && echo visible || echo hidden")
-    row("PrivateTmp", "PrivateTmp=yes" in unit_text, show.get("PrivateTmp"), r, fn, "VERIFIED" if r == "hidden" and show.get("PrivateTmp") == "yes" else "FAIL", "host /tmp marker file %s inside" % r)
-    r = ns("ls /dev | tr '\\n' ' '")
-    row("PrivateDevices", "PrivateDevices=yes" in unit_text, show.get("PrivateDevices"), r[:60], fn, "VERIFIED" if show.get("PrivateDevices") == "yes" and not re.search(r"\b(sda|vda|nvme|mem|kmsg)", r) else "FAIL", "/dev=" + r[:80])
+    row("PrivateTmp", "PrivateTmp=yes" in unit_text, show.get("PrivateTmp"), r, fn,
+        "VERIFIED" if r == "hidden" and show.get("PrivateTmp") == "yes" else "FAIL", "host /tmp marker is %s" % r)
+    r = ns("ls /dev | tr '\n' ' '")
+    row("PrivateDevices", "PrivateDevices=yes" in unit_text, show.get("PrivateDevices"), r[:60], fn,
+        "VERIFIED" if show.get("PrivateDevices") == "yes" and not re.search(r"\b(sda|vda|nvme|mem|kmsg)", r) else "FAIL", "/dev=" + r[:80])
     caps = re.search(r"CapBnd:\s*(\w+)", st).group(1); amb = re.search(r"CapAmb:\s*(\w+)", st).group(1)
-    row("CapabilityBoundingSet", "CapabilityBoundingSet=\n" in unit_text, show.get("CapabilityBoundingSet") or "(empty)", "CapBnd=" + caps, fn, "VERIFIED" if int(caps, 16) == 0 else "FAIL", "CapBnd=%s CapEff=%s" % (caps, re.search(r"CapEff:\s*(\w+)", st).group(1)))
-    row("AmbientCapabilities", "AmbientCapabilities" in unit_text, show.get("AmbientCapabilities") or "(empty)", "CapAmb=" + amb, fn, "VERIFIED" if int(amb, 16) == 0 else "FAIL", "not set in unit (by design); runtime CapAmb=" + amb)
+    row("CapabilityBoundingSet", "CapabilityBoundingSet=\n" in unit_text, show.get("CapabilityBoundingSet") or "(empty)", "CapBnd=" + caps, fn,
+        "VERIFIED" if int(caps, 16) == 0 else "FAIL", "CapBnd=%s CapEff=%s" % (caps, re.search(r"CapEff:\s*(\w+)", st).group(1)))
+    row("AmbientCapabilities", "AmbientCapabilities" in unit_text, show.get("AmbientCapabilities") or "(empty)", "CapAmb=" + amb, fn,
+        "VERIFIED" if int(amb, 16) == 0 else "FAIL", "not set in unit; runtime CapAmb=" + amb)
     cg = show.get("ControlGroup", ""); base = "/sys/fs/cgroup" + cg
     mm = open(base + "/memory.max").read().strip() if os.path.exists(base + "/memory.max") else "n/a"
     tm = open(base + "/pids.max").read().strip() if os.path.exists(base + "/pids.max") else "n/a"
-    row("MemoryMax", "MemoryMax=256M" in unit_text, show.get("MemoryMax"), "memory.max=" + mm, fn, "VERIFIED" if mm == "268435456" else "FAIL", "cgroup file memory.max=" + mm)
-    row("TasksMax", "TasksMax=32" in unit_text, show.get("TasksMax"), "pids.max=" + tm, fn, "VERIFIED" if tm == "32" else "FAIL", "cgroup file pids.max=" + tm)
+    row("MemoryMax", "MemoryMax=256M" in unit_text, show.get("MemoryMax"), "memory.max=" + mm, fn, "VERIFIED" if mm == "268435456" else "FAIL", "cgroup memory.max=" + mm)
+    row("TasksMax", "TasksMax=32" in unit_text, show.get("TasksMax"), "pids.max=" + tm, fn, "VERIFIED" if tm == "32" else "FAIL", "cgroup pids.max=" + tm)
     nof = re.search(r"Max open files\s+(\d+)\s+(\d+)", lim)
-    row("LimitNOFILE", "LimitNOFILE=64" in unit_text, show.get("LimitNOFILE"), "limits=" + (nof.group(0) if nof else "?"), fn, "VERIFIED" if nof and nof.group(1) == "64" else "FAIL", "/proc/PID/limits")
+    row("LimitNOFILE", "LimitNOFILE=64" in unit_text, show.get("LimitNOFILE"), "limits=" + (nof.group(0) if nof else "?"), fn,
+        "VERIFIED" if nof and nof.group(1) == "64" else "FAIL", "/proc/PID/limits")
     seccomp = re.search(r"Seccomp:\s*(\d+)", st).group(1)
     rc_f, o_f = probe(["SystemCallFilter=@system-service"], "import ctypes;ctypes.CDLL(None,use_errno=True).syscall(165,0,0,0,0,0)")
     rc_c, o_c = probe([], "import ctypes;ctypes.CDLL(None,use_errno=True).syscall(165,0,0,0,0,0)")
-    row("SystemCallFilter", "SystemCallFilter=@system-service" in unit_text, (show.get("SystemCallFilter") or "")[:40], "Seccomp=%s; probe: filtered rc=%s control rc=%s" % (seccomp, rc_f, rc_c), fn, "VERIFIED" if seccomp == "2" and rc_f != 0 and rc_c == 0 else "FAIL", "mount(2) blocked under the identical filter in a probe unit")
-    rc_f, o_f = probe(["MemoryDenyWriteExecute=yes"], "import mmap;mmap.mmap(-1,4096,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC)")
-    rc_c, o_c = probe([], "import mmap;mmap.mmap(-1,4096,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC)")
-    row("MemoryDenyWriteExecute", "MemoryDenyWriteExecute=yes" in unit_text, show.get("MemoryDenyWriteExecute"), "probe: with rc=%s without rc=%s" % (rc_f, rc_c), fn, "VERIFIED" if show.get("MemoryDenyWriteExecute") == "yes" and rc_f != 0 and rc_c == 0 else "FAIL", "RWX mmap refused under the property (probe unit); broker itself ran Python+Docker with it on")
+    row("SystemCallFilter", "SystemCallFilter=@system-service" in unit_text, (show.get("SystemCallFilter") or "")[:40],
+        "Seccomp=%s; probe filtered rc=%s control rc=%s" % (seccomp, rc_f, rc_c), fn,
+        "VERIFIED" if seccomp == "2" and rc_f != 0 and rc_c == 0 else "FAIL", "mount syscall blocked in probe")
+    rc_f, _ = probe(["MemoryDenyWriteExecute=yes"], "import mmap;mmap.mmap(-1,4096,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC)")
+    rc_c, _ = probe([], "import mmap;mmap.mmap(-1,4096,prot=mmap.PROT_READ|mmap.PROT_WRITE|mmap.PROT_EXEC)")
+    row("MemoryDenyWriteExecute", "MemoryDenyWriteExecute=yes" in unit_text, show.get("MemoryDenyWriteExecute"), "probe with=%s without=%s" % (rc_f, rc_c), fn,
+        "VERIFIED" if show.get("MemoryDenyWriteExecute") == "yes" and rc_f != 0 and rc_c == 0 else "FAIL", "RWX mmap refused in probe")
     rc_f, _ = probe(["RestrictAddressFamilies=AF_UNIX"], "import socket;socket.socket(socket.AF_INET)")
     rc_u, _ = probe(["RestrictAddressFamilies=AF_UNIX"], "import socket;socket.socket(socket.AF_UNIX)")
     rc_c, _ = probe([], "import socket;socket.socket(socket.AF_INET)")
-    row("RestrictAddressFamilies", "RestrictAddressFamilies=AF_UNIX" in unit_text, show.get("RestrictAddressFamilies"), "probe: AF_INET rc=%s AF_UNIX rc=%s control rc=%s" % (rc_f, rc_u, rc_c), fn, "VERIFIED" if rc_f != 0 and rc_u == 0 and rc_c == 0 else "FAIL", "inet sockets refused, unix allowed")
-    rec("C-LoadCredential", "NOT VERIFIED", "not used by the broker unit (it holds no credential); exercised for the backupctl unit in group D")
-    rec("C-functional-impact", "VERIFIED" if functional else "UNKNOWN", "all hardening active while A1/A3/A4 (real mongodump --version, mongosh, mongodump archive through real Docker) passed" if functional else "group A did not pass")
-    h.stop()
+    row("RestrictAddressFamilies", "RestrictAddressFamilies=AF_UNIX" in unit_text, show.get("RestrictAddressFamilies"),
+        "AF_INET=%s AF_UNIX=%s control=%s" % (rc_f, rc_u, rc_c), fn,
+        "VERIFIED" if rc_f != 0 and rc_u == 0 and rc_c == 0 else "FAIL", "inet denied; unix allowed")
+    rec("C-LoadCredential", "NOT VERIFIED", "Broker itself does not consume credentials; backupctl credential delivery is tested in group D")
+    rec("C-functional-impact", "VERIFIED" if functional else "UNKNOWN", "real mongodump/mongosh paths remain functional" if functional else "group A did not pass")
     emit("C")
 
 
-# ======================================================================= D: LoadCredential + real backupctl service run
+# ======================================================================= D: LoadCredential + real backupctl service run\n# ======================================================================= D: LoadCredential + real backupctl service run
 def ctl_status():
-    p = sh([TOOLS + "/backupctl.sh", "--env", "staging", "status", "--json"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront", "BACKUP_DOCKER_MODE": "broker"})
+    p = sh([TOOLS + "/backupctl.sh", "--env", "staging", "status", "--json"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront/staging", "BACKUP_DOCKER_MODE": "broker"})
     try:
         return json.loads(out(p)), p
     except ValueError:
@@ -610,7 +636,7 @@ def group_D():
     open(S + "/backup_id", "w").write(bid)
     check("D2-overall-SUCCESS-both-destinations-independently-verified", latest.get("status") == "SUCCESS" and all(v == "VERIFIED" for v in (latest.get("destinations") or {}).values()), json.dumps(latest)[:200] or err(sp))
     files = []
-    for root in (VAR + "/pars", VAR + "/gd"):
+    for root in (VAR + "/staging/pars", VAR + "/staging/gd"):
         for dp, dn, fn in os.walk(root):
             files += [os.path.join(dp, f) for f in fn if bid and bid in dp]
     names = sorted(set(os.path.basename(f) for f in files))
@@ -630,10 +656,10 @@ def group_D():
     check("D6-client-and-other-users-cannot-read-credentials", pn.returncode != 0 and ps.returncode != 0 and sec["backup_pw"] not in out(ls_) + err(pn) + err(ps), "nobody rc=%s svc-user-outside-unit rc=%s" % (pn.returncode, ps.returncode))
     pm = sh(["systemd-run", "--wait", "--collect", "--quiet", "--pipe", "-p", "User=" + SVC, "-p", "LoadCredential=backup-secrets:/etc/storefront/credentials/does-not-exist", "/bin/true"])
     check("D7-missing-credential-unit-refuses-to-start", pm.returncode != 0, "rc=%s msg=%s" % (pm.returncode, (err(pm) or out(pm))[:120]))
-    pc = sh([TOOLS + "/backupctl.sh", "--env", "staging", "preflight", "--offline"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront", "BACKUP_DOCKER_MODE": "broker"})
+    pc = sh([TOOLS + "/backupctl.sh", "--env", "staging", "preflight", "--offline"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront/staging", "BACKUP_DOCKER_MODE": "broker"})
     check("D8-no-credential-configured-backupctl-fails-closed", pc.returncode != 0 and "BACKUP_SECRETS_FILE" in (out(pc) + err(pc)) and sec["backup_pw"] not in out(pc) + err(pc), "rc=%s %s" % (pc.returncode, (err(pc) or out(pc))[:120]))
     bad = "/tmp/bkv-badperm.env"; open(bad, "w").write("MONGO_BACKUP_USER=x\nMONGO_BACKUP_PASSWORD=y\n"); sh(["chown", SVC, bad]); os.chmod(bad, 0o644)
-    pb = sh([TOOLS + "/backupctl.sh", "--env", "staging", "preflight", "--offline"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront", "BACKUP_DOCKER_MODE": "broker", "BACKUP_SECRETS_FILE": bad})
+    pb = sh([TOOLS + "/backupctl.sh", "--env", "staging", "preflight", "--offline"], user=SVC, env={"BACKUP_CONFIG_DIR": "/etc/storefront/staging", "BACKUP_DOCKER_MODE": "broker", "BACKUP_SECRETS_FILE": bad})
     check("D9-secrets-file-with-bad-permissions-fails-preflight", "database secrets file" in out(pb) and "FAIL" in out(pb), ([l for l in out(pb).splitlines() if "secrets" in l] or [err(pb)])[0][:140])
     alllogs = out(sh(["journalctl", "--no-pager", "-o", "cat", "--since", "-30min"], timeout=60)) + out(sh(["sh", "-c", "grep -rIl %s /opt/storefront-staging/backups /var/lib/bkv /etc/systemd 2>/dev/null | head -3" % sec["backup_pw"]]))
     check("D10-password-absent-from-journal-and-backup-tree", sec["backup_pw"] not in alllogs and "seed_pw" not in alllogs, "journal(30min) + backup/remote/unit files scanned for the synthetic password")
@@ -652,12 +678,12 @@ def group_E():
     sh(["rm", "-rf", op]); os.makedirs(op + "/etc"); sh(["chown", "-R", OPERATOR + ":" + OPERATOR, op]); os.chmod(op, 0o700)
     # operator-side files (operator is in the docker group; this mimics the isolated restore machine)
     sh(["cp", "-r", S + "/gpg-full", op + "/gnupg"]); sh(["chown", "-R", OPERATOR + ":" + OPERATOR, op + "/gnupg"]); os.chmod(op + "/gnupg", 0o700)
-    sh(["chmod", "-R", "a+rX", VAR + "/pars", VAR + "/gd"])  # the simulated remotes must be readable by the operator (a real remote has its own auth)
-    open(op + "/rclone.conf", "w").write("[parspack]\ntype = alias\nremote = %s/pars\n[gdrive]\ntype = alias\nremote = %s/gd\n" % (VAR, VAR))
+    sh(["chmod", "-R", "a+rX", VAR + "/staging"])  # the simulated remotes must be readable by the operator (a real remote has its own auth)
+    open(op + "/rclone.conf", "w").write("[parspack]\ntype = alias\nremote = %s/staging/pars\n[gdrive]\ntype = alias\nremote = %s/staging/gd\n" % (VAR, VAR))
     open(op + "/secrets", "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["backup_pw"])
     sh(["chown", OPERATOR + ":" + OPERATOR, op + "/rclone.conf", op + "/secrets"]); os.chmod(op + "/rclone.conf", 0o600); os.chmod(op + "/secrets", 0o600)
-    write_envs(op + "/etc", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": "/opt/storefront-staging/backup-gnupg",
-                             "BACKUP_RESTORE_CONTAINER": "restore-bkv", "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"})
+    write_envs(op + "/etc", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg",
+                             "BACKUP_RESTORE_CONTAINER": "restore-bkv", "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"}, "staging", OPERATOR)
     sh(["chmod", "-R", "a+rX", op + "/etc"])
     ev = {"BACKUP_CONFIG_DIR": op + "/etc"}
     # baseline from the live authenticated source (this is the fix for 'stats on auth-enabled Mongo')
@@ -673,8 +699,8 @@ def group_E():
     pr = sh(["docker", "run", "-d", "--name", "restore-bkv", "--network", "bkv-restore", "--label", "com.storefront.restore-target=isolated", MONGO_IMAGE, "--bind_ip", "127.0.0.1"], timeout=200)
     wait(lambda: sh(["docker", "exec", "restore-bkv", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]).returncode == 0, 60, "restore target")
     # guard really sees the live container: attempt against the LIVE staging container must be refused (name guard)
-    write_envs(op + "/etc-live", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "BACKUP_RESTORE_CONTAINER": STG,
-                                  "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"}); sh(["chmod", "-R", "a+rX", op + "/etc-live"])
+    write_envs(op + "/etc-live", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg", "BACKUP_RESTORE_CONTAINER": STG,
+                                  "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"}, "staging", OPERATOR); sh(["chmod", "-R", "a+rX", op + "/etc-live"])
     pg = sh([TOOLS + "/backupctl.sh", "--env", "staging", "restore", "--backup-id", bid, "--from", "gdrive"], user=OPERATOR, env={"BACKUP_CONFIG_DIR": op + "/etc-live"})
     check("E2-restore-refuses-the-live-container", pg.returncode != 0 and "restore" in (out(pg) + err(pg)), "rc=%s msg=%s" % (pg.returncode, (err(pg) or out(pg))[:120]))
     rep = op + "/report.json"
@@ -750,7 +776,7 @@ for i, r in enumerate(reqs):
     if data[-6:-5] == b"X" or b"X" in data[-12:]:
         code = data[-3:].decode("latin-1", "ignore").strip("\x00")
     res.append({"i": i, "resp": data[-40:].decode("latin-1", "ignore"), "len": len(data)})
-    time.sleep(0.03)  # stay far below systemd's trigger rate limit
+    time.sleep(0.05)  # remain below the broker internal token-bucket rate
 json.dump(res, open(outp, "w"))
 '''
 
@@ -833,8 +859,9 @@ def group_F():
     check("F2-docker-executed-only-policy-valid-requests", len(execs) == expected_exec, "docker exec_create events=%d policy-valid exec requests=%d (policy-valid total=%d incl. inspect, which creates no exec)" % (len(execs), expected_exec, expected_valid))
     st = out(sh(["systemctl", "show", STG_UNIT + ".socket", "-p", "ActiveState", "--value"]))
     check("F3-broker-socket-still-active-after-fuzz", st == "active", "socket=%s" % st)
-    left = instances()
-    check("F4-no-leftover-instances-or-processes", wait(lambda: len(instances()) == 0, 20, "no instances") and not out(sh(["pgrep", "-f", "docker-broker.py"])), "instances_after=%d" % len(instances()))
+    active = out(sh(["systemctl", "is-active", STG_UNIT + ".service"]))
+    tasks = int(out(sh(["systemctl", "show", STG_UNIT + ".service", "-p", "TasksCurrent", "--value"])) or 0)
+    check("F4-persistent-broker-remains-healthy-with-bounded-idle-workers", active == "active" and tasks <= 2 and main_pid(STG_UNIT + ".service") > 0, "service=%s TasksCurrent=%s MainPID=%s" % (active, tasks, main_pid(STG_UNIT + ".service")))
     pb = shim(["exec", STG, "mongodump", "--version"])
     check("F5-valid-request-after-fuzz", pb.returncode == 0, "rc=%s" % pb.returncode)
     emit("F")
