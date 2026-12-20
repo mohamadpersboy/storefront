@@ -4,19 +4,16 @@ Documentation=file:///opt/storefront/repo/docs/PHASE10-BACKUP-AUTOMATION-CONFIG.
 After=docker.service network-online.target storefront-backup-broker-staging.socket
 Wants=network-online.target
 Requires=storefront-backup-broker-staging.socket
-# Never started by Restore, Retention --apply or any other timer. Restore is manual and isolated only.
 
 [Service]
 Type=oneshot
-User=storefront-backup
-Group=storefront-backup
-# Non-secret settings: central EnvironmentFiles (the backup script also parses them itself; equal values never conflict).
+User=storefront-backup-staging
+Group=storefront-backup-staging
 Environment=BACKUP_ENVIRONMENT=staging
-Environment=BACKUP_CONFIG_DIR=/etc/storefront
+Environment=BACKUP_CONFIG_DIR=/etc/storefront/staging
 Environment=BACKUP_DOCKER_MODE=broker
-EnvironmentFile=-/etc/storefront/backup.env
-EnvironmentFile=-/etc/storefront/backup-staging.env
-# Secrets: systemd credentials (private, per-run). Source files are root-owned 0600 under /etc/storefront/credentials.
+EnvironmentFile=-/etc/storefront/staging/backup.env
+EnvironmentFile=-/etc/storefront/staging/backup-staging.env
 LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-staging.env
 RuntimeDirectory=storefront-backupctl-staging
 RuntimeDirectoryMode=0700
@@ -28,7 +25,7 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
 ProtectSystem=strict
-ReadWritePaths=-/opt/storefront/backups -/opt/storefront-staging/backups
+ReadWritePaths=-/opt/storefront-staging/backups
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictSUIDSGID=yes

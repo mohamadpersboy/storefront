@@ -218,7 +218,20 @@ def peer_ok(sock, client_user):
         return False
 
 
-def main():
+def _deny(conn, msg):
+    try:
+        conn.settimeout(2)
+        conn.sendall(frame_bytes(b"E", ("denied: %s\\n" % msg).encode()) + frame_bytes(b"X", str(DENY).encode()))
+    except OSError:
+        pass
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+def handle_connection(conn):
+    """Validate and execute one request on an already accepted client socket."""
     container = os.environ.get("BROKER_CONTAINER", "")
     client_user = os.environ.get("BROKER_CLIENT_USER", "")
     hosts = parse_hosts(os.environ.get("BROKER_MONGO_HOSTS", ""))
@@ -228,19 +241,11 @@ def main():
     header_timeout = _int_env("BROKER_HEADER_TIMEOUT_SECONDS", HEADER_TIMEOUT, 1, 60)
     deadline_s = _int_env("BROKER_REQUEST_DEADLINE_SECONDS", REQUEST_DEADLINE, 1, 300)
     send_timeout = _int_env("BROKER_SEND_TIMEOUT_SECONDS", SEND_TIMEOUT, 1, 600)
-    conn = socket.socket(fileno=os.dup(0))
 
     def deny(msg):
-        sys.stderr.write("broker denied: %s\n" % msg)  # journald only; never includes request content
-        try:
-            conn.settimeout(2)
-            conn.sendall(frame_bytes(b"E", ("denied: %s\n" % msg).encode()) + frame_bytes(b"X", str(DENY).encode()))
-        except OSError:
-            pass
-        try:
-            conn.close()
-        finally:
-            sys.exit(0)
+        sys.stderr.write("broker denied: %s\\n" % msg)
+        _deny(conn, msg)
+        raise RequestRejected(msg)
 
     if not container or not client_user or hosts is None or not _RS.match(rs):
         deny("broker is not configured")
@@ -262,11 +267,15 @@ def main():
     dargs, stdin_kind, suppress = holder["ok"]
     if stdin_kind and not stdin_ok(stdin_kind, payload, hosts, rs):
         deny("stdin does not match the fixed template or the allowed MongoDB destination")
-    # Docker gets a fixed, minimal environment: fixed socket, default context, no client value, no config directory.
-    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "BROKER_VIA": "broker", "DOCKER_HOST": "unix:///var/run/docker.sock",
-           "DOCKER_CONTEXT": "default", "DOCKER_CONFIG": "/nonexistent-docker-config", "HOME": "/nonexistent"}
-    p = subprocess.Popen([docker] + dargs, stdin=subprocess.PIPE if stdin_kind else subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.PIPE, env=env, start_new_session=True)
+    env = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "BROKER_VIA": "broker",
+           "DOCKER_HOST": "unix:///var/run/docker.sock", "DOCKER_CONTEXT": "default",
+           "DOCKER_CONFIG": "/nonexistent-docker-config", "HOME": "/nonexistent"}
+    try:
+        p = subprocess.Popen([docker] + dargs, stdin=subprocess.PIPE if stdin_kind else subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, start_new_session=True)
+    except OSError as exc:
+        _deny(conn, "docker could not be started: %s" % exc.strerror)
+        return
     killed = threading.Event()
 
     def kill():
@@ -285,7 +294,7 @@ def main():
         with lock:
             try:
                 conn.sendall(data)
-            except OSError:  # client vanished or stalled longer than SEND_TIMEOUT: stop the command
+            except OSError:
                 kill()
 
     def pump_in():
@@ -304,7 +313,8 @@ def main():
             if not drop:
                 send(frame_bytes(kind, block))
 
-    ts = [threading.Thread(target=pump_out, args=(p.stdout, b"O", suppress)), threading.Thread(target=pump_out, args=(p.stderr, b"E", False))]
+    ts = [threading.Thread(target=pump_out, args=(p.stdout, b"O", suppress)),
+          threading.Thread(target=pump_out, args=(p.stderr, b"E", False))]
     if stdin_kind:
         ts.append(threading.Thread(target=pump_in))
     for t in ts:
@@ -315,7 +325,110 @@ def main():
         t.join(30)
     timer.cancel()
     send(frame_bytes(b"X", str(128 + (-rc) if rc < 0 else rc).encode()))
-    conn.close()
+    try:
+        conn.close()
+    except OSError:
+        pass
+
+
+def _activated_listener():
+    """Take the single AF_UNIX listening socket passed by systemd (Accept=no)."""
+    try:
+        listen_pid = int(os.environ.get("LISTEN_PID", "0"))
+        listen_fds = int(os.environ.get("LISTEN_FDS", "0"))
+    except ValueError:
+        raise RuntimeError("invalid systemd socket activation metadata")
+    if listen_pid != os.getpid() or listen_fds != 1:
+        raise RuntimeError("expected exactly one systemd-activated listening socket")
+    listener = socket.socket(fileno=3)
+    if listener.family != socket.AF_UNIX or listener.getsockopt(socket.SOL_SOCKET, socket.SO_ACCEPTCONN) != 1:
+        listener.close()
+        raise RuntimeError("systemd did not pass an AF_UNIX listening socket")
+    listener.settimeout(1.0)
+    return listener
+
+
+def serve_forever():
+    listener = _activated_listener()
+    max_connections = _int_env("BROKER_MAX_CONNECTIONS", 4, 1, 32)
+    rate = float(_int_env("BROKER_RATE_PER_SECOND", 32, 1, 1000))
+    burst = float(_int_env("BROKER_RATE_BURST", 64, 1, 2000))
+    slots = threading.BoundedSemaphore(max_connections)
+    stopping = threading.Event()
+    bucket = burst
+    last = time.monotonic()
+    bucket_lock = threading.Lock()
+
+    def stop(_signum, _frame):
+        stopping.set()
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+
+    def take_rate_token():
+        nonlocal bucket, last
+        with bucket_lock:
+            now = time.monotonic()
+            bucket = min(burst, bucket + (now - last) * rate)
+            last = now
+            if bucket < 1:
+                return False
+            bucket -= 1
+            return True
+
+    def worker(conn):
+        try:
+            handle_connection(conn)
+        except RequestRejected:
+            pass
+        except BaseException as exc:
+            sys.stderr.write("broker internal error: %s\\n" % type(exc).__name__)
+            _deny(conn, "internal broker error")
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            slots.release()
+
+    try:
+        while not stopping.is_set():
+            try:
+                conn, _addr = listener.accept()
+            except socket.timeout:
+                continue
+            except OSError:
+                if stopping.is_set():
+                    break
+                raise
+            if not take_rate_token():
+                _deny(conn, "broker connection rate limit exceeded")
+                continue
+            if not slots.acquire(False):
+                _deny(conn, "broker is at its concurrent connection limit")
+                continue
+            t = threading.Thread(target=worker, args=(conn,), daemon=True)
+            t.start()
+    finally:
+        try:
+            listener.close()
+        except OSError:
+            pass
+
+
+def main():
+    # systemd Accept=no is the only production mode. The connected-stdin fallback is
+    # retained for isolated socketpair tests and cannot create or listen on a socket.
+    if os.environ.get("LISTEN_PID") or os.environ.get("LISTEN_FDS"):
+        serve_forever()
+        return
+    try:
+        conn = socket.socket(fileno=os.dup(0))
+        if conn.getsockopt(socket.SOL_SOCKET, socket.SO_TYPE) != socket.SOCK_STREAM:
+            raise RuntimeError("stdin is not a connected stream socket")
+        handle_connection(conn)
+    except OSError as exc:
+        raise RuntimeError("broker must be started by systemd socket activation: %s" % exc)
 
 
 if __name__ == "__main__":

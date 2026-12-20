@@ -1,13 +1,13 @@
 [Unit]
-Description=Storefront backup Docker broker socket (production): fixed-function access for the backup user
+Description=Storefront backup Docker broker socket (production): private persistent listener
 
 [Socket]
 ListenStream=/run/storefront-backup-broker-production.sock
-SocketUser=storefront-backup
-SocketGroup=storefront-backup
+SocketUser=storefront-backup-production
+SocketGroup=storefront-backup-production
 SocketMode=0600
-Accept=yes
-MaxConnections=4
+Accept=no
+Backlog=64
 RemoveOnStop=yes
 
 [Install]

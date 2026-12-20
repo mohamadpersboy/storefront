@@ -1,13 +1,13 @@
 [Unit]
-Description=Storefront backup Docker broker socket (staging): fixed-function access for the backup user
+Description=Storefront backup Docker broker socket (staging): private persistent listener
 
 [Socket]
 ListenStream=/run/storefront-backup-broker-staging.sock
-SocketUser=storefront-backup
-SocketGroup=storefront-backup
+SocketUser=storefront-backup-staging
+SocketGroup=storefront-backup-staging
 SocketMode=0600
-Accept=yes
-MaxConnections=4
+Accept=no
+Backlog=64
 RemoveOnStop=yes
 
 [Install]

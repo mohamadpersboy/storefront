@@ -1,25 +1,32 @@
 [Unit]
-Description=Storefront backup Docker broker (production), one instance per connection
+Description=Storefront backup Docker broker (production), persistent bounded worker
 Documentation=file:///opt/storefront/repo/docs/PHASE10-DOCKER-ACCESS-BROKER.md
 After=docker.service
 Requires=docker.service
+StartLimitIntervalSec=60s
+StartLimitBurst=5
 
 [Service]
-# Root only because /var/run/docker.sock is root-owned. The program accepts four exact commands for ONE container
-# (named here, not by the client) and validates stdin against fixed templates. See docs/PHASE10-DOCKER-ACCESS-BROKER.md.
+Type=simple
 User=root
 Environment=BROKER_CONTAINER=storefront-mongo
-Environment=BROKER_CLIENT_USER=storefront-backup
-# Allowed MongoDB destination for THIS environment (must equal MONGO_HOSTS / MONGO_RS in backup-production.env). The client cannot choose it.
+Environment=BROKER_CLIENT_USER=storefront-backup-production
 Environment=BROKER_MONGO_HOSTS=storefront-mongo:27017
 Environment=BROKER_MONGO_RS=rs0
 Environment=BROKER_HEADER_TIMEOUT_SECONDS=5
 Environment=BROKER_REQUEST_DEADLINE_SECONDS=30
 Environment=BROKER_SEND_TIMEOUT_SECONDS=60
 Environment=BROKER_TIMEOUT_SECONDS=28800
+Environment=BROKER_MAX_CONNECTIONS=4
+Environment=BROKER_RATE_PER_SECOND=32
+Environment=BROKER_RATE_BURST=64
 ExecStart=/usr/bin/python3 /opt/storefront/backup-tools/broker/docker-broker.py
-StandardInput=socket
-StandardOutput=socket
+Restart=on-failure
+RestartSec=1s
+TimeoutStartSec=30s
+TimeoutStopSec=15s
+KillMode=mixed
+StandardOutput=journal
 StandardError=journal
 NoNewPrivileges=yes
 PrivateTmp=yes
@@ -41,7 +48,6 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service
 CapabilityBoundingSet=
 UMask=0077
-TimeoutStartSec=8h
 MemoryMax=256M
 TasksMax=32
 LimitNOFILE=64
