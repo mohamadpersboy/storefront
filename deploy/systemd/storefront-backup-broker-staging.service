@@ -1,8 +1,8 @@
 [Unit]
 Description=Storefront backup Docker broker (staging), persistent bounded worker
 Documentation=file:///opt/storefront/repo/docs/PHASE10-DOCKER-ACCESS-BROKER.md
-After=docker.service
-BindsTo=docker.service
+After=docker.service storefront-backup-broker-staging.socket
+BindsTo=docker.service storefront-backup-broker-staging.socket
 StartLimitIntervalSec=60s
 StartLimitBurst=5
 

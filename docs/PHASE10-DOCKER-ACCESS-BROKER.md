@@ -54,7 +54,7 @@
 - Broker از FD گوش‌دهنده‌ای که systemd تحویل می‌دهد استفاده می‌کند، حداکثر ۴ اتصال را هم‌زمان پردازش می‌کند و اتصال اضافی را سریع با کد ۱۲۶ رد می‌کند.
 - Token Bucket داخلی: نرخ ۳۲ اتصال در ثانیه و Burst برابر ۶۴؛ Backlog سوکت ۶۴ است. تعداد Thread/Workerها محدود است و صف نامحدود ایجاد نمی‌شود.
 - محدودیت Trigger systemd عمداً غیرفعال نشده است. چون سرویس پس از اولین Activation پایدار می‌ماند، Burst اتصال دیگر به صدها بار Activation سرویس تبدیل نمی‌شود.
-- سرویس Broker با `Restart=on-failure` و سقف Start کنترل‌شده اجرا می‌شود. `BindsTo=docker.service` همراه `After=docker.service` انتخاب شده است: اگر Docker متوقف شود Broker نیز متوقف می‌شود؛ Socket باقی می‌ماند و درخواست بعدی سرویس را همراه Docker دوباره فعال می‌کند.
+- سرویس Broker با `Restart=on-failure` و سقف Start کنترل‌شده اجرا می‌شود. `BindsTo=docker.service` و `BindsTo=storefront-backup-broker-<env>.socket` همراه با `After` متناظر انتخاب شده‌اند: با توقف Docker یا Socket، پردازش Broker هم متوقف می‌شود؛ Socket پس از راه‌اندازی مجدد، FD تازه را به پردازش تازه تحویل می‌دهد. درخواست بعدی نیز سرویس را همراه Docker فعال می‌کند.
 
 ### آزمون پذیرش Phase 10.3.4
 - تست‌های واقعی روی Ubuntu 22.04 / systemd 249 و Ubuntu 24.04 / systemd 255 اجرا می‌شوند.

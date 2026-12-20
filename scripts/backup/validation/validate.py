@@ -405,7 +405,7 @@ def group_A():
     p = shim(["inspect", STG]); allout = out(p) + err(p)
     leak = [shim(["exec", STG, "mongodump", "--version"]), shim(["inspect", STG])]
     check("A10-container-env-secret-never-reaches-client", all(x.returncode == 0 for x in leak + [p]) and "mongodump version" in out(leak[0]) and sec["sentinel"] not in "".join(out(x) + err(x) for x in leak + [p]), "commands succeeded (rc=0) and the sentinel set in the container env is absent from all broker outputs")
-    # docker daemon stopped. (1) through the real unit: Requires=docker.service must re-activate it (observed behaviour)
+    # Docker daemon stopped. (1) through the real unit: BindsTo=docker.service stops Broker, and the next socket request reactivates both.
     stp = sh(["systemctl", "stop", "docker.socket"], timeout=60); stp2 = sh(["systemctl", "stop", "docker.service"], timeout=90)
     daemon_down = sh(["docker", "info"], timeout=30).returncode != 0
     t = time.time(); p = shim(["exec", STG, "mongodump", "--version"], timeout=90); el = time.time() - t
@@ -678,11 +678,16 @@ def group_E():
     sh(["rm", "-rf", op]); os.makedirs(op + "/etc"); sh(["chown", "-R", OPERATOR + ":" + OPERATOR, op]); os.chmod(op, 0o700)
     # operator-side files (operator is in the docker group; this mimics the isolated restore machine)
     sh(["cp", "-r", S + "/gpg-full", op + "/gnupg"]); sh(["chown", "-R", OPERATOR + ":" + OPERATOR, op + "/gnupg"]); os.chmod(op + "/gnupg", 0o700)
+    # The backup host keyring is public-only; the isolated restore keyring holds the private key.
+    os.makedirs(op + "/gnupg-public", mode=0o700, exist_ok=True)
+    pub = sh(["gpg", "--batch", "--export", open(S + "/fpr").read().strip()], env={"GNUPGHOME": S + "/gpg-full"}).stdout
+    sh(["gpg", "--batch", "--import"], env={"GNUPGHOME": op + "/gnupg-public"}, input=pub)
+    sh(["chown", "-R", OPERATOR + ":" + OPERATOR, op + "/gnupg-public"]); os.chmod(op + "/gnupg-public", 0o700)
     sh(["chmod", "-R", "a+rX", VAR + "/staging"])  # the simulated remotes must be readable by the operator (a real remote has its own auth)
     open(op + "/rclone.conf", "w").write("[parspack]\ntype = alias\nremote = %s/staging/pars\n[gdrive]\ntype = alias\nremote = %s/staging/gd\n" % (VAR, VAR))
     open(op + "/secrets", "w").write("MONGO_BACKUP_USER=test_backup\nMONGO_BACKUP_PASSWORD=%s\n" % sec["backup_pw"])
     sh(["chown", OPERATOR + ":" + OPERATOR, op + "/rclone.conf", op + "/secrets"]); os.chmod(op + "/rclone.conf", 0o600); os.chmod(op + "/secrets", 0o600)
-    write_envs(op + "/etc", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg",
+    write_envs(op + "/etc", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg-public",
                              "BACKUP_RESTORE_CONTAINER": "restore-bkv", "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"}, "staging", OPERATOR)
     sh(["chmod", "-R", "a+rX", op + "/etc"])
     ev = {"BACKUP_CONFIG_DIR": op + "/etc"}
@@ -699,7 +704,7 @@ def group_E():
     pr = sh(["docker", "run", "-d", "--name", "restore-bkv", "--network", "bkv-restore", "--label", "com.storefront.restore-target=isolated", MONGO_IMAGE, "--bind_ip", "127.0.0.1"], timeout=200)
     wait(lambda: sh(["docker", "exec", "restore-bkv", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]).returncode == 0, 60, "restore target")
     # guard really sees the live container: attempt against the LIVE staging container must be refused (name guard)
-    write_envs(op + "/etc-live", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg", "BACKUP_RESTORE_CONTAINER": STG,
+    write_envs(op + "/etc-live", {"BACKUP_BASE_DIR": op, "RCLONE_CONFIG": op + "/rclone.conf", "BACKUP_SECRETS_FILE": op + "/secrets", "GNUPGHOME": op + "/gnupg-public", "BACKUP_RESTORE_CONTAINER": STG,
                                   "BACKUP_RESTORE_GNUPGHOME": op + "/gnupg", "BACKUP_DOCKER_MODE": "direct"}, "staging", OPERATOR); sh(["chmod", "-R", "a+rX", op + "/etc-live"])
     pg = sh([TOOLS + "/backupctl.sh", "--env", "staging", "restore", "--backup-id", bid, "--from", "gdrive"], user=OPERATOR, env={"BACKUP_CONFIG_DIR": op + "/etc-live"})
     check("E2-restore-refuses-the-live-container", pg.returncode != 0 and "restore" in (out(pg) + err(pg)), "rc=%s msg=%s" % (pg.returncode, (err(pg) or out(pg))[:120]))
