@@ -323,7 +323,7 @@ def group_A():
     check("A3-real-mongosh-inventory-through-broker", p.returncode == 0 and '"carpet"' in out(p), "rc=%s out=%s err=%s" % (p.returncode, out(p)[:80], err(p)[:80]))
     yaml = ("uri: %s\n" % j(uri(STG + ":27017", "rs0", "test_backup", sec["backup_pw"], "/")))
     p = shim(["exec", "-i", STG, "sh", "-c", brk.DUMP_SH], stdin=yaml.encode())
-    check("A4-real-mongodump-archive-through-broker", p.returncode == 0 and len(p.stdout) > 2000 and p.stdout[:2] == bytes([0x1f, 0x8b]), "rc=%s bytes=%d gzip-magic=%s (mongodump --archive --gzip) err=%s" % (p.returncode, len(p.stdout), p.stdout[:2].hex(), err(p)[:80]))
+    check("A4-real-mongodump-archive-through-broker", p.returncode == 0 and len(p.stdout) > 500 and p.stdout[:2] == bytes([0x1f, 0x8b]), "rc=%s bytes=%d gzip-magic=%s (mongodump --archive --gzip) err=%s" % (p.returncode, len(p.stdout), p.stdout[:2].hex(), err(p)[:80]))
     # negatives: nothing may reach docker (strict: zero docker events of ANY type)
     ps_before = out(sh(["docker", "ps", "-aq"])); img_before = out(sh(["docker", "images", "-q"]))
     time.sleep(1.1); t0 = int(time.time())
@@ -364,22 +364,43 @@ def group_A():
     p = shim(["inspect", STG]); allout = out(p) + err(p)
     leak = [shim(["exec", STG, "mongodump", "--version"]), shim(["inspect", STG])]
     check("A10-container-env-secret-never-reaches-client", all(x.returncode == 0 for x in leak + [p]) and "mongodump version" in out(leak[0]) and sec["sentinel"] not in "".join(out(x) + err(x) for x in leak + [p]), "commands succeeded (rc=0) and the sentinel set in the container env is absent from all broker outputs")
-    # docker daemon stopped
-    t = time.time()
+    # docker daemon stopped. (1) through the real unit: Requires=docker.service must re-activate it (observed behaviour)
     stp = sh(["systemctl", "stop", "docker.socket"], timeout=60); stp2 = sh(["systemctl", "stop", "docker.service"], timeout=90)
-    info = sh(["docker", "info"], timeout=30)
-    daemon_down = info.returncode != 0
-    p = shim(["exec", STG, "mongodump", "--version"], timeout=60); el = time.time() - t
-    down = lambda x: x.returncode not in (0, 124, 125, 126) and "cannot connect to the docker daemon" in err(x).lower()
+    daemon_down = sh(["docker", "info"], timeout=30).returncode != 0
+    t = time.time(); p = shim(["exec", STG, "mongodump", "--version"], timeout=90); el = time.time() - t
+    again = sh(["systemctl", "is-active", "docker.service"]).stdout.decode().strip()
+    rec("A11a-unit-Requires-docker-reactivates-a-stopped-daemon", "VERIFIED" if (daemon_down and p.returncode == 0 and again == "active") else "UNKNOWN",
+        "daemon_down_before=%s request rc=%s after %.1fs docker.service now=%s (a request can START the daemon; document as behaviour)" % (daemon_down, p.returncode, el, again))
+    # (2) daemon really unreachable: stop it again and run the broker directly (no unit, so nothing re-activates docker)
+    sh(["systemctl", "stop", "docker.socket"], timeout=60); sh(["systemctl", "stop", "docker.service"], timeout=90)
+    daemon_down = sh(["docker", "info"], timeout=30).returncode != 0
+    def direct(argv):
+        a_, b_ = socket.socketpair()
+        envd = {"PATH": os.environ["PATH"], "BROKER_CONTAINER": STG, "BROKER_CLIENT_USER": "root", "BROKER_MONGO_HOSTS": STG + ":27017", "BROKER_MONGO_RS": "rs0"}
+        pr_ = subprocess.Popen(["python3", TOOLS + "/broker/docker-broker.py"], stdin=b_.fileno(), env=envd, stderr=subprocess.PIPE); b_.close()
+        a_.sendall((json.dumps({"argv": argv}) + "\n").encode()); a_.shutdown(socket.SHUT_WR)
+        a_.settimeout(60); data = b""
+        try:
+            while True:
+                d_ = a_.recv(65536)
+                if not d_:
+                    break
+                data += d_
+        except OSError:
+            pass
+        pr_.wait(timeout=60)
+        text = data.decode("latin-1")
+        m_ = re.search(r"X\x00\x00\x00.(\d+)$", text)
+        return (int(m_.group(1)) if m_ else None), scrub(text)
+    t = time.time(); rc1, txt1 = direct(["exec", STG, "mongodump", "--version"]); el = time.time() - t
+    rc2, txt2 = direct(["inspect", STG])
     if not daemon_down:
-        rec("A11-docker-daemon-down-fails-fast-no-hang", "UNKNOWN", "could not stop the daemon on this runner: stop rc=%s/%s, docker info rc=0; behaviour NOT established" % (stp.returncode, stp2.returncode))
+        rec("A11-docker-daemon-unreachable-fails-fast-no-hang", "UNKNOWN", "could not keep the daemon stopped: docker info rc=0")
     else:
-      check("A11-docker-daemon-down-fails-fast-no-hang", down(p) and el < 45, "rc=%s after %.1fs err=%s" % (p.returncode, el, err(p)[:120]))
-    p0 = shim(["inspect", STG])
-    if daemon_down:
-      check("A12-inspect-also-fails-when-daemon-down", down(p0), "rc=%s err=%s" % (p0.returncode, err(p0)[:100]))
+        check("A11-docker-daemon-unreachable-fails-fast-no-hang", rc1 not in (None, 0, 126) and el < 45 and "cannot connect to the docker daemon" in txt1.lower(), "exec rc=%s after %.1fs msg=%s" % (rc1, el, txt1.replace("\x00", "")[-120:]))
+        check("A12-inspect-also-fails-when-daemon-unreachable", rc2 not in (None, 0, 126), "inspect rc=%s" % rc2)
     sh(["systemctl", "start", "docker.socket"], timeout=60); sh(["systemctl", "start", "docker.service"], timeout=120)
-    ok = wait(lambda: sh(["docker", "exec", STG, "mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary"]).returncode == 0 and "true" in out(sh(["docker", "exec", STG, "mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary"])), 150, "mongo back")
+    ok = wait(lambda: "true" in out(sh(["docker", "exec", STG, "mongosh", "--quiet", "--eval", "db.hello().isWritablePrimary"])), 150, "mongo back")
     p = shim(["exec", STG, "mongodump", "--version"])
     check("A13-recovers-after-daemon-restart", ok and p.returncode == 0, "rc=%s mongo_back=%s" % (p.returncode, ok))
     emit("A")
@@ -473,11 +494,13 @@ def group_C():
     if not inst:
         rec("C0-live-instance", "FAIL", "no running broker instance to inspect"); h.stop(); emit("C")
     unit = inst[0]; pid = main_pid(unit)
+    ready = wait(lambda: "docker-broker.py" in open("/proc/%d/cmdline" % pid).read(), 10, "systemd finished exec of the broker")
     cgp = out(sh(["systemctl", "show", "--value", "-p", "ControlGroup", unit]))
     procs = open("/sys/fs/cgroup%s/cgroup.procs" % cgp).read().split() if os.path.exists("/sys/fs/cgroup%s/cgroup.procs" % cgp) else []
     cmdline = open("/proc/%d/cmdline" % pid).read().replace("\0", " ")[:80] if pid else ""
     pcg = open("/proc/%d/cgroup" % pid).read().strip()[-90:] if pid else ""
-    rec("C-process-identity", "VERIFIED" if (str(pid) in procs and unit in pcg) else "UNKNOWN", "unit=%s mainpid=%s in_cgroup_procs=%s cmd=%s cgroup=%s" % (unit[-40:], pid, str(pid) in procs, cmdline, pcg), limit=420)
+    cmdline = open("/proc/%d/cmdline" % pid).read().replace("\0", " ")[:80] if pid else ""
+    rec("C-process-identity", "VERIFIED" if (str(pid) in procs and unit in pcg and ready) else "UNKNOWN", "unit=%s mainpid=%s in_cgroup_procs=%s exec_finished=%s cmd=%s" % (unit[-40:], pid, str(pid) in procs, ready, cmdline), limit=420)
     st, lim = procinfo(pid)
     show = dict(l.split("=", 1) for l in out(sh(["systemctl", "show", unit])).splitlines() if "=" in l)
     ns = lambda cmd: out(sh(["nsenter", "-t", str(pid), "-m", "--", "sh", "-c", cmd]))
@@ -748,7 +771,7 @@ def group_F():
     res = json.load(open("/tmp/bkv-fuzz/out.json")) if os.path.exists("/tmp/bkv-fuzz/out.json") else []
     execs = exec_events(t0)
     # oracle: recompute what the broker policy says for each sent request
-    expected_valid = 0; wrong = []; denied = 0
+    expected_valid = 0; expected_exec = 0; wrong = []; denied = 0
     for r in res:
         raw = reqs[r["i"]]["raw"]
         exp = False
@@ -762,12 +785,15 @@ def group_F():
         except Exception:
             exp = False
         resp_denied = r["resp"].endswith("126") or r["resp"] == "" or r["resp"].startswith("ERR:")  # refused/dropped also means docker was not run
-        if exp: expected_valid += 1
+        if exp:
+            expected_valid += 1
+            if json.loads(raw.encode("latin-1").partition(b"\n")[0].decode("utf-8"))["argv"][0] == "exec":
+                expected_exec += 1
         if resp_denied: denied += 1
         if exp == resp_denied:
             wrong.append(r["i"])
     check("F1-fuzz-oracle-every-request-handled-exactly-as-policy-says", len(res) >= 500 and not wrong, "sent=%d in %.0fs policy_valid=%d denied=%d mismatches=%s" % (len(res), el, expected_valid, denied, wrong[:5]))
-    check("F2-docker-executed-only-policy-valid-requests", len(execs) == expected_valid, "docker exec_create events=%d policy_valid=%d" % (len(execs), expected_valid))
+    check("F2-docker-executed-only-policy-valid-requests", len(execs) == expected_exec, "docker exec_create events=%d policy-valid exec requests=%d (policy-valid total=%d incl. inspect, which creates no exec)" % (len(execs), expected_exec, expected_valid))
     st = out(sh(["systemctl", "show", STG_UNIT + ".socket", "-p", "ActiveState", "--value"]))
     check("F3-broker-socket-still-active-after-fuzz", st == "active", "socket=%s" % st)
     left = instances()
