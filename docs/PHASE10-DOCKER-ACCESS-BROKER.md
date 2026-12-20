@@ -31,3 +31,9 @@
 
 
 > بازبینی امنیتی و سخت‌سازی 10.3.1 و فهرست محدودیت‌ها: `docs/PHASE10.3.1-BROKER-SECURITY-REVIEW.md`. تصمیم فعلی: آماده نصب نیست.
+
+## Phase 10.3.2 — اعتبارسنجی ایزوله (Runtime واقعی)
+جزئیات و شواهد: `docs/PHASE10.3.2-ISOLATED-VALIDATION.md`. خلاصه (Run واقعی روی VM یک‌بارمصرف GitHub با Docker 28.0.4 و systemd 255):
+- **VERIFIED با Docker/systemd/MongoDB واقعی:** Allowlist و رد دستورهای مخرب بدون هیچ Event Docker؛ Context و Environment Client نادیده گرفته می‌شود؛ مقصد Production در Broker Staging رد می‌شود؛ `Accept=yes` (Process مستقل برای هر اتصال)، `SO_PEERCRED`، `MaxConnections=4` (اتصال پنجم رد)، Crash/Restart/Stop/Start Socket؛ همه گزینه‌های Hardening در Runtime (`/proc`، cgroup، Namespace)؛ `LoadCredential` برای `backupctl` (بدون گروه docker)؛ `mongosh/mongodump/mongorestore` واقعی و Restore ایزوله با مقایسه مستقل؛ Fuzz محدود (536 درخواست) بدون Mismatch.
+- **رفتارهای مشاهده‌شده:** (۱) `Requires=docker.service` یک Docker متوقف‌شده را با درخواست بعدی دوباره راه می‌اندازد. (۲) پس از Burst بزرگ اتصال، سرویس ≈12 ثانیه مختل می‌شود. (۳) Credential سیستمی `root:root 0440` + ACL است، نه مالک کاربر سرویس؛ `backupctl` یک کپی خصوصی در `RuntimeDirectory` می‌سازد.
+- **NOT VERIFIED/UNKNOWN:** Ubuntu 22.04 و systemd 249 (VPS)، Remoteهای واقعی، Fuzz طولانی، Slow-reader با Docker واقعی. **Broker مجوز نصب ندارد.**

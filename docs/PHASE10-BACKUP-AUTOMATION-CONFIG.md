@@ -224,3 +224,9 @@ Systemd Service و Timer روزانه برای هر Environment جدا باشد.
 
 ## 10.3.1 — مقصد Mongo در Broker
 در حالت `BACKUP_DOCKER_MODE=broker` مقدار `MONGO_HOSTS` و `MONGO_RS` در `backup-<env>.env` **باید دقیقاً** با `BROKER_MONGO_HOSTS` و `BROKER_MONGO_RS` در Unit `storefront-backup-broker-<env>@.service` یکی باشد؛ Broker هر URI دیگری را رد می‌کند. Production و Staging باید مقصد متفاوت داشته باشند (تست ایستا). نمونه‌های `examples/backup-<env>.env.example` مقدار پیش‌فرض متفاوت دارند و باید با واقعیت Compose تطبیق داده شوند (NOT VERIFIED).
+
+## 10.3.2 — Credential سیستمی و دستورهای بدون Credential
+- در systemd واقعی Credential با `LoadCredential=backup-secrets:…` به‌صورت `root:root 0440` + ACL برای کاربر سرویس ارائه می‌شود (نه مالک کاربر سرویس). چون `backup-mongo.sh` مالکیت و 0600 را می‌خواهد، `backupctl` در صورت نیاز یک کپی 0600 در `RuntimeDirectory` (Unitها: `RuntimeDirectory=storefront-backupctl-<env>`، 0700، tmpfs) می‌سازد و پس از اجرا حذف می‌کند. بدون `RuntimeDirectory` خصوصی، اجرا بسته شکست می‌خورد.
+- Credential فقط برای `run`، `backup`، `images`، `preflight` و `stats` (روی منبع زنده) لازم است. `status`، `verify`، `watch`، `retry`، `upload`، `retention` بدون Credential دیتابیس کار می‌کنند.
+- `BACKUP_SECRETS_FILE` (مسیر فایل) مجاز در فایل env است؛ مقدار Secret هرگز.
+- `stats` روی دیتابیس زنده با Credential کاربر Backup (از Stdin) فقط DBهای غیرسیستمی را می‌شمارد و برای ساخت Baseline Restore استفاده می‌شود.

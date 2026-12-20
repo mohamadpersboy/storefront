@@ -50,8 +50,8 @@ class BrokerBase(Base):
             conn.close()
             self.procs.append(p)
 
-    def shim(self, *argv, stdin=b"", **kw):
-        env = {"PATH": os.environ["PATH"], "STOREFRONT_BACKUP_BROKER_SOCKET": self.sock_path}
+    def shim(self, *argv, stdin=b"", sock=None, **kw):
+        env = {"PATH": os.environ["PATH"], "STOREFRONT_BACKUP_BROKER_SOCKET": sock or self.sock_path}
         return subprocess.run([sys.executable, SHIM] + list(argv), input=stdin, env=env, capture_output=True, timeout=60)
 
     def docker_log(self):
@@ -179,6 +179,24 @@ class BrokerTests(BrokerBase):
         self.assertFalse(m.stdin_ok("mongosh", (js + "x").encode(), m.parse_hosts(HOSTS), "rs0"))
         yaml_gen = 'import json,urllib.parse as u;print("uri: "+json.dumps("mongodb://%s:%s@127.0.0.1:27017/?replicaSet=rs0&authSource=admin&serverSelectionTimeoutMS=8000"%(u.quote("test_backup",safe=""),u.quote("pw!x",safe=""))))'
         self.assertTrue(m.stdin_ok("dump", subprocess.run([sys.executable, "-c", yaml_gen], capture_output=True, text=True).stdout.encode(), m.parse_hosts(HOSTS), "rs0"))
+
+    def test_17_dropped_or_reset_connection_gives_clean_error_not_a_traceback(self):
+        import struct as st_
+        path = os.path.join(self.S, "dropper.sock")
+        srv = socket.socket(socket.AF_UNIX); srv.bind(path); srv.listen(8)
+        def drop():
+            for mode in ("close", "reset"):
+                c, _ = srv.accept()
+                if mode == "reset":
+                    c.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, st_.pack("ii", 1, 0))
+                c.close()
+        t = threading.Thread(target=drop, daemon=True); t.start()
+        for _ in range(2):
+            r = self.shim("exec", self.CONTAINER, "mongodump", "--version", sock=path)
+            self.assertEqual(r.returncode, 125)
+            self.assertNotIn(b"Traceback", r.stderr)
+            self.assertIn(b"docker shim:", r.stderr)
+        srv.close()
 
     def test_09_client_environment_cannot_influence_docker(self):
         env = {"PATH": os.environ["PATH"], "STOREFRONT_BACKUP_BROKER_SOCKET": self.sock_path, "DOCKER_HOST": "tcp://evil:1", "DOCKER_CONFIG": "/tmp/evil"}

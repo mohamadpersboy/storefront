@@ -20,7 +20,11 @@ def main():
     except OSError as exc:
         sys.stderr.write("docker shim: cannot reach the broker: %s\n" % exc.strerror)
         return 125
-    s.sendall((json.dumps({"argv": sys.argv[1:]}) + "\n").encode())
+    try:
+        s.sendall((json.dumps({"argv": sys.argv[1:]}) + "\n").encode())
+    except OSError as exc:  # e.g. systemd dropped the connection (MaxConnections) or the broker closed it
+        sys.stderr.write("docker shim: the broker closed the connection: %s\n" % (exc.strerror or exc))
+        return 125
 
     def feed():
         try:
@@ -41,11 +45,15 @@ def main():
     rf = s.makefile("rb")
     code = 125
     while True:
-        head = rf.read(5)
-        if len(head) < 5:
-            break
-        kind, n = head[:1], struct.unpack(">I", head[1:])[0]
-        data = rf.read(n)
+        try:
+            head = rf.read(5)
+            if len(head) < 5:
+                break
+            kind, n = head[:1], struct.unpack(">I", head[1:])[0]
+            data = rf.read(n)
+        except OSError as exc:
+            sys.stderr.write("docker shim: connection to the broker was lost: %s\n" % (exc.strerror or exc))
+            return 125
         if kind == b"O":
             os.write(1, data)
         elif kind == b"E":
