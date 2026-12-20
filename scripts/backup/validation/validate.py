@@ -344,6 +344,11 @@ def group_A():
     p = shim(["exec", PRD, "mongodump", "--version"], sock=PRD_SOCK)
     p_x = shim(["exec", STG, "mongodump", "--version"], sock=PRD_SOCK)
     check("A7-production-broker-bound-to-its-own-container-only", p.returncode == 0 and p_x.returncode == 126, "own rc=%s other rc=%s" % (p.returncode, p_x.returncode))
+    # Both backup services currently use the same Unix UID. The call above is made as SVC
+    # (the Staging service identity) but is accepted by the Production socket. Record this
+    # as a verified cross-environment isolation finding, not as a passing security control.
+    rec("A14-shared-uid-can-reach-production-broker", "VERIFIED" if p.returncode == 0 else "NOT VERIFIED",
+        "request made as UID %s (Staging service identity) to Production socket: rc=%s; both service units and both sockets currently use storefront-backup. This proves socket-level cross-environment access." % (pwd.getpwnam(SVC).pw_uid, p.returncode))
     # docker context / endpoint control by client
     sh(["docker", "context", "create", "evil", "--docker", "host=tcp://127.0.0.1:1"]); sh(["docker", "context", "use", "evil"])
     p = shim(["exec", STG, "mongodump", "--version"], env={"DOCKER_HOST": "tcp://127.0.0.1:1", "DOCKER_CONTEXT": "evil", "DOCKER_CONFIG": "/tmp/evil"})
