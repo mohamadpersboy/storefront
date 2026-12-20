@@ -1,0 +1,121 @@
+name: Phase 10.3.6 — VPS runtime version compatibility
+
+# Disposable GitHub-hosted Ubuntu 22.04 only. Installs the exact Docker and rclone
+# versions observed on the VPS, then runs the existing real Docker/systemd/MongoDB
+# Broker validation harness with synthetic credentials and local alias remotes.
+# Never connects to the VPS or any external backup provider.
+on:
+  push:
+    branches: [phase-10.3.6-runtime-compat]
+    paths:
+      - ".github/workflows/phase-10.3.6-runtime-compat.yml"
+      - "scripts/backup/**"
+      - "deploy/systemd/storefront-backup*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase-10.3.6-runtime-compat
+  cancel-in-progress: true
+
+env:
+  VALIDATE: scripts/backup/validation/validate.py
+  PRESERVE: GITHUB_ACTIONS,RUNNER_ENVIRONMENT,GITHUB_WORKSPACE
+
+jobs:
+  validate-vps-versions:
+    name: Ubuntu 22.04 / Docker 29.10.1 / rclone 1.76.1
+    runs-on: ubuntu-22.04
+    timeout-minutes: 70
+    steps:
+      - name: Checkout tested source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install exact Docker Engine and CLI 29.10.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "$VERSION_ID" = "22.04"
+          test "$VERSION_CODENAME" = "jammy"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ca-certificates curl gnupg
+          sudo install -m 0755 -d /etc/apt/keyrings
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor --yes -o /etc/apt/keyrings/docker.gpg
+          sudo chmod a+r /etc/apt/keyrings/docker.gpg
+          echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu jammy stable" \
+            | sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
+          sudo apt-get update -qq
+          DOCKER_VERSION="5:29.10.1-1~ubuntu.22.04~jammy"
+          apt-cache madison docker-ce | grep -F "$DOCKER_VERSION"
+          apt-cache madison docker-ce-cli | grep -F "$DOCKER_VERSION"
+          sudo apt-get install -y docker-ce="$DOCKER_VERSION" docker-ce-cli="$DOCKER_VERSION" containerd.io docker-buildx-plugin docker-compose-plugin
+          sudo systemctl restart docker
+          docker version --format 'CLIENT={{.Client.Version}} SERVER={{.Server.Version}}'
+          test "$(docker version --format '{{.Client.Version}}')" = "29.10.1"
+          test "$(docker version --format '{{.Server.Version}}')" = "29.10.1"
+          docker info --format 'OS={{.OperatingSystem}} ARCH={{.Architecture}} CGROUP={{.CgroupVersion}} DRIVER={{.Driver}} SECURITY={{json .SecurityOptions}}'
+          systemctl --version | head -n 1
+          stat -fc 'CGROUP_FS=%T' /sys/fs/cgroup
+
+      - name: Install rclone 1.76.1 with pinned SHA-256
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/rclone-v1.76.1-linux-amd64.zip"
+          tool_dir="$RUNNER_TEMP/rclone-1.76.1"
+          mkdir -p "$tool_dir"
+          curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
+            --output "$archive" https://github.com/rclone/rclone/releases/download/v1.76.1/rclone-v1.76.1-linux-amd64.zip
+          printf '%s %s\n' 76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31 "$archive" | sha256sum -c -
+          unzip -q "$archive" 'rclone-v1.76.1-linux-amd64/rclone' -d "$tool_dir"
+          sudo install -m 0755 "$tool_dir/rclone-v1.76.1-linux-amd64/rclone" /usr/local/bin/rclone
+          rclone version | head -n 1
+          test "$(rclone version | head -n 1)" = "rclone v1.76.1"
+
+      - name: Record complete runtime versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          gpg --version | head -n 1
+          docker version --format 'Docker client={{.Client.Version}} server={{.Server.Version}}'
+          rclone version | head -n 1
+          systemd --version | head -n 1
+          docker info --format 'Docker cgroup={{.CgroupVersion}} driver={{.Driver}}'
+
+      - name: Setup synthetic environments and real systemd Broker sockets
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE setup
+
+      - name: "A — real Docker CLI, Broker allowlist and MongoDB commands"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE A
+
+      - name: "B — persistent systemd socket activation, bounded workers and recovery"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE B
+
+      - name: "C — systemd sandbox and runtime hardening"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE C
+
+      - name: "D — LoadCredential and real backupctl run using synthetic local remotes"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE D
+
+      - name: "E — real mongodump, mongorestore, isolated restore and failure modes"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE E
+
+      - name: "F — bounded Broker fuzz and post-fuzz health"
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE F
+
+      - name: Final result summary
+        if: ${{ !cancelled() }}
+        run: sudo --preserve-env=$PRESERVE python3 $VALIDATE final
