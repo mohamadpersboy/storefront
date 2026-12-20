@@ -315,7 +315,7 @@ INVENTORY = ("const c = new Mongo(%s);\\n"
 
 
 def group_A():
-    sec = load_secrets()    sec = load_secrets()
+    sec = load_secrets()
     sys.path.insert(0, REPO + "/scripts/backup/broker"); sys.path.insert(0, REPO + "/scripts/backup")
     import importlib.util
     spec = importlib.util.spec_from_file_location("brk", REPO + "/scripts/backup/broker/docker-broker.py"); brk = importlib.util.module_from_spec(spec); spec.loader.exec_module(brk)

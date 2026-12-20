@@ -51,7 +51,7 @@ jobs:
       - name: "A: real Docker CLI and Unix socket"
         if: ${{ !cancelled() }}
         run: sudo --preserve-env=$PRESERVE python3 $VALIDATE A
-      - name: "B: real systemd socket activation (Accept=yes, MaxConnections, SO_PEERCRED, crash, restart)"
+      - name: "B: persistent systemd socket activation (Accept=no, bounded workers, SO_PEERCRED, crash, restart, burst)"
         if: ${{ !cancelled() }}
         run: sudo --preserve-env=$PRESERVE python3 $VALIDATE B
       - name: "C: systemd hardening observed in runtime"
