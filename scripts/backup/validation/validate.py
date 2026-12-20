@@ -652,7 +652,8 @@ def group_E():
     sh(["docker", "stop", STG]); t = time.time()
     pu = sh(["systemctl", "start", "storefront-backupctl-staging.service"], timeout=420)
     sh_ = out(sh(["systemctl", "show", "storefront-backupctl-staging.service", "-p", "Result", "-p", "ExecMainStatus"])).replace("\n", " ")
-    sf2 = sorted(f for f in os.listdir(sd2 := "/opt/storefront-staging/backups/state/staging") if re.match(r"^\d{8}T.*\.json$", f))
+    sd2 = "/opt/storefront-staging/backups/state/staging"
+    sf2 = sorted(f for f in os.listdir(sd2) if re.match(r"^\d{8}T.*\.json$", f))
     newest = {"backup_id": json.load(open(os.path.join(sd2, sf2[-1])))["backup_id"]}
     jl = out(sh(["journalctl", "-u", "storefront-backupctl-staging.service", "--no-pager", "-n", "6", "-o", "cat"]))
     check("E10-mongo-down-run-fails-closed-no-new-SUCCESS", pu.returncode != 0 and newest.get("backup_id") == bid, "rc=%s %s newest=%s | %s" % (pu.returncode, sh_, newest.get("backup_id") == bid, jl[-200:].replace("\n", " / ")))

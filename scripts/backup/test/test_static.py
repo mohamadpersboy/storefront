@@ -43,7 +43,7 @@ class StaticTests(unittest.TestCase):
         if shutil.which("shellcheck"):
             r = subprocess.run(["shellcheck", "-S", "warning"] + files, capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, r.stdout)
-        for f in glob.glob(os.path.join(BACKUP_DIR, "bk", "*.py")) + [os.path.join(BACKUP_DIR, "bkmain.py"), os.path.join(BACKUP_DIR, "broker", "docker-broker.py"), os.path.join(BACKUP_DIR, "shim", "docker")]:
+        for f in glob.glob(os.path.join(BACKUP_DIR, "bk", "*.py")) + [os.path.join(BACKUP_DIR, "bkmain.py"), os.path.join(BACKUP_DIR, "broker", "docker-broker.py"), os.path.join(BACKUP_DIR, "shim", "docker"), os.path.join(BACKUP_DIR, "validation", "validate.py")]:
             compile(text(f), f, "exec")
 
     def test_05_units_are_separate_and_safe(self):
