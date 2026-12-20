@@ -69,6 +69,7 @@ const out = {};
 adm.runCommand({listDatabases: 1, nameOnly: true}).databases.forEach(x => {
   if (x.name === 'local') return;
   const d = c.getDB(x.name); out[x.name] = {};
+  if (['admin', 'config', 'local'].includes(x.name)) return;
   d.getCollectionInfos({type: 'collection'}).forEach(ci => {
     const col = d.getCollection(ci.name);
     out[x.name][ci.name] = {count: col.countDocuments({}), indexes: col.getIndexes().map(i => i.name).sort(),

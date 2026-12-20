@@ -180,8 +180,6 @@ def _cross_checks(cfg, environ, mode="backup"):
         raise BackupError("BACKUP_RETRY_MAX_SECONDS must not be smaller than BACKUP_RETRY_BASE_SECONDS")
     if cfg["PARSPACK_REMOTE"] == cfg["GDRIVE_REMOTE"]:
         raise BackupError("PARSPACK_REMOTE and GDRIVE_REMOTE must be different remotes")
-    if not cfg["BACKUP_SECRETS_FILE"] and not environ.get("CREDENTIALS_DIRECTORY"):
-        raise BackupError("BACKUP_SECRETS_FILE is required (or a systemd credential named backup-secrets)")
     if cfg["BACKUP_IMAGES_ENABLED"] == "1":
         for k in ("IMAGE_SOURCE_BASE_URL", "IMAGE_DB_NAME"):
             if not cfg[k]:

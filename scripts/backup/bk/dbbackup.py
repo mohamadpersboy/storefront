@@ -29,7 +29,7 @@ def prepare_secrets(cfg, environ):
         return
     cd = environ.get("CREDENTIALS_DIRECTORY")
     if not cd:
-        return
+        raise BackupError("BACKUP_SECRETS_FILE is required (or a systemd credential named backup-secrets)")
     src = os.path.join(cd, "backup-secrets")
     st = os.lstat(src)
     if stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and not st.st_mode & 0o077:

@@ -29,11 +29,18 @@ class ConfigTests(Base):
                ({"BACKUP_BASE_DIR": "/etc"}, "system directory"), ({"BACKUP_IMAGES_ENABLED": "1"}, "IMAGE_SOURCE_BASE_URL"),
                ({"BACKUP_IMAGES_ENABLED": "1", "IMAGE_SOURCE_BASE_URL": "http://x.example", "IMAGE_DB_NAME": "d"}, "https"),
                ({"GPG_RECIPIENT": "x"}, "removed"), ({"PARSPACK_PREFIX": "../x"}, "safe segments"),
-               ({"BACKUP_SECRETS_FILE": None}, "BACKUP_SECRETS_FILE is required")]
+               ]
         for over, frag in bad:
             with self.assertRaises(BackupError, msg=str(over)) as cm:
                 self.resolve(**over)
             self.assertIn(frag, str(cm.exception), str(over))
+
+    def test_02b_secrets_are_required_only_by_commands_that_use_them(self):
+        r = self.ctl("preflight", "--offline", BACKUP_SECRETS_FILE=None)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("BACKUP_SECRETS_FILE is required", r.stderr)
+        r = self.ctl("status", "--json", BACKUP_SECRETS_FILE=None)  # no database credential needed to read state
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_03_required_missing(self):
         for name in ("MONGO_CONTAINER", "BACKUP_GPG_FINGERPRINT", "GNUPGHOME", "RCLONE_CONFIG", "PARSPACK_REMOTE", "PARSPACK_BUCKET",
