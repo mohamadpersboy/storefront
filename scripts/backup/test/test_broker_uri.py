@@ -137,9 +137,10 @@ class UriThroughBrokerTests(BrokerBase):
         d = os.path.join(os.path.dirname(__file__), "..", "..", "..", "deploy", "systemd")
         vals = {}
         for env in ("production", "staging"):
-            t = open(os.path.join(d, "storefront-backup-broker-%s@.service" % env)).read()
+            t = open(os.path.join(d, "storefront-backup-broker-%s.service" % env)).read()
             vals[env] = (re.search(r"BROKER_MONGO_HOSTS=(\S+)", t).group(1), re.search(r"BROKER_MONGO_RS=(\S+)", t).group(1))
             self.assertIsNotNone(m.parse_hosts(vals[env][0]))
+            self.assertIn("BROKER_CLIENT_USER=storefront-backup-" + env, t)
         self.assertNotEqual(vals["production"][0], vals["staging"][0])
         self.assertTrue(set(vals["production"][0].split(",")).isdisjoint(vals["staging"][0].split(",")))
 

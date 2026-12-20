@@ -51,46 +51,69 @@ class StaticTests(unittest.TestCase):
         self.assertEqual(len(names), 8)
         for u in UNITS:
             t = text(u)
-            self.assertNotIn("storefront-backup-staging", t)  # never reuse the unit name that already exists on the VPS
             if u.endswith(".service"):
+                env = "production" if "production" in u else "staging"
+                svc_user = "storefront-backup-" + env
+                other_user = "storefront-backup-" + ("staging" if env == "production" else "production")
+                own_dir = "/opt/storefront/backups" if env == "production" else "/opt/storefront-staging/backups"
+                other_dir = "/opt/storefront-staging/backups" if env == "production" else "/opt/storefront/backups"
                 self.assertRegex(t, r"ExecStart=/opt/storefront/backup-tools/backupctl\.sh (run|watch)\n")
-                self.assertIn("User=storefront-backup", t)
+                self.assertIn("User=" + svc_user, t)
+                self.assertIn("Group=" + svc_user, t)
+                self.assertNotIn(other_user, t)
+                self.assertIn("Environment=BACKUP_CONFIG_DIR=/etc/storefront/%s" % env, t)
+                self.assertIn("ReadWritePaths=-" + own_dir, t)
+                self.assertNotIn(other_dir, t)
                 self.assertNotRegex(t, r"ExecStart=.*(restore|retention|--apply)")
                 self.assertIn("NoNewPrivileges=yes", t)
-                self.assertIn("LoadCredential=backup-secrets:", t)
+                self.assertIn("LoadCredential=backup-secrets:/etc/storefront/credentials/backup-mongo-%s.env" % env, t)
                 self.assertNotIn("Restart=", t)
-                env = "production" if "production" in u else "staging"
                 self.assertIn("Environment=BACKUP_ENVIRONMENT=%s" % env, t)
-                self.assertIn("backup-%s.env" % env, t)
-                self.assertNotIn("backup-%s.env" % ("staging" if env == "production" else "production"), t)
+                self.assertIn("/etc/storefront/%s/backup-%s.env" % (env, env), t)
+                self.assertNotIn("/etc/storefront/%s/backup-%s.env" % (env, "staging" if env == "production" else "production"), t)
             else:
                 self.assertIn("UTC", t)
                 self.assertRegex(t, r"Unit=storefront-backupctl-[a-z-]+\.service")
                 self.assertIn("WantedBy=timers.target", t)
-        # existing project timers are untouched by this change
         for old in ("storefront-monitor.timer", "storefront-cert-renew.timer", "storefront-notifications-0630.timer", "storefront-topup-reconcile.timer"):
             self.assertTrue(os.path.exists(os.path.join(ROOT, "deploy", "systemd", old)))
+
 
     def test_09_broker_units_and_no_docker_group_anywhere(self):
         d = os.path.join(ROOT, "deploy", "systemd")
         for env, cont, other in (("production", "storefront-mongo", "staging-mongo"), ("staging", "staging-mongo", "storefront-mongo")):
+            svc_user = "storefront-backup-" + env
             sock = text(os.path.join(d, "storefront-backup-broker-%s.socket" % env))
-            for need in ("Accept=yes", "SocketMode=0600", "SocketUser=storefront-backup", "ListenStream=/run/storefront-backup-broker-%s.sock" % env, "MaxConnections="):
+            for need in ("Accept=no", "SocketMode=0600", "SocketUser=" + svc_user, "SocketGroup=" + svc_user,
+                         "ListenStream=/run/storefront-backup-broker-%s.sock" % env, "Backlog=64"):
                 self.assertIn(need, sock)
-            svc = text(os.path.join(d, "storefront-backup-broker-%s@.service" % env))
-            for need in ("BROKER_CONTAINER=%s" % cont, "BROKER_CLIENT_USER=storefront-backup", "BROKER_MONGO_HOSTS=%s:27017" % cont, "BROKER_MONGO_RS=rs0", "BROKER_HEADER_TIMEOUT_SECONDS=5", "BROKER_REQUEST_DEADLINE_SECONDS=30", "MemoryMax=", "TasksMax=", "NoNewPrivileges=yes", "CapabilityBoundingSet=\n",
-                         "RestrictAddressFamilies=AF_UNIX", "ProtectSystem=strict", "StandardInput=socket", "SystemCallFilter=@system-service"):
+            self.assertNotIn("MaxConnections=", sock)
+            svc = text(os.path.join(d, "storefront-backup-broker-%s.service" % env))
+            for need in ("BROKER_CONTAINER=%s" % cont, "BROKER_CLIENT_USER=" + svc_user, "BROKER_MONGO_HOSTS=%s:27017" % cont,
+                         "BROKER_MONGO_RS=rs0", "BROKER_HEADER_TIMEOUT_SECONDS=5", "BROKER_REQUEST_DEADLINE_SECONDS=30",
+                         "BROKER_MAX_CONNECTIONS=4", "BROKER_RATE_PER_SECOND=32", "BROKER_RATE_BURST=64",
+                         "MemoryMax=256M", "TasksMax=32", "NoNewPrivileges=yes", "CapabilityBoundingSet=\n",
+                         "RestrictAddressFamilies=AF_UNIX", "ProtectSystem=strict", "SystemCallFilter=@system-service",
+                         "Restart=on-failure", "BindsTo=docker.service storefront-backup-broker-%s.socket" % env):
                 self.assertIn(need, svc)
+            self.assertNotIn("StandardInput=socket", svc)
             self.assertNotIn(other, svc)
             for u in ("storefront-backupctl-%s.service" % env, "storefront-backupctl-watch-%s.service" % env):
                 t = text(os.path.join(d, u))
+                own_dir = "/opt/storefront/backups" if env == "production" else "/opt/storefront-staging/backups"
+                other_dir = "/opt/storefront-staging/backups" if env == "production" else "/opt/storefront/backups"
                 self.assertIn("BACKUP_DOCKER_MODE=broker", t)
                 self.assertIn("Requires=storefront-backup-broker-%s.socket" % env, t)
+                self.assertIn("User=" + svc_user, t)
+                self.assertIn("BACKUP_CONFIG_DIR=/etc/storefront/" + env, t)
+                self.assertIn("ReadWritePaths=-" + own_dir, t)
+                self.assertNotIn(other_dir, t)
         for f in glob.glob(os.path.join(d, "storefront-backup*")):
             t = text(f)
             self.assertNotRegex(t, r"(?m)^(SupplementaryGroups|Group)=.*docker")
             self.assertNotRegex(t, r"(?m)^ExecStart=.*\bsudo\b")
         self.assertNotIn("docker", " ".join(text(os.path.join(d, u)) for u in os.listdir(d) if u.startswith("storefront-backupctl-") and u.endswith(".service")).replace("docker.service", "").replace("BACKUP_DOCKER_MODE", "").replace("docker-broker", ""))
+
 
     def test_06_systemd_analyze_calendar_expressions(self):
         if not shutil.which("systemd-analyze"):
