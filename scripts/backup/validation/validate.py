@@ -460,12 +460,15 @@ def group_B():
     sh(["systemctl", "start", sock_unit]); pu = shim(["exec", STG, "mongodump", "--version"])
     check("B9-socket-restart-stop-start", r.returncode == 0 and pb.returncode == 0 and pd.returncode == 125 and pu.returncode == 0, "restart ok=%s stopped->rc=%s (sock removed=%s) started->rc=%s" % (r.returncode == 0, pd.returncode, gone, pu.returncode))
     # systemd trigger rate limit (a real DoS surface): burst of connections from the authorised uid
-    burst = ("import socket\nfor i in range(600):\n s=socket.socket(socket.AF_UNIX)\n try:\n  s.connect('%s');s.close()\n except OSError as e:\n  print('E',e.errno);break\n" % STG_SOCK)
-    sh(["python3", "-c", burst], user=SVC, timeout=60)
+    burst = ("import socket, threading, time\nN=8; PER=120; ok=[0]*N; bad=[0]*N\n"
+             "def w(k):\n for i in range(PER):\n  s=socket.socket(socket.AF_UNIX)\n  try:\n   s.connect('%s'); ok[k]+=1\n  except OSError:\n   bad[k]+=1\n  finally:\n   s.close()\n"
+             "t=time.time(); th=[threading.Thread(target=w,args=(k,)) for k in range(N)]\n[x.start() for x in th]\n[x.join() for x in th]\n"
+             "el=time.time()-t; print(sum(ok), sum(bad), round(el,2), round(sum(ok)/max(el,0.001)))\n" % STG_SOCK)
+    pb_ = sh(["python3", "-c", burst], user=SVC, timeout=90)
     time.sleep(2)
     st = out(sh(["systemctl", "show", sock_unit, "-p", "ActiveState", "--value"])); res_ = out(sh(["systemctl", "show", sock_unit, "-p", "Result", "--value"]))
     tripped = st != "active"
-    rec("B10-trigger-limit-burst-600-connections", "FAIL" if tripped else "VERIFIED", "socket ActiveState=%s Result=%s after 600 rapid connections from the authorised uid (TriggerLimitBurst=200/2s; failed = a compromised backup user can stop all backups until reset)" % (st, res_))
+    rec("B10-trigger-limit-parallel-burst-960-connections", "FAIL" if tripped else "VERIFIED", "connected/failed/seconds/rate=%s | socket ActiveState=%s Result=%s (TriggerLimitBurst=200 per 2s; a non-active socket would let a compromised backup user stop all backups until reset)" % (out(pb_), st, res_))
     sh(["systemctl", "reset-failed", sock_unit]); sh(["systemctl", "start", sock_unit]); wait_instances(0, 20)
     pb = shim(["exec", STG, "mongodump", "--version"])
     check("B11-service-usable-after-burst-and-reset", pb.returncode == 0, "rc=%s" % pb.returncode)
@@ -511,8 +514,9 @@ def group_C():
     row("NoNewPrivileges", "NoNewPrivileges=yes" in unit_text, show.get("NoNewPrivileges"), "NoNewPrivs:1" in st.replace("\t", ""), fn, "VERIFIED" if "NoNewPrivs:\t1" in st and show.get("NoNewPrivileges") == "yes" else "FAIL", re.search(r"NoNewPrivs:.*", st).group(0))
     r = ns("touch /usr/bkv-x 2>&1; touch /etc/bkv-x 2>&1; echo done")
     row("ProtectSystem", "ProtectSystem=strict" in unit_text, show.get("ProtectSystem"), r.count("Read-only"), fn, "VERIFIED" if show.get("ProtectSystem") == "strict" and r.count("Read-only") >= 2 else "FAIL", r.replace("\n", ";")[:100])
-    r = ns("ls -A /root /home 2>&1 | wc -l")
-    row("ProtectHome", "ProtectHome=yes" in unit_text, show.get("ProtectHome"), "entries=" + r, fn, "VERIFIED" if show.get("ProtectHome") == "yes" and r.strip() == "0" else "FAIL", "host has /root and /home/* but the instance sees none")
+    r = ns("find /root /home -mindepth 1 2>/dev/null | wc -l")
+    host_n = out(sh(["sh", "-c", "find /root /home -mindepth 1 2>/dev/null | wc -l"]))
+    row("ProtectHome", "ProtectHome=yes" in unit_text, show.get("ProtectHome"), "instance_entries=%s host_entries=%s" % (r, host_n), fn, "VERIFIED" if show.get("ProtectHome") == "yes" and r.strip() == "0" and int(host_n or 0) > 0 else "FAIL", "the host has entries under /root and /home, the instance sees none")
     r = ns("test -e /tmp/bkv-host-marker && echo visible || echo hidden")
     row("PrivateTmp", "PrivateTmp=yes" in unit_text, show.get("PrivateTmp"), r, fn, "VERIFIED" if r == "hidden" and show.get("PrivateTmp") == "yes" else "FAIL", "host /tmp marker file %s inside" % r)
     r = ns("ls /dev | tr '\\n' ' '")
