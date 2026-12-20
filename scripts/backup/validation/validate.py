@@ -308,10 +308,10 @@ def main_pid(unit):
 
 
 # ======================================================================= A: real Docker CLI + socket
-INVENTORY = ("const c = new Mongo(%s);\\n"
-             "const r = c.getDB('admin').runCommand({listDatabases:1,nameOnly:true});\\n"
-             "if (r.ok !== 1) { throw new Error('listDatabases failed'); }\\n"
-             "print(JSON.stringify(r.databases.map(x => x.name).filter(x => x !== 'local').sort())); c.close();\\n")
+INVENTORY = ("const c = new Mongo(%s);\n"
+             "const r = c.getDB('admin').runCommand({listDatabases:1,nameOnly:true});\n"
+             "if (r.ok !== 1) { throw new Error('listDatabases failed'); }\n"
+             "print(JSON.stringify(r.databases.map(x => x.name).filter(x => x !== 'local').sort())); c.close();\n")
 
 
 def group_A():
