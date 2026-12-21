@@ -42,7 +42,11 @@ export async function isMediaKeyReferenced(publicId: string): Promise<boolean> {
     Banner.collection.findOne({ $or: [{ imagePublicId: publicId }, { imageUrl: mediaUrl }, { href: mediaUrl }] } as never),
     Brand.collection.findOne({ $or: [{ imagePublicId: publicId }, { imageUrl: mediaUrl }] } as never),
     Category.collection.findOne({ $or: [{ imagePublicId: publicId }, { imageUrl: mediaUrl }] } as never),
-    Review.collection.findOne({ $or: [{ "images.publicId": publicId }, { "images.url": mediaUrl }] } as never),
+    // Review deletion is soft and has no restore, so a deleted review does not keep its images.
+    Review.collection.findOne({
+      deletedAt: null,
+      $or: [{ "images.publicId": publicId }, { "images.url": mediaUrl }],
+    } as never),
     Bank.collection.findOne({ $or: [{ logoPublicId: publicId }, { logoUrl: mediaUrl }] } as never),
     Notification.collection.findOne({
       $or: [{ imageUrl: mediaUrl }, { link: mediaUrl }, { content: embeddedUrl }],

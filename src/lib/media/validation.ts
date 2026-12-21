@@ -1,9 +1,10 @@
-const PUBLIC_MEDIA_BASE_URL = process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "";
-
 const UUID_WEBP = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.webp$/i;
 
 function mediaBaseUrl(): string {
-  return PUBLIC_MEDIA_BASE_URL.replace(/\/+$/, "");
+  // Server: FTP_PUBLIC_BASE_URL is read at runtime, the same value the storage adapter uses.
+  // Browser: that variable does not exist, so the build-time NEXT_PUBLIC value applies.
+  const base = process.env.FTP_PUBLIC_BASE_URL || process.env.NEXT_PUBLIC_MEDIA_BASE_URL || "";
+  return base.replace(/\/+$/, "");
 }
 
 /** A media asset must use the exact URL/key pair produced by the requested upload target. */

@@ -26,6 +26,16 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**آخرین کار: ایمنی رسانه + رفع دو باگ آن (Dec 2026، `docker-migration`). Deploy نشده.**
+
+- مالکیت `publicId` بر اساس پوشه هر بخش بررسی می‌شود؛ قبل از حذف فایل، ارجاع‌ها در همه Collectionها بررسی می‌شوند؛ دامنه رسانه از Env است.
+- اصلاح ۱: Review حذف‌شده (Soft) دیگر ارجاع حساب نمی‌شود، پس تصویرش حذف می‌شود.
+- اصلاح ۲: سرور `FTP_PUBLIC_BASE_URL` را در Runtime می‌خواند. Imageهای Staging با `STAGING_FTP_PUBLIC_BASE_URL` (پیش‌فرض `/staging`) Build می‌شوند (برای بررسی سمت مرورگر).
+- **باز:** (۱) بررسی ارجاع اتمیک نیست؛ `trash` سی‌روزه با Adapter دیسک VPS. (۲) `bk/images.py` هنوز Keyهای Review حذف‌شده را در Manifest می‌آورد؛ دانلود 404 و وضعیت PARTIAL می‌شود (از کد؛ اجرا نشده).
+- **NOT VERIFIED:** Upload واقعی روی Staging و VPS.
+
+---
+
 **آخرین کار: مسترپرامپت فازبندی‌شده انتقال به VPS ثبت شد (Nov 2026). وضعیت: فقط مستند؛ هیچ فاز اجرا نشده.**
 
 - **فایل:** `docs/MASTER-PROMPT-VPS-MIGRATION.md` — ۱۵ فاز با دروازه خروج: VPS، GitHub/CI، پکیج‌ها، تست واقعی، ممیزی، MongoDB، ParsPack (FTP) به‌جای Cloudinary، Cron، Compose/Nginx/SSL، Backup (ParsPack + Google Drive)، سرویس‌های خارجی، امنیت، Staging، Cutover، بعد از Cutover.

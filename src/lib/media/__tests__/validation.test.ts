@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { isMediaAssetForFolder, isMediaUrlForFolder } from "@/lib/media/validation";
 
 const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
@@ -21,5 +21,17 @@ describe("media upload ownership", () => {
     expect(isMediaUrlForFolder(base + "/notifications/" + id, "notifications")).toBe(true);
     expect(isMediaUrlForFolder(base + "/products/" + id, "notifications")).toBe(false);
     expect(isMediaUrlForFolder("https://evil.test/notifications/" + id, "notifications")).toBe(false);
+  });
+});
+
+// Staging keeps the same image build but sets its own media base at runtime.
+describe("runtime media base on the server", () => {
+  const key = "products/00000000-0000-4000-8000-000000000001.webp";
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("accepts the URL that the storage adapter produced from FTP_PUBLIC_BASE_URL", () => {
+    vi.stubEnv("FTP_PUBLIC_BASE_URL", "https://media.example.invalid/staging/");
+    expect(isMediaAssetForFolder(`https://media.example.invalid/staging/${key}`, key, "products")).toBe(true);
   });
 });

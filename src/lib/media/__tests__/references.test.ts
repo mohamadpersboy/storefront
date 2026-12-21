@@ -54,4 +54,14 @@ describe("isMediaKeyReferenced", () => {
     await expect(isMediaKeyReferenced("../escape")).resolves.toBe(true);
     expect(collections.Product.findOne).not.toHaveBeenCalled();
   });
+
+  // Review deletion is soft: the document and its keys stay in the database.
+  it("ignores a soft-deleted review so its images can be removed", async () => {
+    const deleted = { deletedAt: new Date() };
+    collections.Review.findOne.mockImplementation(async (filter: unknown) => {
+      const query = filter as { deletedAt?: null };
+      return "deletedAt" in query && query.deletedAt === null ? null : deleted;
+    });
+    await expect(isMediaKeyReferenced(KEY)).resolves.toBe(false);
+  });
 });
