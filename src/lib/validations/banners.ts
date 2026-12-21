@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMediaAssetForFolder } from "@/lib/media/validation";
 
 const bannerFieldsSchema = z.object({
   title: z.string().trim().min(2, "عنوان باید حداقل ۲ حرف باشد").max(80),
@@ -19,5 +20,19 @@ const bannerFieldsSchema = z.object({
   sortOrder: z.number().int().optional(),
 });
 
-export const createBannerSchema = bannerFieldsSchema;
-export const updateBannerSchema = bannerFieldsSchema.partial();
+function validateBannerImage(
+  value: { imageUrl?: string; imagePublicId?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (value.imageUrl === undefined && value.imagePublicId === undefined) return;
+  if (
+    typeof value.imageUrl !== "string" ||
+    typeof value.imagePublicId !== "string" ||
+    !isMediaAssetForFolder(value.imageUrl, value.imagePublicId, "banners")
+  ) {
+    ctx.addIssue({ code: "custom", path: ["imagePublicId"], message: "تصویر باید از آپلودر بنرها باشد" });
+  }
+}
+
+export const createBannerSchema = bannerFieldsSchema.superRefine(validateBannerImage);
+export const updateBannerSchema = bannerFieldsSchema.partial().superRefine(validateBannerImage);

@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { isMediaAssetForFolder } from "@/lib/media/validation";
 
-export const createBrandSchema = z.object({
+const brandFieldsSchema = z.object({
   name: z.string().trim().min(2, "نام برند باید حداقل ۲ حرف باشد"),
   slug: z
     .string()
@@ -15,4 +16,20 @@ export const createBrandSchema = z.object({
   sortOrder: z.number().int().optional().default(0),
 });
 
-export const updateBrandSchema = createBrandSchema.partial();
+function validateBrandImage(
+  value: { imageUrl?: string | null; imagePublicId?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (value.imageUrl === undefined && value.imagePublicId === undefined) return;
+  if (value.imageUrl === null && value.imagePublicId === null) return;
+  if (
+    typeof value.imageUrl !== "string" ||
+    typeof value.imagePublicId !== "string" ||
+    !isMediaAssetForFolder(value.imageUrl, value.imagePublicId, "brands")
+  ) {
+    ctx.addIssue({ code: "custom", path: ["imagePublicId"], message: "تصویر باید از آپلودر برندها باشد" });
+  }
+}
+
+export const createBrandSchema = brandFieldsSchema.superRefine(validateBrandImage);
+export const updateBrandSchema = brandFieldsSchema.partial().superRefine(validateBrandImage);

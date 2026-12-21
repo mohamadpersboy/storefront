@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { isMediaAssetForFolder } from "@/lib/media/validation";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
-export const createCategorySchema = z.object({
+const categoryFieldsSchema = z.object({
   name: z.string().trim().min(2, "نام دسته‌بندی باید حداقل ۲ حرف باشد"),
   slug: z
     .string()
@@ -22,4 +23,20 @@ export const createCategorySchema = z.object({
   showOnHomepage: z.boolean().optional(),
 });
 
-export const updateCategorySchema = createCategorySchema.partial();
+function validateCategoryImage(
+  value: { imageUrl?: string | null; imagePublicId?: string | null },
+  ctx: z.RefinementCtx,
+) {
+  if (value.imageUrl === undefined && value.imagePublicId === undefined) return;
+  if (value.imageUrl === null && value.imagePublicId === null) return;
+  if (
+    typeof value.imageUrl !== "string" ||
+    typeof value.imagePublicId !== "string" ||
+    !isMediaAssetForFolder(value.imageUrl, value.imagePublicId, "categories")
+  ) {
+    ctx.addIssue({ code: "custom", path: ["imagePublicId"], message: "تصویر باید از آپلودر دسته‌بندی‌ها باشد" });
+  }
+}
+
+export const createCategorySchema = categoryFieldsSchema.superRefine(validateCategoryImage);
+export const updateCategorySchema = categoryFieldsSchema.partial().superRefine(validateCategoryImage);

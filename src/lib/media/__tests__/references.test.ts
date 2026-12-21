@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const collections = vi.hoisted(() => ({
+  Product: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Banner: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Brand: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Category: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Review: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Bank: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Notification: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  AboutUs: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Terms: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Faq: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  SocialLinks: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+}));
+
+vi.mock("@/models/Product", () => ({ Product: { collection: collections.Product } }));
+vi.mock("@/models/Banner", () => ({ Banner: { collection: collections.Banner } }));
+vi.mock("@/models/Brand", () => ({ Brand: { collection: collections.Brand } }));
+vi.mock("@/models/Category", () => ({ Category: { collection: collections.Category } }));
+vi.mock("@/models/Review", () => ({ Review: { collection: collections.Review } }));
+vi.mock("@/models/Bank", () => ({ Bank: { collection: collections.Bank } }));
+vi.mock("@/models/Notification", () => ({ Notification: { collection: collections.Notification } }));
+vi.mock("@/models/AboutUs", () => ({ AboutUs: { collection: collections.AboutUs } }));
+vi.mock("@/models/Terms", () => ({ Terms: { collection: collections.Terms } }));
+vi.mock("@/models/Faq", () => ({ Faq: { collection: collections.Faq } }));
+vi.mock("@/models/SocialLinks", () => ({ SocialLinks: { collection: collections.SocialLinks } }));
+
+import { isMediaKeyReferenced } from "@/lib/media/references";
+
+const KEY = "products/00000000-0000-4000-8000-000000000001.webp";
+
+beforeEach(() => {
+  for (const model of Object.values(collections)) model.findOne.mockImplementation(async () => null);
+});
+
+describe("isMediaKeyReferenced", () => {
+  it("checks all media-bearing collections and returns false when no reference exists", async () => {
+    await expect(isMediaKeyReferenced(KEY)).resolves.toBe(false);
+    expect(collections.Product.findOne).toHaveBeenCalled();
+    expect(collections.Review.findOne).toHaveBeenCalled();
+    expect(collections.Bank.findOne).toHaveBeenCalled();
+  });
+
+  it("detects references embedded in rich text, including FAQ HTML", async () => {
+    collections.Faq.findOne.mockImplementation(async () => ({ _id: "faq" }));
+    await expect(isMediaKeyReferenced(KEY)).resolves.toBe(true);
+    const query = collections.Faq.findOne.mock.calls[0][0] as { $or: Array<Record<string, unknown>> };
+    expect(query.$or.some((clause) => "answer" in clause)).toBe(true);
+  });
+
+  it("fails closed for malformed media keys", async () => {
+    await expect(isMediaKeyReferenced("../escape")).resolves.toBe(true);
+    expect(collections.Product.findOne).not.toHaveBeenCalled();
+  });
+});

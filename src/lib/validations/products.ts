@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isMediaAssetForFolder } from "@/lib/media/validation";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
 
@@ -33,6 +34,10 @@ const technicalSpecSchema = z.object({
 const imageSchema = z.object({
   url: z.string().url(),
   publicId: z.string().min(1),
+}).superRefine((image, ctx) => {
+  if (!isMediaAssetForFolder(image.url, image.publicId, "products")) {
+    ctx.addIssue({ code: "custom", path: ["publicId"], message: "تصویر باید از آپلودر محصولات باشد" });
+  }
 });
 
 export const createProductSchema = z.object({
