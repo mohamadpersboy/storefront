@@ -30,6 +30,7 @@ ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
 # copied to the runner stage.
 ARG ISR_FLUSH_TO_DISK
 ARG FTP_PUBLIC_BASE_URL=https://media.saghatchi.ir
+ARG NEXT_PUBLIC_MEDIA_BASE_URL=${FTP_PUBLIC_BASE_URL}
 
 # Dummy server-side values so `next build` can load src/config/env.ts.
 # They exist only in this build stage (ENV here is not copied to the
@@ -38,6 +39,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     DOCKER_BUILD=1 \
     NEXT_PUBLIC_NESHAN_API_KEY=${NEXT_PUBLIC_NESHAN_API_KEY} \
     NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL} \
+    NEXT_PUBLIC_MEDIA_BASE_URL=${NEXT_PUBLIC_MEDIA_BASE_URL} \
     MONGODB_URI=mongodb://127.0.0.1:1/build_dummy \
     AUTH_SECRET=build-dummy-auth-secret-0000000000000000 \
     OTP_HASH_SECRET=build-dummy-otp-secret-00000000000000000 \

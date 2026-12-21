@@ -7,6 +7,7 @@ process.env.FTP_USER ??= "test";
 process.env.FTP_PASSWORD ??= "test-password";
 process.env.FTP_ROOT_DIR ??= "/test-media";
 process.env.FTP_PUBLIC_BASE_URL ??= "https://media.saghatchi.ir";
+process.env.NEXT_PUBLIC_MEDIA_BASE_URL ??= process.env.FTP_PUBLIC_BASE_URL;
 process.env.SMS_IR_API_KEY ??= "test";
 process.env.SMS_IR_LINE_NUMBER ??= "30001234";
 process.env.SMS_IR_OTP_TEMPLATE_ID ??= "963650";
