@@ -39,6 +39,7 @@ jobs:
       FTP_PASSWORD: build-dummy
       FTP_ROOT_DIR: /build-dummy
       FTP_PUBLIC_BASE_URL: https://media.example.invalid
+      NEXT_PUBLIC_MEDIA_BASE_URL: https://media.example.invalid
       SMS_IR_API_KEY: build-dummy
       SMS_IR_LINE_NUMBER: build-dummy
       SMS_IR_OTP_TEMPLATE_ID: build-dummy
@@ -205,6 +206,8 @@ jobs:
           build-args: |
             NEXT_PUBLIC_NESHAN_API_KEY=${{ vars.NEXT_PUBLIC_NESHAN_API_KEY || 'dummy-public-key' }}
             NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}
+            FTP_PUBLIC_BASE_URL=${{ vars.FTP_PUBLIC_BASE_URL || 'https://media.saghatchi.ir' }}
+            NEXT_PUBLIC_MEDIA_BASE_URL=${{ vars.FTP_PUBLIC_BASE_URL || 'https://media.saghatchi.ir' }}
             APT_REFRESH=${{ env.APT_REFRESH }}
           cache-from: type=gha,scope=deploy
           cache-to: type=gha,mode=max,scope=deploy
