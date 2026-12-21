@@ -24,6 +24,11 @@ const envSchema = z.object({
     .string()
     .min(32, "OTP_HASH_SECRET must be at least 32 chars"),
 
+  // Media driver. "local" needs an existing volume at MEDIA_LOCAL_DIR. The FTP_*
+  // values stay required so that switching back needs no other change.
+  MEDIA_DRIVER: z.preprocess(emptyToUndefined, z.enum(["ftp", "local"]).default("ftp")),
+  MEDIA_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().startsWith("/").default("/srv/media")),
+
   // ParsPack FTP media storage. Plain FTP is the only supported transport.
   FTP_HOST: z.string().min(1).refine((value) => !/[\r\n\0\s]/.test(value), "FTP_HOST is invalid"),
   FTP_PORT: z.coerce.number().int().min(1).max(65535).default(21),

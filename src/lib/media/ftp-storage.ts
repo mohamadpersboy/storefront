@@ -2,7 +2,12 @@ import { randomUUID } from "node:crypto";
 import { Readable, Writable } from "node:stream";
 import { Client } from "basic-ftp";
 import { env } from "@/config/env";
+import { readLocal, trashLocal, writeLocal } from "@/lib/media/local-storage";
 import { isMediaKeyReferenced } from "@/lib/media/references";
+
+// This module is the media storage adapter: every caller imports from here.
+// MEDIA_DRIVER=local sends the file operations to local-storage.ts; the default is FTP.
+const isLocal = () => env.MEDIA_DRIVER === "local";
 
 const FTP_TIMEOUT_MS = 15_000;
 const MAX_FTP_CONNECTIONS = 4;
@@ -77,6 +82,10 @@ export function mediaUrl(publicId: string): string {
 export async function uploadMedia(folder: string, bytes: Buffer) {
   if (!/^[a-z0-9-]+$/.test(folder)) throw new Error("Invalid media folder");
   const publicId = `${folder}/${randomUUID()}.webp`;
+  if (isLocal()) {
+    await writeLocal(publicId, bytes);
+    return { publicId, url: mediaUrl(publicId) };
+  }
   const remotePath = joinRemote(env.FTP_ROOT_DIR, publicId);
   const remoteFolder = remotePath.slice(0, remotePath.lastIndexOf("/"));
 
@@ -101,6 +110,7 @@ export async function removeMedia(publicId: string): Promise<void> {
   if (!SAFE_ID.test(publicId)) throw new Error("Invalid media id");
   // Fail closed: never physically delete a key while any persisted record still references it.
   if (await isMediaKeyReferenced(publicId)) return;
+  if (isLocal()) return trashLocal(publicId);
   await withClient((client) =>
     client.remove(joinRemote(env.FTP_ROOT_DIR, publicId), true).then(() => undefined),
   );
@@ -120,6 +130,10 @@ export async function removeManyMedia(publicIds: string[]): Promise<string[]> {
     return unique;
   }
   if (deletable.length === 0) return [];
+  if (isLocal()) {
+    const results = await Promise.allSettled(deletable.map((id) => trashLocal(id)));
+    return deletable.filter((_, index) => results[index].status === "rejected");
+  }
 
   try {
     return await withClient(async (client) => {
@@ -140,6 +154,7 @@ export async function removeManyMedia(publicIds: string[]): Promise<string[]> {
 
 export async function readMedia(publicId: string, maxBytes: number): Promise<Buffer | null> {
   if (!SAFE_ID.test(publicId)) return null;
+  if (isLocal()) return readLocal(publicId, maxBytes);
   return withClient(async (client) => {
     const remotePath = joinRemote(env.FTP_ROOT_DIR, publicId);
     let size: number;

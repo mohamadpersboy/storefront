@@ -55,7 +55,7 @@ function scan(v, depth) {
   else if (typeof v === 'object') { for (const k of Object.keys(v)) scan(v[k], depth + 1); }
 }
 d.getCollectionInfos({type: 'collection'}, {nameOnly: true}).forEach(ci => {
-  d.getCollection(ci.name).find({}).batchSize(500).forEach(doc => scan(doc, 0));
+  d.getCollection(ci.name).find(ci.name === 'reviews' ? {deletedAt: null} : {}).batchSize(500).forEach(doc => scan(doc, 0));
 });
 print(JSON.stringify(Array.from(found).sort())); c.close();
 """ % (json.dumps(uri), json.dumps(db_name), json.dumps(base_url.rstrip("/")))

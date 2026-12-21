@@ -26,6 +26,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**آخرین کار: Adapter رسانه + Driver دیسک VPS (Dec 2026، `docker-migration`). فقط کد و تست؛ Deploy نشده.**
+
+- `MEDIA_DRIVER=ftp|local` (پیش‌فرض `ftp`). ورودی Adapter همان `src/lib/media/ftp-storage.ts` است؛ Driver دیسک در `local-storage.ts`.
+- حذف در حالت local: انتقال به `trash/`. پاک‌سازی ۳۰روزه: `scripts/ops/media-purge-trash.mjs` (پیش‌فرض Dry-run؛ Timer ندارد).
+- Backup: Review حذف‌شده در Manifest نیست. `bk/images.py` و Template در `docker-broker.py` باید با هم روی VPS به‌روز شوند.
+- **هنوز `local` را روی VPS فعال نکنید:** Volume در Compose، Virtual Host رسانه در Nginx، Timer پاک‌سازی، محافظ فضای دیسک، Orphan report برای دیسک و Restore کامل تصاویر ساخته نشده‌اند.
+
+---
+
 **آخرین کار: ایمنی رسانه + رفع دو باگ آن (Dec 2026، `docker-migration`). Deploy نشده.**
 
 - مالکیت `publicId` بر اساس پوشه هر بخش بررسی می‌شود؛ قبل از حذف فایل، ارجاع‌ها در همه Collectionها بررسی می‌شوند؛ دامنه رسانه از Env است.

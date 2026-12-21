@@ -1,5 +1,6 @@
 import json
 import os
+import subprocess
 import unittest
 
 from fixtures import Base, KEYS, PW
@@ -129,3 +130,20 @@ class ImageTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManifestScriptTests(unittest.TestCase):
+    """Runs the real manifest script in node against a fake Mongo."""
+
+    def test_deleted_reviews_are_not_in_the_manifest(self):
+        fake = """
+const docs = {reviews: [{deletedAt: new Date(), k: 'reviews-a/dead.webp'}, {deletedAt: null, k: 'reviews-a/beef.webp'}],
+  products: [{deletedAt: new Date(), k: 'products/cafe.webp'}]};
+globalThis.print = console.log;
+globalThis.Mongo = function () { return { close() {}, getDB() { return {
+  getCollectionInfos: () => Object.keys(docs).map(name => ({name})),
+  getCollection: n => ({ find: q => ({ batchSize: () => docs[n].filter(d => !('deletedAt' in q) || d.deletedAt === null) }) }) }; } }; };
+"""
+        js = fake + images._mongo_js("https://media.example.invalid", "db", "u", "p", "h:1", "rs0")
+        out = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(json.loads(out), ["products/cafe.webp", "reviews-a/beef.webp"])

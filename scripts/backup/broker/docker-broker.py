@@ -46,7 +46,7 @@ IMAGES_TMPL = (
     "    let i = v.indexOf(base + '/');\n    while (i !== -1) {\n      const rest = v.slice(i + base.length + 1);\n"
     "      const m = rest.match(/^([a-z0-9-]+\\/[a-f0-9-]+\\.webp)/);\n      if (m) found.add(m[1]);\n      i = v.indexOf(base + '/', i + 1);\n    }\n"
     "  } else if (Array.isArray(v)) { v.forEach(x => scan(x, depth + 1)); }\n  else if (typeof v === 'object') { for (const k of Object.keys(v)) scan(v[k], depth + 1); }\n}\n"
-    "d.getCollectionInfos({type: 'collection'}, {nameOnly: true}).forEach(ci => {\n  d.getCollection(ci.name).find({}).batchSize(500).forEach(doc => scan(doc, 0));\n});\n"
+    "d.getCollectionInfos({type: 'collection'}, {nameOnly: true}).forEach(ci => {\n  d.getCollection(ci.name).find(ci.name === 'reviews' ? {deletedAt: null} : {}).batchSize(500).forEach(doc => scan(doc, 0));\n});\n"
     "print(JSON.stringify(Array.from(found).sort())); c.close();\n")
 
 
