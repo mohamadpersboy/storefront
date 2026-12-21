@@ -6,6 +6,9 @@ import {
   sanitizeNotificationHtml,
 } from "./sanitize";
 
+const mediaBase = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+const notificationImageUrl = mediaBase + "/notifications/00000000-0000-4000-8000-000000000001.webp";
+
 describe("sanitizeNotificationHtml (XSS)", () => {
   it("removes <script> tags and their content", () => {
     const out = sanitizeNotificationHtml('<p>سلام</p><script>alert(1)</script>');
@@ -15,9 +18,9 @@ describe("sanitizeNotificationHtml (XSS)", () => {
 
   it("removes event handler attributes", () => {
     const out = sanitizeNotificationHtml(
-      '<img src="https://media.saghatchi.ir/demo/a.png" onerror="alert(1)">',
+      '<img src="' + notificationImageUrl + '" onerror="alert(1)">',
     );
-    expect(out).toContain('src="https://media.saghatchi.ir/demo/a.png"');
+    expect(out).toContain('src="' + notificationImageUrl + '"');
     expect(out).not.toContain("onerror");
   });
 
@@ -32,16 +35,14 @@ describe("sanitizeNotificationHtml (XSS)", () => {
     expect(sanitizeNotificationHtml('<img src="http://x.test/a.png">')).not.toContain("src=");
   });
 
-  it("allows images only from the site media host", () => {
-    expect(sanitizeNotificationHtml('<img src="https://media.saghatchi.ir/demo/a.jpg">')).toContain(
-      "<img",
-    );
+  it("allows images only from the notifications media folder", () => {
+    expect(sanitizeNotificationHtml('<img src="' + notificationImageUrl + '">')).toContain("<img");
     for (const src of [
       "https://example.com/image.jpg",
-      "http://media.saghatchi.ir/demo/a.jpg",
-      "https://media.saghatchi.ir.evil.test/a.jpg",
-      "https://evil.test/https://media.saghatchi.ir/a.jpg",
-      "//media.saghatchi.ir/a.jpg",
+      "http://media.saghatchi.ir/notifications/00000000-0000-4000-8000-000000000001.webp",
+      "https://media.saghatchi.ir.evil.test/notifications/00000000-0000-4000-8000-000000000001.webp",
+      "https://evil.test/https://media.saghatchi.ir/notifications/00000000-0000-4000-8000-000000000001.webp",
+      "//media.saghatchi.ir/notifications/00000000-0000-4000-8000-000000000001.webp",
       "/local.jpg",
     ]) {
       expect(sanitizeNotificationHtml(`<p>x</p><img src="${src}">`)).toBe("<p>x</p>");

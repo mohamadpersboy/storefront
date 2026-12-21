@@ -242,17 +242,20 @@ describe("admin API — fix batch (server-side, not just frontend)", () => {
     expect(createNotification.mock.calls[0][0].expiresAt).toEqual(new Date("2026-10-02T20:29:59.999Z"));
   });
 
-  it("POST: rich-text images are limited to FTP media storage (external image removed server-side)", async () => {
+  it("POST: rich-text images are limited to the notifications media folder (external image removed server-side)", async () => {
+    const mediaBase = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const validImage = mediaBase + "/notifications/00000000-0000-4000-8000-000000000001.webp";
+    const wrongFolder = mediaBase + "/products/00000000-0000-4000-8000-000000000002.webp";
     await managePOST(
       json({
         ...body,
-        content:
-          '<p>x</p><img src="https://example.com/a.jpg"><img src="https://media.saghatchi.ir/demo/a.jpg"><img src="http://media.saghatchi.ir/a.jpg">',
+        content: '<p>x</p><img src="https://example.com/a.jpg"><img src="' + validImage + '"><img src="' + wrongFolder + '"><img src="http://media.saghatchi.ir/a.jpg">',
       }),
     );
     const stored = createNotification.mock.calls[0][0].content as string;
-    expect(stored).toContain("https://media.saghatchi.ir/demo/a.jpg");
+    expect(stored).toContain(validImage);
     expect(stored).not.toContain("example.com");
+    expect(stored).not.toContain(wrongFolder);
     expect(stored).not.toContain("http://media.saghatchi.ir");
   });
 

@@ -31,6 +31,7 @@ import { isMediaKeyReferenced } from "@/lib/media/references";
 const KEY = "products/00000000-0000-4000-8000-000000000001.webp";
 
 beforeEach(() => {
+  vi.clearAllMocks();
   for (const model of Object.values(collections)) model.findOne.mockImplementation(async () => null);
 });
 

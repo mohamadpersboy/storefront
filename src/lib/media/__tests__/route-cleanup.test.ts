@@ -31,7 +31,8 @@ import { PATCH as productPATCH } from "@/app/api/v1/products/[id]/route";
 import { DELETE as categoryDELETE } from "@/app/api/v1/categories/[id]/route";
 
 const k = (n: number) => `products/00000000-0000-4000-8000-00000000000${n}.webp`;
-const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+const kb = (n: number) => `banners/00000000-0000-4000-8000-00000000000${n}.webp`;
+const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
 const ctx = { params: Promise.resolve({ id: "64b7f0c2a1b2c3d4e5f60718" }) };
 const patch = (body: unknown) =>
   new Request("http://localhost/x", { method: "PATCH", body: JSON.stringify(body), headers: { "content-type": "application/json" } });
@@ -57,14 +58,14 @@ beforeEach(() => {
 
 describe("media is released only after a successful database change", () => {
   it("banner: replaced image is removed", async () => {
-    state.doc = fakeDoc({ title: "t", imageUrl: `${base}/${k(1)}`, imagePublicId: k(1), isActive: true });
-    const res = await bannerPATCH(patch({ imageUrl: `${base}/${k(2)}`, imagePublicId: k(2), imageBlurDataUrl: null }), ctx);
+    state.doc = fakeDoc({ title: "t", imageUrl: `${base}/${kb(1)}`, imagePublicId: kb(1), isActive: true });
+    const res = await bannerPATCH(patch({ imageUrl: `${base}/${kb(2)}`, imagePublicId: kb(2), imageBlurDataUrl: null }), ctx);
     expect(res.status).toBe(200);
-    expect(removeManyMedia).toHaveBeenCalledWith([k(1)]);
+    expect(removeManyMedia).toHaveBeenCalledWith([kb(1)]);
   });
 
   it("banner: same image kept means nothing is removed", async () => {
-    state.doc = fakeDoc({ title: "t", imageUrl: `${base}/${k(1)}`, imagePublicId: k(1), isActive: true });
+    state.doc = fakeDoc({ title: "t", imageUrl: `${base}/${kb(1)}`, imagePublicId: kb(1), isActive: true });
     await bannerPATCH(patch({ title: "new" }), ctx);
     expect(removeManyMedia).not.toHaveBeenCalled();
   });
