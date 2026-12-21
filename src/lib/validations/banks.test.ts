@@ -23,7 +23,7 @@ describe("createBankSchema", () => {
   });
 
   it("accepts a logo only from the banks upload folder", () => {
-    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
     const key = "banks/00000000-0000-4000-8000-000000000001.webp";
     expect(createBankSchema.safeParse({ name: "بانک ملت", logoUrl: base + "/" + key, logoPublicId: key }).success).toBe(true);
     expect(createBankSchema.safeParse({

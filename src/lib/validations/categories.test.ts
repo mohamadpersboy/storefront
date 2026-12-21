@@ -15,7 +15,7 @@ describe("createCategorySchema", () => {
   it("accepts an optional homepage image + showOnHomepage", () => {
     const result = createCategorySchema.safeParse({
       ...validPayload,
-      imageUrl: `${(process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "")}/categories/00000000-0000-4000-8000-000000000001.webp`,
+      imageUrl: `${(process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "")}/categories/00000000-0000-4000-8000-000000000001.webp`,
       imagePublicId: "categories/00000000-0000-4000-8000-000000000001.webp",
       showOnHomepage: true,
     });
@@ -31,7 +31,7 @@ describe("createCategorySchema", () => {
   });
 
   it("rejects a brands-folder image", () => {
-    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
     const result = createCategorySchema.safeParse({
       ...validPayload,
       imageUrl: base + "/brands/00000000-0000-4000-8000-000000000001.webp",

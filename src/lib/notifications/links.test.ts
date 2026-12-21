@@ -22,7 +22,7 @@ describe("isSafeNotificationLink", () => {
 
 describe("isSafeNotificationImageUrl", () => {
   it("accepts only UUID WebP images from the notifications upload folder", () => {
-    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
     const id = "00000000-0000-4000-8000-000000000001.webp";
     expect(isSafeNotificationImageUrl(base + "/notifications/" + id)).toBe(true);
     expect(isSafeNotificationImageUrl(base + "/products/" + id)).toBe(false);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createBannerSchema, updateBannerSchema } from "./banners";
 
-const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
 const imageKey = "banners/00000000-0000-4000-8000-000000000001.webp";
 const validPayload = {
   title: "جشنواره پاییزه فرش",

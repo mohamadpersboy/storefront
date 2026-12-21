@@ -15,7 +15,7 @@ describe("createBrandSchema", () => {
   it("accepts an optional square image + showOnHomepage", () => {
     const result = createBrandSchema.safeParse({
       ...validPayload,
-      imageUrl: `${(process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "")}/brands/00000000-0000-4000-8000-000000000001.webp`,
+      imageUrl: `${(process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "")}/brands/00000000-0000-4000-8000-000000000001.webp`,
       imagePublicId: "brands/00000000-0000-4000-8000-000000000001.webp",
       showOnHomepage: true,
     });
@@ -31,7 +31,7 @@ describe("createBrandSchema", () => {
   });
 
   it("rejects a products-folder image", () => {
-    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const base = (process.env.NEXT_PUBLIC_MEDIA_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
     const result = createBrandSchema.safeParse({
       ...validPayload,
       imageUrl: base + "/products/00000000-0000-4000-8000-000000000001.webp",
