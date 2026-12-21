@@ -17,17 +17,17 @@ const disableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "0";
 // قابل‌اثبات در required-server-files.json است. بدون این متغیر هیچ کلیدی اضافه نمی‌شود.
 const enableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "1";
 
+// The media hostname is derived from the same public base URL used by the storage adapter.
+// This value is supplied as a Docker build argument; Vercel/Cloudinary builds may omit it.
+const mediaPublicBaseUrl = process.env.FTP_PUBLIC_BASE_URL;
+const mediaHostname = mediaPublicBaseUrl ? new URL(mediaPublicBaseUrl).hostname : null;
+
 const nextConfig: NextConfig = {
   ...(isDockerBuild ? { output: "standalone" as const } : {}),
   ...(disableIsrFlushToDisk ? { experimental: { isrFlushToDisk: false } } : {}),
   ...(enableIsrFlushToDisk ? { experimental: { isrFlushToDisk: true } } : {}),
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "media.saghatchi.ir",
-      },
-    ],
+    remotePatterns: mediaHostname ? [{ protocol: "https", hostname: mediaHostname }] : [],
   },
   async headers() {
     return [

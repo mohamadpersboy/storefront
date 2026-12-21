@@ -1,3 +1,5 @@
+import { isMediaUrlForFolder } from "@/lib/media/validation";
+
 /**
  * لینک/تصویر اعلان: فقط مسیر داخلی (`/...`، نه `//host`) یا `https://`.
  * `javascript:`, `data:`, `http:` و ... رد می‌شوند.
@@ -14,13 +16,7 @@ export function isSafeNotificationLink(value: string): boolean {
   }
 }
 
-/** تصویر اعلان فقط از دامنه رسانهٔ سایت مجاز است. */
+/** تصویر اعلان فقط از مسیر اختصاصی آپلود اعلان‌ها مجاز است. */
 export function isSafeNotificationImageUrl(value: string): boolean {
-  if (value.length === 0 || value.length > 500) return false;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" && url.hostname === "media.saghatchi.ir";
-  } catch {
-    return false;
-  }
+  return value.length <= 500 && isMediaUrlForFolder(value, "notifications");
 }

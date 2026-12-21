@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Readable, Writable } from "node:stream";
 import { Client } from "basic-ftp";
 import { env } from "@/config/env";
+import { isMediaKeyReferenced } from "@/lib/media/references";
 
 const FTP_TIMEOUT_MS = 15_000;
 const MAX_FTP_CONNECTIONS = 4;
@@ -98,6 +99,8 @@ export async function uploadMedia(folder: string, bytes: Buffer) {
 /** Removes one file. A file that is already gone counts as success. */
 export async function removeMedia(publicId: string): Promise<void> {
   if (!SAFE_ID.test(publicId)) throw new Error("Invalid media id");
+  // Fail closed: never physically delete a key while any persisted record still references it.
+  if (await isMediaKeyReferenced(publicId)) return;
   await withClient((client) =>
     client.remove(joinRemote(env.FTP_ROOT_DIR, publicId), true).then(() => undefined),
   );
@@ -107,10 +110,21 @@ export async function removeMedia(publicId: string): Promise<void> {
 export async function removeManyMedia(publicIds: string[]): Promise<string[]> {
   const unique = [...new Set(publicIds)].filter((id) => SAFE_ID.test(id));
   if (unique.length === 0) return [];
+
+  // Reference lookup errors must never turn into destructive cleanup.
+  let deletable: string[];
+  try {
+    const checks = await Promise.all(unique.map(async (id) => ({ id, referenced: await isMediaKeyReferenced(id) })));
+    deletable = checks.filter((check) => !check.referenced).map((check) => check.id);
+  } catch {
+    return unique;
+  }
+  if (deletable.length === 0) return [];
+
   try {
     return await withClient(async (client) => {
       const failed: string[] = [];
-      for (const id of unique) {
+      for (const id of deletable) {
         try {
           await client.remove(joinRemote(env.FTP_ROOT_DIR, id), true);
         } catch {
@@ -120,7 +134,7 @@ export async function removeManyMedia(publicIds: string[]): Promise<string[]> {
       return failed;
     });
   } catch {
-    return unique;
+    return deletable;
   }
 }
 

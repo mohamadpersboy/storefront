@@ -48,6 +48,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_NESHAN_API_KEY=${{ vars.NEXT_PUBLIC_NESHAN_API_KEY || 'dummy-public-key' }}
             NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}
+            FTP_PUBLIC_BASE_URL=${{ vars.FTP_PUBLIC_BASE_URL || 'https://media.saghatchi.ir' }}
           cache-from: type=gha,scope=ci
           cache-to: type=gha,mode=max,scope=ci
 
@@ -95,5 +96,6 @@ jobs:
           build-args: |
             NEXT_PUBLIC_NESHAN_API_KEY=${{ vars.NEXT_PUBLIC_NESHAN_API_KEY || 'dummy-public-key' }}
             NEXT_PUBLIC_APP_URL=${{ vars.NEXT_PUBLIC_APP_URL || 'http://localhost:3000' }}
+            FTP_PUBLIC_BASE_URL=${{ vars.FTP_PUBLIC_BASE_URL || 'https://media.saghatchi.ir' }}
           cache-from: type=gha,scope=publish
           cache-to: type=gha,mode=max,scope=publish
