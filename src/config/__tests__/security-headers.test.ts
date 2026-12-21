@@ -16,6 +16,10 @@ async function headersFor(source: string) {
 }
 
 describe("security headers (next.config)", () => {
+  it("derives the Next image allowlist from FTP_PUBLIC_BASE_URL", () => {
+    const hostname = new URL(process.env.FTP_PUBLIC_BASE_URL!).hostname;
+    expect(nextConfig.images?.remotePatterns).toContainEqual({ protocol: "https", hostname });
+  });
   it("1: هدرهای پایه روی همه مسیرها (REPRO)", async () => {
     const h = await headersFor("/:path*");
     expect(h.get("X-Content-Type-Options")).toBe("nosniff");

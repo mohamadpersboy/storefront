@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   failAccess: false,
   failRemoveFor: new Set<string>(),
 }));
+const isMediaKeyReferenced = vi.hoisted(() => vi.fn(async (_id: string) => false));
 const envMock = vi.hoisted(() => ({
   FTP_HOST: "ftp.example.test",
   FTP_PORT: 21,
@@ -21,6 +22,7 @@ const envMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@/config/env", () => ({ env: envMock }));
+vi.mock("@/lib/media/references", () => ({ isMediaKeyReferenced: (...args: unknown[]) => isMediaKeyReferenced(...(args as [string])) }));
 vi.mock("basic-ftp", () => ({
   Client: class {
     ftp = { verbose: false };
@@ -67,6 +69,8 @@ beforeEach(() => {
   state.failUpload = false;
   state.failAccess = false;
   state.failRemoveFor.clear();
+  isMediaKeyReferenced.mockReset();
+  isMediaKeyReferenced.mockResolvedValue(false);
   envMock.FTP_SECURE = "none";
   envMock.FTP_TLS_REJECT_UNAUTHORIZED = "true";
 });
@@ -114,6 +118,23 @@ describe("removeMedia / removeManyMedia", () => {
   it("removes one file ignoring 'not found' codes", async () => {
     await removeMedia(KEY);
     expect(state.clients[0].remove).toHaveBeenCalledWith(`/media/${KEY}`, true);
+  });
+
+  it("does not delete a key still referenced by another record", async () => {
+    const other = "banners/00000000-0000-4000-8000-000000000002.webp";
+    isMediaKeyReferenced.mockImplementation(async (id: string) => id === KEY);
+    await removeMedia(KEY);
+    expect(state.clients).toHaveLength(0);
+    await removeManyMedia([KEY, other]);
+    expect(state.clients).toHaveLength(1);
+    expect(state.clients[0].remove).toHaveBeenCalledTimes(1);
+    expect(state.clients[0].remove).toHaveBeenCalledWith(`/media/${other}`, true);
+  });
+
+  it("fails closed when the reference lookup is unavailable", async () => {
+    isMediaKeyReferenced.mockRejectedValue(new Error("database unavailable"));
+    await expect(removeManyMedia([KEY])).resolves.toEqual([KEY]);
+    expect(state.clients).toHaveLength(0);
   });
 
   it("removes many files over ONE connection, dedupes, skips unsafe keys, reports failures", async () => {

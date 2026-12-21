@@ -15,8 +15,8 @@ describe("createCategorySchema", () => {
   it("accepts an optional homepage image + showOnHomepage", () => {
     const result = createCategorySchema.safeParse({
       ...validPayload,
-      imageUrl: "https://media.saghatchi.ir/demo/image/upload/category.jpg",
-      imagePublicId: "saghchi-carpet/categories/abc123",
+      imageUrl: `${(process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "")}/categories/00000000-0000-4000-8000-000000000001.webp`,
+      imagePublicId: "categories/00000000-0000-4000-8000-000000000001.webp",
       showOnHomepage: true,
     });
     expect(result.success).toBe(true);
@@ -26,6 +26,16 @@ describe("createCategorySchema", () => {
     const result = createCategorySchema.safeParse({
       ...validPayload,
       imageUrl: "not-a-url",
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a brands-folder image", () => {
+    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const result = createCategorySchema.safeParse({
+      ...validPayload,
+      imageUrl: base + "/brands/00000000-0000-4000-8000-000000000001.webp",
+      imagePublicId: "brands/00000000-0000-4000-8000-000000000001.webp",
     });
     expect(result.success).toBe(false);
   });

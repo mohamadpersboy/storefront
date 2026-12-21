@@ -17,9 +17,20 @@ describe("createBankSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("accepts a null logoUrl", () => {
-    const result = createBankSchema.safeParse({ name: "بانک ملت", logoUrl: null });
+  it("accepts a null logo", () => {
+    const result = createBankSchema.safeParse({ name: "بانک ملت", logoUrl: null, logoPublicId: null });
     expect(result.success).toBe(true);
+  });
+
+  it("accepts a logo only from the banks upload folder", () => {
+    const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+    const key = "banks/00000000-0000-4000-8000-000000000001.webp";
+    expect(createBankSchema.safeParse({ name: "بانک ملت", logoUrl: base + "/" + key, logoPublicId: key }).success).toBe(true);
+    expect(createBankSchema.safeParse({
+      name: "بانک ملت",
+      logoUrl: base + "/products/00000000-0000-4000-8000-000000000001.webp",
+      logoPublicId: "products/00000000-0000-4000-8000-000000000001.webp",
+    }).success).toBe(false);
   });
 });
 

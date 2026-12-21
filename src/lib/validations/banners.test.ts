@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { createBannerSchema, updateBannerSchema } from "./banners";
 
+const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+const imageKey = "banners/00000000-0000-4000-8000-000000000001.webp";
 const validPayload = {
   title: "جشنواره پاییزه فرش",
   href: "/categories",
-  imageUrl: "https://media.saghatchi.ir/demo/image/upload/banner.jpg",
-  imagePublicId: "saghchi-carpet/banners/abc123",
+  imageUrl: `${base}/${imageKey}`,
+  imagePublicId: imageKey,
 };
 
 describe("createBannerSchema", () => {
@@ -34,6 +36,15 @@ describe("createBannerSchema", () => {
 
   it("rejects an invalid imageUrl", () => {
     const result = createBannerSchema.safeParse({ ...validPayload, imageUrl: "not-a-url" });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejects a media key owned by another section", () => {
+    const result = createBannerSchema.safeParse({
+      ...validPayload,
+      imageUrl: `${base}/products/00000000-0000-4000-8000-000000000001.webp`,
+      imagePublicId: "products/00000000-0000-4000-8000-000000000001.webp",
+    });
     expect(result.success).toBe(false);
   });
 
