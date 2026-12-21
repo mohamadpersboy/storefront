@@ -39,6 +39,7 @@ describe("sanitizeNotificationHtml (XSS)", () => {
     expect(sanitizeNotificationHtml('<img src="' + notificationImageUrl + '">')).toContain("<img");
     for (const src of [
       "https://example.com/image.jpg",
+      mediaBase + "/products/00000000-0000-4000-8000-000000000001.webp",
       "http://media.saghatchi.ir/notifications/00000000-0000-4000-8000-000000000001.webp",
       "https://media.saghatchi.ir.evil.test/notifications/00000000-0000-4000-8000-000000000001.webp",
       "https://evil.test/https://media.saghatchi.ir/notifications/00000000-0000-4000-8000-000000000001.webp",

@@ -5,7 +5,7 @@ import { isSafeNotificationImageUrl } from "./links";
  * Allowlist مشخص برای محتوای Rich Text اعلان. هر تگ/ویژگی/Scheme
  * خارج از این فهرست حذف می‌شود؛ `<script>`، `on*=`، `javascript:` و
  * `data:` هرگز عبور نمی‌کنند. لینک‌ها همیشه `noopener noreferrer`.
- * تصویر فقط از دامنه رسانهٔ سایت.
+ * تصویر فقط از پوشهٔ اختصاصی رسانهٔ اعلان‌ها.
  */
 const HTML_OPTIONS: sanitizeHtml.IOptions = {
   allowedTags: [
