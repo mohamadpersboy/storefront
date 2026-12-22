@@ -26,6 +26,10 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**فعال‌سازی رسانه Staging (2026-12-22):** DNS و Certificate برای `media-staging.saghatchi.ir` روی VPS فعال است (خروجی مالک: HTTPS 404، سایت 200، Timer تمدید enabled). پیش‌فرض Build و Setup مربوط به Staging همین دامنه است. هنوز باقی است: Recreate کردن Nginx، `MEDIA_DRIVER=local` در `.env.staging`، تست Upload.
+
+---
+
 **آخرین کار: تحویل رسانه از دیسک VPS (Dec 2026، `docker-migration`). فقط کد و تست؛ Deploy نشده.**
 
 - Compose: `/opt/storefront/media` (App: rw؛ Nginx: فقط `public` به‌صورت ro). Staging پوشه جدا دارد. Init Container مالکیت را 1001 می‌کند.

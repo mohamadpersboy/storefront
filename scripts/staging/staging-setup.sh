@@ -15,7 +15,7 @@ PROD_ENV="$PROD_DIR/.env.production"
 PROD_MONGO_ENV="$PROD_DIR/mongo.compose.env"
 APP_PORT=3100
 FTP_ROOT="${STAGING_FTP_ROOT_DIR:-/domains/pz26070.parspack.net/public_html/staging}"
-FTP_PUBLIC="${STAGING_FTP_PUBLIC_BASE_URL:-https://media.saghatchi.ir/staging}"
+FTP_PUBLIC="${STAGING_FTP_PUBLIC_BASE_URL:-https://media-staging.saghatchi.ir}"
 REGEN=0; [ "${1:-}" = "--regen-env" ] && REGEN=1
 [ "$DIR" != "$PROD_DIR" ] || { echo "STAGING_DIR must differ from the Production dir" >&2; exit 1; }
 SEC="$DIR/secrets"; ENVF="$DIR/.env.staging"; COMPOSE_ENV="$DIR/mongo.compose.env"
