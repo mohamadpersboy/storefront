@@ -26,6 +26,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**Backup سایت اصلی VPS نصب شد (2026-12-23، خروجی VPS از مالک):** کاربر `storefront-backup-production`، تنظیمات `/etc/storefront/production/`، مسیر `/opt/storefront/backups-production`، Broker جدا، Hook هشدار جدا (`/opt/storefront/backup-alert-hook-production.sh`؛ فقط Journal).
+
+- **VERIFIED:** Preflight 9/9؛ Backup دیتابیس `20261222T225154Z-dbabb19f` در ParsPack Cloud و Google Drive (`SUCCESS`).
+- تصاویر: دیتابیس `carpet` هنوز هیچ تصویری ندارد؛ Job با کد 3 تمام می‌شود تا اولین تصویر ثبت شود (عمدی؛ Backup دیتابیس مستقل و سالم است).
+- **NOT VERIFIED:** Restore از مقصد ابری؛ وجود کلید خصوصی GPG روی لپ‌تاپ مالک (بررسی مجدد فردا).
+- **باز:** Timer شبانه و Watch (دستور به مالک داده شد)، هشدار بیرون از سرور، Retention (خاموش)، Backup فایل‌های تنظیمات (`BACKUP_CONFIG_ENABLED=0`؛ `.env.production` هیچ نسخه‌ای بیرون از سرور ندارد).
+
+---
+
 **کلید GPG فعال Backup (2026-12-23):** `C8508888BD4E3E67D27F057EA14EFC60311CE830`. متن‌های قدیمی‌تر که `8132B5D3…` را کلید فعلی می‌دانند منسوخ‌اند. Restore دیتابیس Staging از نسخه محلی در 2026-12-17 موفق بود؛ Restore از مقصد ابری NOT VERIFIED است.
 
 - ابزار Backup روی VPS در `/opt/storefront/backup-tools/phase10` است، نه مسیر داخل Unitهای Repository. Unitهای Production هنگام نصب با این مسیر و `/opt/storefront/backups-production` تنظیم می‌شوند.
