@@ -26,6 +26,12 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**رسانه دیسک روی Staging تأیید شد (2026-12-22، خروجی‌های VPS از مالک):** Image `staging-isr0-7fde13a…` با `MEDIA_DRIVER=local`؛ HTTPS دامنه `media-staging`، تحویل Nginx، `/_next/image`، آپلود لوگوی برند از پنل و رفتن آن به `trash/` بعد از حذف برند.
+- **NOT VERIFIED:** `media-purge.sh` و Timer، سایر Uploaderها، Production.
+- **باز:** Restore کامل تصاویر، Mirror روی ParsPack، Orphan report برای دیسک. Production هنوز `ftp` و Image قدیمی است.
+
+---
+
 **فعال‌سازی رسانه Staging (2026-12-22):** DNS و Certificate برای `media-staging.saghatchi.ir` روی VPS فعال است (خروجی مالک: HTTPS 404، سایت 200، Timer تمدید enabled). پیش‌فرض Build و Setup مربوط به Staging همین دامنه است. هنوز باقی است: Recreate کردن Nginx، `MEDIA_DRIVER=local` در `.env.staging`، تست Upload.
 
 ---
