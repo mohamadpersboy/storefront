@@ -107,7 +107,7 @@ class ImageTests(Base):
         blob = (r.stdout + r.stderr).encode() + self.tree_text(self.base)
         self.assertNotIn(PW.encode(), blob)
         js = open(os.path.join(self.bin, "mongosh-stdin.js")).read()
-        self.assertIn("find({})", js)
+        self.assertIn("find(ci.name === 'reviews' ? {deletedAt: null} : {})", js)
         for w in ("insert", "update", "delete", "drop", "remove"):
             self.assertNotIn(".%s(" % w, js)  # read-only query
 
