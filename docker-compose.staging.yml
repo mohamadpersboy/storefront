@@ -49,6 +49,27 @@ services:
       driver: json-file
       options: { max-size: "10m", max-file: "3" }
 
+  # Media directories must belong to the app user before app (rw) and nginx (ro) use them.
+  media-init:
+    image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required (staging-isr0-<full sha>)}
+    container_name: staging-media-init
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /media/public && chown 1001:1001 /media /media/public"]
+    network_mode: none
+    volumes:
+      - ${STAGING_DIR:-/opt/storefront-staging}/media:/media
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
+
   app:
     # Image built ONLY for this test with --build-arg ISR_FLUSH_TO_DISK=0 (workflow staging-image.yml).
     # The tag never matches a Production tag (staging-isr0-<full sha>).
@@ -64,6 +85,10 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+      media-init:
+        condition: service_completed_successfully
+    volumes:
+      - ${STAGING_DIR:-/opt/storefront-staging}/media:/srv/media
     # F1 hardening under test.
     read_only: true
     tmpfs:

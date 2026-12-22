@@ -1,0 +1,10 @@
+[Unit]
+Description=Storefront media trash purge, daily
+
+[Timer]
+OnCalendar=*-*-* 04:23:00
+RandomizedDelaySec=900
+Persistent=true
+
+[Install]
+WantedBy=timers.target

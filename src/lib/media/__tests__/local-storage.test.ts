@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  env: { MEDIA_DRIVER: "local", MEDIA_LOCAL_DIR: "", FTP_PUBLIC_BASE_URL: "https://media.example.invalid" },
+  env: { MEDIA_DRIVER: "local", MEDIA_LOCAL_DIR: "", MEDIA_MIN_FREE_MB: 0, FTP_PUBLIC_BASE_URL: "https://media.example.invalid" },
   referenced: vi.fn(async (_key: string) => false),
 }));
 vi.mock("@/config/env", () => ({ env: mocks.env }));
@@ -34,6 +34,12 @@ describe("local media driver", () => {
     expect(statSync(at("public", publicId)).mode & 0o777).toBe(0o644);
     await expect(readMedia(publicId, 10)).resolves.toEqual(Buffer.from("img"));
     await expect(readMedia(publicId, 2)).resolves.toBeNull();
+  });
+
+  it("refuses an upload when free disk space is below the limit", async () => {
+    mocks.env.MEDIA_MIN_FREE_MB = Number.MAX_SAFE_INTEGER;
+    await expect(uploadMedia("products", Buffer.from("a"))).rejects.toThrow("free disk space");
+    mocks.env.MEDIA_MIN_FREE_MB = 0;
   });
 
   it("moves removed files to trash and keeps referenced ones", async () => {

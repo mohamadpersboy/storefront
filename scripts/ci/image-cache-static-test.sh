@@ -6,9 +6,9 @@ PASS=0; FAIL=0
 t() { local n="$1"; shift; if "$@" >/dev/null 2>&1; then PASS=$((PASS+1)); echo "PASS  $n"; else FAIL=$((FAIL+1)); echo "FAIL  $n"; fi; }
 py() { python3 - "$@"; }
 F=docker-compose.prod.yml
-t "01 app mounts exactly one volume: next_image_cache at /app/.next/cache/images" py <<'PY'
+t "01 app mounts exactly the image cache and the media directory" py <<'PY'
 import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));v=d["services"]["app"]["volumes"]
-assert v==["next_image_cache:/app/.next/cache/images"],v
+assert v==["next_image_cache:/app/.next/cache/images","${STOREFRONT_DIR:-/opt/storefront}/media:/srv/media"],v
 PY
 t "02 nothing mounts /app/.next, /app/.next/cache, route-cache or server/app" py <<'PY'
 import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
@@ -29,7 +29,8 @@ assert s["image"]==d["services"]["app"]["image"]
 PY
 t "05 app waits for the init service to finish successfully" py <<'PY'
 import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
-assert d["services"]["app"]["depends_on"]=={"app-cache-init":{"condition":"service_completed_successfully"}}
+done={"condition":"service_completed_successfully"}
+assert d["services"]["app"]["depends_on"]=={"app-cache-init":done,"app-media-init":done}
 PY
 t "06 init service has no published ports and no env_file/secrets" py <<'PY'
 import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));s=d["services"]["app-cache-init"]

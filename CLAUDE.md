@@ -26,6 +26,16 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**آخرین کار: تحویل رسانه از دیسک VPS (Dec 2026، `docker-migration`). فقط کد و تست؛ Deploy نشده.**
+
+- Compose: `/opt/storefront/media` (App: rw؛ Nginx: فقط `public` به‌صورت ro). Staging پوشه جدا دارد. Init Container مالکیت را 1001 می‌کند.
+- Nginx: `media.conf.tpl` فقط با `MEDIA_DOMAIN` / `MEDIA_STAGING_DOMAIN` در `edge.env` ساخته می‌شود. بلوک HTTPS فقط وقتی Certificate هست.
+- محافظ دیسک: `MEDIA_MIN_FREE_MB` (پیش‌فرض 10240). Timer پاک‌سازی: `storefront-media-purge.*` (خودکار نصب نمی‌شود).
+- **فعال‌سازی (با تأیید مالک):** DNS، صدور Certificate دامنه رسانه، `edge.sh mode production`، ساخت دوباره Nginx، نصب Timer، بعد `MEDIA_DRIVER=local`. برای Staging: `STAGING_FTP_PUBLIC_BASE_URL` و `FTP_PUBLIC_BASE_URL` برابر دامنه رسانه Staging.
+- **باز:** Restore کامل تصاویر، Mirror روی ParsPack، Orphan report برای دیسک.
+
+---
+
 **آخرین کار: Adapter رسانه + Driver دیسک VPS (Dec 2026، `docker-migration`). فقط کد و تست؛ Deploy نشده.**
 
 - `MEDIA_DRIVER=ftp|local` (پیش‌فرض `ftp`). ورودی Adapter همان `src/lib/media/ftp-storage.ts` است؛ Driver دیسک در `local-storage.ts`.

@@ -172,6 +172,8 @@ jobs:
         run: shellcheck -S warning scripts/vps/edge.sh scripts/vps/nginx-render.sh scripts/vps/cert-issue.sh scripts/vps/cert-renew.sh scripts/vps/monitor.sh scripts/vps/install-edge-timers.sh scripts/vps/edge-lib.sh deploy/alert-hook.example.sh
       - name: Nginx config runtime tests (host nginx, stub app)
         run: bash scripts/ci/nginx-config-test.sh
+      - name: Media virtual host runtime test
+        run: sudo bash scripts/ci/media-nginx-test.sh
       - name: Edge scripts tests (IMAGE_TAG, edge.env defaults, read-only preflight)
         run: bash scripts/ci/edge-scripts-test.sh
       - name: Monitor and renewal logic tests

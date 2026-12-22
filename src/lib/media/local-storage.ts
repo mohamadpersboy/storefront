@@ -8,7 +8,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { chmod, lstat, mkdir, open, rename, rm, stat, utimes } from "node:fs/promises";
+import { chmod, lstat, mkdir, open, rename, rm, stat, statfs, utimes } from "node:fs/promises";
 import path from "node:path";
 import { env } from "@/config/env";
 
@@ -39,6 +39,9 @@ async function ensureDir(...parts: string[]): Promise<string> {
 export async function writeLocal(key: string, bytes: Buffer): Promise<void> {
   const target = locate("public", key);
   await ensureDir("public", path.dirname(key));
+  // Media shares the disk with MongoDB: stop uploads before the disk is full.
+  const disk = await statfs(env.MEDIA_LOCAL_DIR);
+  if (disk.bavail * disk.bsize < env.MEDIA_MIN_FREE_MB * 1024 * 1024) throw new Error("Not enough free disk space for media");
   const temporary = path.join(await ensureDir("tmp"), randomUUID());
   try {
     const file = await open(temporary, "wx", 0o644);

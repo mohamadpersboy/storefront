@@ -32,4 +32,15 @@ else
   printf '# HSTS disabled\n' > "$OUT/hsts.inc"
 fi
 chmod 0644 "$OUT/hsts.inc"
+# Optional media hosts. TLS blocks are included only when the caller says the certificate exists.
+render_media() { # file, domain, root, tls
+  rm -f "$OUT/$1"
+  [ -n "$2" ] || return 0
+  [[ "$2" =~ $host_re ]] || { echo "bad media domain" >&2; exit 2; }
+  local drop=''; [ "$4" = 1 ] || drop='/^#TLS-BEGIN/,/^#TLS-END/d'
+  sed -e "$drop" -e "s|@MEDIA_DOMAIN@|$2|g" -e "s|@MEDIA_ROOT@|$3|g" "$(dirname "$TPL")/media.conf.tpl" > "$OUT/$1"
+  chmod 0644 "$OUT/$1"
+}
+render_media media.conf "${MEDIA_DOMAIN:-}" /srv/media "${MEDIA_TLS:-0}"
+render_media media-staging.conf "${MEDIA_STAGING_DOMAIN:-}" /srv/media-staging "${MEDIA_STAGING_TLS:-0}"
 echo "rendered $MODE config for: $NAMES (hsts_max_age=$HSTS_MAX_AGE) -> $OUT"

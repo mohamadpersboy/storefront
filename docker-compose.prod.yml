@@ -29,6 +29,27 @@ services:
       driver: json-file
       options: { max-size: "1m", max-file: "1" }
 
+  # Media directories must belong to the app user before app (rw) and nginx (ro) use them.
+  app-media-init:
+    image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required}
+    container_name: storefront-app-media-init
+    restart: "no"
+    user: "0:0"
+    entrypoint: ["sh", "-c", "mkdir -p /media/public && chown 1001:1001 /media /media/public"]
+    network_mode: none
+    volumes:
+      - ${STOREFRONT_DIR:-/opt/storefront}/media:/media
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 64m
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
+
   app:
     image: ghcr.io/mohamadpersboy/storefront:${IMAGE_TAG:?IMAGE_TAG is required}
     container_name: storefront-app
@@ -42,10 +63,13 @@ services:
     depends_on:
       app-cache-init:
         condition: service_completed_successfully
+      app-media-init:
+        condition: service_completed_successfully
     # F3: ONLY the optimized-image cache is persistent. Never mount /app/.next/cache or /app/.next
     # (ISR route-cache and build artifacts must stay in the image / container layer).
     volumes:
       - next_image_cache:/app/.next/cache/images
+      - ${STOREFRONT_DIR:-/opt/storefront}/media:/srv/media
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -80,6 +104,8 @@ services:
       - ${STOREFRONT_DIR:-/opt/storefront}/letsencrypt:/etc/letsencrypt:ro
       - ${STOREFRONT_DIR:-/opt/storefront}/acme-webroot:/var/www/certbot:ro
       - nginx_cache:/var/cache/nginx
+      - ${STOREFRONT_DIR:-/opt/storefront}/media/public:/srv/media:ro
+      - ${STAGING_DIR:-/opt/storefront-staging}/media/public:/srv/media-staging:ro
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=128m,uid=101,gid=101
     read_only: true

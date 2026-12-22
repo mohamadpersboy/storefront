@@ -103,11 +103,16 @@ cmd_mode() {
     [ -f "$BASE/letsencrypt/live/$DOMAIN/fullchain.pem" ] || die "no certificate for $DOMAIN yet (run cert-issue.sh first)"
   fi
   bak="$(mktemp -d)"; cp -a "$dir/." "$bak/" 2>/dev/null || true
+  local media staging_media media_tls=0 staging_tls=0
+  media="$(edge_kv "$ENVF" MEDIA_DOMAIN)"; staging_media="$(edge_kv "$ENVF" MEDIA_STAGING_DOMAIN)"
+  if [ -n "$media" ] && [ -f "$BASE/letsencrypt/live/$media/fullchain.pem" ]; then media_tls=1; fi
+  if [ -n "$staging_media" ] && [ -f "$BASE/letsencrypt/live/$staging_media/fullchain.pem" ]; then staging_tls=1; fi
+  MEDIA_DOMAIN="$media" MEDIA_TLS="$media_tls" MEDIA_STAGING_DOMAIN="$staging_media" MEDIA_STAGING_TLS="$staging_tls" \
   DOMAIN="$DOMAIN" EXTRA_NAMES="${EXTRA_NAMES-}" HSTS_MAX_AGE="${HSTS_MAX_AGE:-0}" "$REPO/scripts/vps/nginx-render.sh" "$mode" "$dir"
   if docker ps --format '{{.Names}}' | grep -qx storefront-nginx; then
     if ! reload_checked; then
       echo "config test/reload FAILED: restoring the previous config" >&2
-      cp -a "$bak/." "$dir/"; docker exec storefront-nginx nginx -t && docker exec storefront-nginx nginx -s reload || true
+      rm -f "$dir"/media*.conf; cp -a "$bak/." "$dir/"; docker exec storefront-nginx nginx -t && docker exec storefront-nginx nginx -s reload || true
       rm -rf "$bak"; exit 1
     fi
   else
