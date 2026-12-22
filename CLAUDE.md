@@ -26,6 +26,14 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**Backup تصاویر Staging (2026-12-23، خروجی VPS از مالک):** Staging روی Image `124899e` بدون `FTP_*` سالم است. ابزار `/opt/storefront/backup-tools/phase10` به‌روز شد و `BACKUP_IMAGES_ENABLED=1` فقط در Staging است.
+
+- اولین اجرا `SUCCESS` با `archived=0` داد: دیتابیس Staging هیچ تصویر ثبت‌شده‌ای نداشت (دو فایل محصول یتیم بودند). این Backup واقعی حساب نمی‌شود.
+- اصلاح: صفر ارجاع تصویر دیگر `SUCCESS` نیست؛ Job با خطا تمام می‌شود. فروشگاه بدون هیچ تصویر هم همین خطا را می‌گیرد (عمدی).
+- **NOT VERIFIED:** Backup و Restore واقعی حداقل یک تصویر؛ Production.
+
+---
+
 **تصمیم مالک (2026-12-22): هاست دانلود کنار رفت. این یادداشت بر همه متن‌های قدیمی‌تر درباره FTP یا هاست دانلود مقدم است.**
 
 - تصاویر فقط روی دیسک VPS. کد FTP و `basic-ftp` حذف شد. Adapter: `src/lib/media/storage.ts`.

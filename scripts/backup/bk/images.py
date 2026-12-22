@@ -118,6 +118,10 @@ def run_images(cfg, paths, secrets):
     state_path = os.path.join(paths.images_dir, "state.json")
     state = read_json(state_path, {"schema_version": 1, "known": {}, "pending": {}, "last_run": None, "known_keys": []})
     keys = collect_keys(cfg, secrets)
+    if not keys:
+        # A wrong IMAGE_DB_NAME looks exactly like an empty shop: never report it as a good backup.
+        raise BackupError("no image reference found in database %s: check IMAGE_DB_NAME (or the shop has no images yet)"
+                          % cfg["IMAGE_DB_NAME"])
     run_id = utc_now().strftime("%Y%m%dT%H%M%SZ")
     remotes = {d: archive_remote(cfg, d) for d in DESTS}
     tmpdir = tempfile.mkdtemp(prefix=".dl-", dir=paths.images_dir)

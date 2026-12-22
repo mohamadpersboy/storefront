@@ -116,6 +116,16 @@ class ImageTests(Base):
         self.assertEqual(r.returncode, 1)
         self.assertIn("unsafe image key", r.stderr)
 
+    def test_06b_zero_image_references_is_never_a_success(self):
+        self.run_images()
+        state_file = os.path.join(Paths(self.base, "staging").images_dir, "state.json")
+        before = open(state_file).read()
+        self.flag("image-keys.json", "[]\n")
+        r = self.run_images()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("IMAGE_DB_NAME", r.stderr)
+        self.assertEqual(open(state_file).read(), before)  # no tombstones for the whole archive
+
     def test_07_only_https_downloads_without_redirects_and_credentials_not_in_url(self):
         self.run_images()
         src = open(images.__file__).read()
