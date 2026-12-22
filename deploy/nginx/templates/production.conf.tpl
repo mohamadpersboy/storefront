@@ -1,5 +1,5 @@
 # PRODUCTION (HTTP -> HTTPS, HTTP/2). Needs /etc/letsencrypt/live/@DOMAIN@/{fullchain,privkey}.pem.
-# Media (media.saghatchi.ir) is hosted at ParsPack, not here: there is no /media location on purpose.
+# Media is served from the VPS disk by media.conf (see media.conf.tpl), not by this server block.
 
 # Unknown Host on HTTP: close. /healthz stays open for the container healthcheck.
 server {

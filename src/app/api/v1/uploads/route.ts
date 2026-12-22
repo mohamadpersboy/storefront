@@ -5,7 +5,7 @@ import { REVIEW_IMAGE_ASPECT, REVIEW_IMAGE_ASPECT_TOLERANCE } from "@/lib/review
 import { PERMISSIONS, type Permission } from "@/lib/constants/rbac";
 import { requireApiUser, requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
-import { uploadMedia } from "@/lib/media/ftp-storage";
+import { uploadMedia } from "@/lib/media/storage";
 import { takeUploadSlot } from "@/lib/media/upload-limit";
 
 export const runtime = "nodejs";

@@ -337,6 +337,15 @@ def cmd_images(args):
     return EXIT_OK if res["status"] == "SUCCESS" else EXIT_PARTIAL
 
 
+def cmd_images_restore(args):
+    cfg, environ = load_config(args)
+    refuse_root()
+    dest = {"parspack": "parspack_cloud_storage", "gdrive": "google_drive"}[args.source]
+    res = images.restore_images(cfg, dest, args.target)
+    print(json.dumps(res, sort_keys=True))
+    return EXIT_OK if res["result"] == "PASS" else EXIT_PARTIAL
+
+
 def cmd_retention(args):
     cfg, environ = load_config(args)
     refuse_root()
@@ -483,6 +492,8 @@ def main(argv=None):
     s = sub.add_parser("retry"); s.set_defaults(fn=cmd_retry)
     s = sub.add_parser("verify"); s.add_argument("--backup-id"); s.add_argument("--remote", action="store_true"); s.set_defaults(fn=cmd_verify)
     s = sub.add_parser("images"); s.set_defaults(fn=cmd_images)
+    s = sub.add_parser("images-restore"); s.add_argument("--from", dest="source", choices=("parspack", "gdrive"), required=True)
+    s.add_argument("--target", required=True); s.set_defaults(fn=cmd_images_restore)
     s = sub.add_parser("config"); s.add_argument("--backup-id"); s.set_defaults(fn=cmd_config)
     s = sub.add_parser("retention")
     g = s.add_mutually_exclusive_group()

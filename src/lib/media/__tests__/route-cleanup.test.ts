@@ -7,7 +7,7 @@ vi.mock("@/lib/db/connect", () => ({ connectToDatabase: vi.fn() }));
 vi.mock("@/lib/auth/api-guard", () => ({
   requireApiUser: async () => ({ user: { id: "a1" }, response: undefined }),
 }));
-vi.mock("@/lib/media/ftp-storage", () => ({
+vi.mock("@/lib/media/storage", () => ({
   SAFE_MEDIA_ID: /^[a-z0-9-]+\/[a-f0-9-]+\.webp$/,
   removeManyMedia: (...a: unknown[]) => removeManyMedia(...a),
 }));
@@ -103,8 +103,8 @@ describe("media is released only after a successful database change", () => {
     expect(removeManyMedia).toHaveBeenCalledWith([k(4), k(5)]);
   });
 
-  it("an FTP failure during cleanup never fails the admin action", async () => {
-    removeManyMedia.mockImplementation(async () => { throw new Error("ftp down"); });
+  it("a storage failure during cleanup never fails the admin action", async () => {
+    removeManyMedia.mockImplementation(async () => { throw new Error("storage down"); });
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     state.doc = fakeDoc({ _id: "b1", imagePublicId: k(3) });
     const res = await brandDELETE(new Request("http://localhost/x"), ctx);

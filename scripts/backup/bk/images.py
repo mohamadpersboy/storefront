@@ -1,9 +1,9 @@
-"""Image archive: DB-derived manifest -> HTTPS download -> size/SHA-256 -> Google Drive (content-addressed, append-only).
+"""Image archive: DB-derived manifest -> HTTPS download -> size/SHA-256 -> ParsPack cloud storage AND Google Drive.
 
-Nothing is ever deleted from ParsPack (the source) or from the archive by the daily job. Objects are stored under
-their SHA-256 and uploaded with --immutable, so an existing object can never be overwritten. Removed images are
-recorded as tombstones in the next run manifest, never by deleting archive data. Orphan files on ParsPack (files with
-no DB record) cannot be listed over HTTPS and are therefore NOT detected (documented limitation).
+The source is the site's own media host (files on the VPS disk). Nothing is ever deleted from either archive by
+this job. Objects are stored under their SHA-256 and uploaded with --immutable, so an existing object is never
+overwritten. Each destination gets its own run manifest that lists only what is verified THERE, so either one can
+restore alone. Removed images are recorded as tombstones. Orphan files (no DB record) are not archived.
 """
 import concurrent.futures
 import json
@@ -12,10 +12,11 @@ import re
 import shutil
 import tempfile
 import urllib.parse
+from datetime import timedelta
 
 from . import alert
 from .remote import Remote
-from .state import backoff_seconds
+from .state import DESTS, backoff_seconds
 from .util import (BackupError, add_redaction, log, parse_iso, read_json, run, sanitize, sha256_file, utc_now, utc_now_iso,
                    write_json_atomic)
 
@@ -26,8 +27,17 @@ def _root(cfg):
     return "%s/%s" % (cfg["IMAGE_ARCHIVE_ROOT"], cfg["BACKUP_ENVIRONMENT"])
 
 
-def archive_remote(cfg):
-    return Remote(cfg, "google_drive", root=_root(cfg))
+def archive_remote(cfg, dest):
+    if dest == "parspack_cloud_storage":
+        root = "%s/%s/%s" % (cfg["PARSPACK_BUCKET"], cfg["PARSPACK_PREFIX"], _root(cfg))
+    else:
+        root = _root(cfg)
+    return Remote(cfg, dest, root=root)
+
+
+def _have(entry):
+    """Destinations that hold a known object. State written before ParsPack was added means Google Drive only."""
+    return set(entry.get("destinations", ["google_drive"]))
 
 
 # ---------------------------------------------------------------- manifest from the database (read-only)
@@ -109,108 +119,165 @@ def run_images(cfg, paths, secrets):
     state = read_json(state_path, {"schema_version": 1, "known": {}, "pending": {}, "last_run": None, "known_keys": []})
     keys = collect_keys(cfg, secrets)
     run_id = utc_now().strftime("%Y%m%dT%H%M%SZ")
-    remote = archive_remote(cfg)
+    remotes = {d: archive_remote(cfg, d) for d in DESTS}
     tmpdir = tempfile.mkdtemp(prefix=".dl-", dir=paths.images_dir)
     os.chmod(tmpdir, 0o700)
     shard_cache = {}
 
-    def shard(sha):
-        if sha[:2] not in shard_cache:
-            shard_cache[sha[:2]] = remote.list_dir("objects/%s" % sha[:2])
-        return shard_cache[sha[:2]]
+    def store(dest, path, size, sha):
+        cache_key = (dest, sha[:2])
+        if cache_key not in shard_cache:
+            shard_cache[cache_key] = remotes[dest].list_dir("objects/%s" % sha[:2])
+        if sha not in shard_cache[cache_key]:
+            remotes[dest].upload_file(path, object_rel(sha))
+            shard_cache.pop(cache_key, None)
+        remotes[dest].verify_file(object_rel(sha), size, sha)
 
-    items, failed = [], []
+    errors = {}
     now = utc_now()
+
+    def fail(key, exc):
+        errors[key] = sanitize(exc, 160)
+        attempts = int(state["pending"].get(key, {}).get("attempts", 0)) + 1
+        due = now + timedelta(seconds=backoff_seconds(cfg, attempts))
+        state["pending"][key] = {"attempts": attempts, "last_error": errors[key],
+                                 "next_attempt_at_utc": due.strftime("%Y-%m-%dT%H:%M:%SZ")}
+
     try:
         todo = []
         for k in keys:
+            if k in state["known"] and _have(state["known"][k]) >= set(DESTS):
+                continue
             pend = state["pending"].get(k)
             if pend and pend.get("next_attempt_at_utc") and parse_iso(pend["next_attempt_at_utc"]) > now:
-                failed.append({"key": k, "error": "waiting for retry backoff"})
+                errors[k] = "waiting for retry backoff"
                 continue
-            known = state["known"].get(k)
-            if known:
-                items.append({"key": k, "sha256": known["sha256"], "size": known["size"], "status": "ARCHIVED"})
-            else:
-                todo.append(k)
+            todo.append(k)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=int(cfg["IMAGE_MAX_CONCURRENCY"])) as ex:
             futs = {ex.submit(download, cfg, k, tmpdir): k for k in todo}
             results = {}
             for fu in concurrent.futures.as_completed(futs):
-                k = futs[fu]
                 try:
-                    results[k] = fu.result()
+                    results[futs[fu]] = fu.result()
                 except BackupError as exc:
-                    failed.append({"key": k, "error": sanitize(exc, 160)})
-                    attempts = int(state["pending"].get(k, {}).get("attempts", 0)) + 1
-                    from datetime import timedelta
-                    state["pending"][k] = {"attempts": attempts, "last_error": sanitize(exc, 160),
-                                           "next_attempt_at_utc": (now + timedelta(seconds=backoff_seconds(cfg, attempts))).strftime("%Y-%m-%dT%H:%M:%SZ")}
+                    fail(futs[fu], exc)
         for k in sorted(results):
             path, size, sha = results[k]
-            try:
-                rel = object_rel(sha)
-                listing = shard(sha)
-                if sha not in listing:
-                    remote.upload_file(path, rel)
-                    shard_cache.pop(sha[:2], None)
-                remote.verify_file(rel, size, sha)
-                state["known"][k] = {"sha256": sha, "size": size, "archived_at_utc": utc_now_iso()}
+            known = state["known"].get(k)
+            have = _have(known) if known and known["sha256"] == sha else set()
+            problem = None
+            # One destination failing (for example no international network) never blocks the other.
+            for dest in DESTS:
+                if dest in have:
+                    continue
+                try:
+                    store(dest, path, size, sha)
+                    have.add(dest)
+                except BackupError as exc:
+                    problem = exc
+            if have:
+                state["known"][k] = {"sha256": sha, "size": size, "archived_at_utc": utc_now_iso(),
+                                     "destinations": sorted(have)}
+            if problem:
+                fail(k, problem)
+            else:
                 state["pending"].pop(k, None)
-                items.append({"key": k, "sha256": sha, "size": size, "status": "ARCHIVED"})
-            except BackupError as exc:
-                failed.append({"key": k, "error": sanitize(exc, 160)})
-                attempts = int(state["pending"].get(k, {}).get("attempts", 0)) + 1
-                from datetime import timedelta
-                state["pending"][k] = {"attempts": attempts, "last_error": sanitize(exc, 160),
-                                       "next_attempt_at_utc": (now + timedelta(seconds=backoff_seconds(cfg, attempts))).strftime("%Y-%m-%dT%H:%M:%SZ")}
-            finally:
-                os.unlink(path)
+            os.unlink(path)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
-    previous = set(state.get("known_keys", []))
-    removed = sorted(previous - set(keys))
-    status = "SUCCESS" if not failed else "PARTIAL"
-    manifest = {"schema_version": 1, "run_id": run_id, "environment": cfg["BACKUP_ENVIRONMENT"], "created_at_utc": utc_now_iso(),
+
+    def listed(dests):
+        out = []
+        for k in keys:
+            entry = state["known"].get(k)
+            if entry and _have(entry) & set(dests):
+                out.append({"key": k, "sha256": entry["sha256"], "size": entry["size"], "status": "ARCHIVED"})
+        return out
+
+    removed = sorted(set(state.get("known_keys", [])) - set(keys))
+
+    def manifest_for(items, failed):
+        return {"schema_version": 1, "run_id": run_id, "environment": cfg["BACKUP_ENVIRONMENT"],
+                "created_at_utc": utc_now_iso(),
                 "source_base_url_host": urllib.parse.urlparse(cfg["IMAGE_SOURCE_BASE_URL"]).netloc,
-                "status": status, "items": sorted(items, key=lambda x: x["key"]), "failed": sorted(failed, key=lambda x: x["key"]),
+                "status": "SUCCESS" if not failed else "PARTIAL", "items": items, "failed": failed,
                 "tombstones": removed,
                 "note": "tombstones only record that a key is no longer referenced; archived objects are never deleted by this job"}
-    mpath = os.path.join(paths.images_dir, "run-%s.json" % run_id)
-    write_json_atomic(mpath, manifest)
-    rel = "manifests/%s.json" % run_id
-    try:
-        remote.upload_file(mpath, rel)
-        remote.verify_file(rel, os.path.getsize(mpath), sha256_file(mpath))
-        state["last_run"] = {"run_id": run_id, "status": status, "manifest_verified": True}
+
+    verified = True
+    for dest in DESTS:
+        items = listed([dest])
+        there = {i["key"] for i in items}
+        failed = [{"key": k, "error": errors.get(k, "not archived at this destination")} for k in keys if k not in there]
+        dpath = os.path.join(paths.images_dir, "dest-%s.json" % dest)
+        write_json_atomic(dpath, manifest_for(items, failed))
+        rel = "manifests/%s.json" % run_id
+        try:
+            remotes[dest].upload_file(dpath, rel)
+            remotes[dest].verify_file(rel, os.path.getsize(dpath), sha256_file(dpath))
+        except BackupError as exc:
+            verified = False
+            errors.setdefault("(run manifest)", sanitize(exc, 160))
+    failed = [{"key": k, "error": errors[k]} for k in sorted(errors)]
+    status = "SUCCESS" if not failed else "PARTIAL"
+    write_json_atomic(os.path.join(paths.images_dir, "run-%s.json" % run_id), manifest_for(listed(DESTS), failed))
+    state["last_run"] = {"run_id": run_id, "status": status, "manifest_verified": verified}
+    if verified:
         state["known_keys"] = sorted(keys)
-    except BackupError as exc:
-        state["last_run"] = {"run_id": run_id, "status": "PARTIAL", "manifest_verified": False, "error": sanitize(exc, 160)}
-        failed.append({"key": "(run manifest)", "error": sanitize(exc, 160)})
-        status = "PARTIAL"
     write_json_atomic(state_path, state)
     if failed:
         alert.send(cfg, paths, "backup-images", cfg["BACKUP_ENVIRONMENT"], "%d image item(s) pending/failed" % len(failed))
     else:
         alert.clear(paths, "backup-images", cfg["BACKUP_ENVIRONMENT"])
-    return {"run_id": run_id, "status": status, "archived": len(items), "failed": len(failed), "tombstones": len(removed)}
+    archived = sum(1 for k in keys if k in state["known"] and _have(state["known"][k]) >= set(DESTS))
+    return {"run_id": run_id, "status": status, "archived": archived, "failed": len(failed), "tombstones": len(removed)}
 
 
-def sample_verify(cfg, count):
+def latest_manifest(remote, success_only=False):
+    for name in sorted(remote.list_dir("manifests"), reverse=True):
+        doc = json.loads(remote.cat_bytes("manifests/" + name).decode())
+        if doc.get("items") and (not success_only or doc.get("status") == "SUCCESS"):
+            return doc
+    raise BackupError("no usable image manifest found in the archive")
+
+
+def restore_images(cfg, dest, target):
+    """Full restore into a NEW or EMPTY directory, verifying size and SHA-256 of every file."""
+    target = os.path.abspath(target)
+    if os.path.exists(target) and os.listdir(target):
+        raise BackupError("restore target must be a new or empty directory")
+    remote = archive_remote(cfg, dest)
+    doc = latest_manifest(remote)
+    os.makedirs(target, exist_ok=True)
+    os.chmod(target, 0o755)
+    bad = []
+    for item in doc["items"]:
+        key = item["key"]
+        if not KEY_RE.match(key):
+            raise BackupError("manifest contains an unsafe image key")
+        path = os.path.join(target, key)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.chmod(os.path.dirname(path), 0o755)
+        try:
+            remote.fetch_file(object_rel(item["sha256"]), path)
+            if os.path.getsize(path) != item["size"] or sha256_file(path) != item["sha256"]:
+                raise BackupError("checksum mismatch")
+            os.chmod(path, 0o644)
+        except (BackupError, OSError):
+            bad.append(key)
+            if os.path.exists(path):
+                os.unlink(path)
+    complete = not bad and not doc.get("failed")
+    return {"result": "PASS" if complete else "INCOMPLETE", "manifest": doc["run_id"], "restored": len(doc["items"]) - len(bad),
+            "failed_verification": bad, "missing_from_backup": [f["key"] for f in doc.get("failed", [])]}
+
+
+def sample_verify(cfg, count, dest="google_drive"):
     """Restore-time check: download N random archived objects and compare SHA-256 with the latest SUCCESS manifest."""
     import random
-    remote = archive_remote(cfg)
-    names = sorted(n for n in remote.list_dir("manifests"))
-    ok_manifests = []
-    for n in reversed(names):
-        doc = json.loads(remote.cat_bytes("manifests/" + n).decode())
-        if doc.get("status") == "SUCCESS" and doc.get("items"):
-            ok_manifests.append(doc)
-            break
-    if not ok_manifests:
-        raise BackupError("no SUCCESS image manifest with items found in the archive")
-    items = ok_manifests[0]["items"]
+    remote = archive_remote(cfg, dest)
+    items = latest_manifest(remote, success_only=True)["items"]
     picked = random.sample(items, min(count, len(items)))
     checked = 0
     for it in picked:

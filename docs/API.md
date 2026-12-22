@@ -310,7 +310,7 @@ Atomic کسر می‌شود؛ رد کردن آن را برمی‌گرداند.
 
 `GET`/`PATCH` بدنه: `{ title, content, imageUrl }`. `imageUrl`
 اختیاری (رشته خالی یا URL معتبر) — فعلاً فقط یک لینک ساده است، بدون
-آپلود اختصاصی از طریق ParsPack media route (خارج از Scope این API).
+آپلود اختصاصی از طریق Route رسانه (خارج از Scope این API).
 
 مدل Singleton `AboutUs` (`src/models/AboutUs.ts`)، دقیقاً الگوی
 `getSocialLinks()`/`getDiscountSettings()` — سند به‌صورت Atomic در
@@ -452,8 +452,8 @@ UI: `/dashboard/checks` (لیست با Search/Filter/Pagination)،
 ## Environment Variables جدید این سند
 
 هیچ Environment Variable جدیدی برای Phase 1 مدیریت مالی لازم نبود —
-آپلود رسانه از متغیرهای `FTP_HOST`, `FTP_PORT`, `FTP_USER`,
-`FTP_PASSWORD`, `FTP_ROOT_DIR` و `FTP_PUBLIC_BASE_URL` استفاده می‌کند.
+فایل رسانه روی دیسک VPS ذخیره می‌شود و از متغیرهای `MEDIA_LOCAL_DIR`،
+`MEDIA_MIN_FREE_MB` و `MEDIA_PUBLIC_BASE_URL` استفاده می‌کند.
 
 برای بخش قبلی (Audit/Storefront prep)، به `.env.example` مراجعه کنید. خلاصه:
 

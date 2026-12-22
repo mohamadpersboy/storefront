@@ -3,9 +3,9 @@
 #   sudo bash scripts/staging/staging-setup.sh [--regen-env]
 # Creates under /opt/storefront-staging (root only, never under /opt/storefront):
 #   secrets/mongo-keyfile (999:999, 0400), secrets/mongo.secrets.env (0600, random), mongo.compose.env (0644, non-secret),
-#   .env.staging (0600): RANDOM AUTH/OTP/CRON/WARMUP secrets, staging MongoDB URI, staging ParsPack path,
+#   .env.staging (0600): RANDOM AUTH/OTP/CRON/WARMUP secrets, staging MongoDB URI, staging media path,
 #   Zarinpal sandbox, plus a WHITELIST of external-service keys copied from the Production env file
-#   (SMS.ir, ParsPack FTP login, Neshan, Zarinpal merchant id). MONGODB_URI and every secret of Production are NOT copied.
+#   (SMS.ir, Neshan, Zarinpal merchant id). MONGODB_URI and every secret of Production are NOT copied.
 # The Production env file is only READ. Nothing under /opt/storefront is changed.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run as root (sudo)" >&2; exit 1; }
@@ -14,8 +14,7 @@ PROD_DIR="${STOREFRONT_DIR:-/opt/storefront}"
 PROD_ENV="$PROD_DIR/.env.production"
 PROD_MONGO_ENV="$PROD_DIR/mongo.compose.env"
 APP_PORT=3100
-FTP_ROOT="${STAGING_FTP_ROOT_DIR:-/domains/pz26070.parspack.net/public_html/staging}"
-FTP_PUBLIC="${STAGING_FTP_PUBLIC_BASE_URL:-https://media-staging.saghatchi.ir}"
+MEDIA_PUBLIC="${STAGING_MEDIA_PUBLIC_BASE_URL:-https://media-staging.saghatchi.ir}"
 REGEN=0; [ "${1:-}" = "--regen-env" ] && REGEN=1
 [ "$DIR" != "$PROD_DIR" ] || { echo "STAGING_DIR must differ from the Production dir" >&2; exit 1; }
 SEC="$DIR/secrets"; ENVF="$DIR/.env.staging"; COMPOSE_ENV="$DIR/mongo.compose.env"
@@ -56,12 +55,11 @@ else
   [ -f "$PROD_ENV" ] || { echo "missing $PROD_ENV (only READ, to copy external-service keys)" >&2; exit 1; }
   getprod() { grep -E "^$1=.+" "$PROD_ENV" | head -1 | cut -d= -f2- || true; }
   missing=""
-  for k in FTP_HOST FTP_USER FTP_PASSWORD SMS_IR_API_KEY SMS_IR_LINE_NUMBER SMS_IR_OTP_TEMPLATE_ID ZARINPAL_MERCHANT_ID; do
+  for k in SMS_IR_API_KEY SMS_IR_LINE_NUMBER SMS_IR_OTP_TEMPLATE_ID ZARINPAL_MERCHANT_ID; do
     [ -n "$(getprod "$k")" ] || missing="$missing $k"
   done
   [ -z "$missing" ] || { echo "missing in the Production env file (names only):$missing" >&2; exit 1; }
-  ftp_port="$(getprod FTP_PORT)"; ftp_secure="$(getprod FTP_SECURE)"; ftp_tls="$(getprod FTP_TLS_REJECT_UNAUTHORIZED)"; neshan="$(getprod NEXT_PUBLIC_NESHAN_API_KEY)"
-  [[ "$FTP_ROOT" != *..* && "$FTP_ROOT" == /* ]] || { echo "bad FTP root path" >&2; exit 1; }
+  neshan="$(getprod NEXT_PUBLIC_NESHAN_API_KEY)"
   source "$SEC/mongo.secrets.env"
   [[ "$MONGO_APP_USER" =~ ^[A-Za-z0-9_]+$ && "$MONGO_APP_PASSWORD" =~ ^[A-Za-z0-9]+$ && "$MONGO_APP_DB" =~ ^[A-Za-z0-9_-]+$ ]] || { echo "unexpected Mongo credential characters" >&2; exit 1; }
   TMP="$(mktemp "$ENVF.tmp.XXXXXX")"; trap 'rm -f "$TMP"' EXIT
@@ -73,10 +71,7 @@ else
     echo "MONGODB_URI=mongodb://${MONGO_APP_USER}:${MONGO_APP_PASSWORD}@mongo:27017/${MONGO_APP_DB}?replicaSet=rs0&authSource=admin"
     echo "AUTH_SECRET=$(hex)$(hex)"; echo "OTP_HASH_SECRET=$(hex)$(hex)"
     echo "CRON_SECRET=$(hex)"; echo "WARMUP_SECRET=$(hex)"
-    echo "FTP_HOST=$(getprod FTP_HOST)"; echo "FTP_PORT=${ftp_port:-21}"; echo "FTP_USER=$(getprod FTP_USER)"; echo "FTP_PASSWORD=$(getprod FTP_PASSWORD)"
-    [ -z "$ftp_secure" ] || echo "FTP_SECURE=$ftp_secure"
-    [ -z "$ftp_tls" ] || echo "FTP_TLS_REJECT_UNAUTHORIZED=$ftp_tls"
-    echo "FTP_ROOT_DIR=$FTP_ROOT"; echo "FTP_PUBLIC_BASE_URL=$FTP_PUBLIC"
+    echo "MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC"; echo "NEXT_PUBLIC_MEDIA_BASE_URL=$MEDIA_PUBLIC"
     echo "SMS_IR_API_KEY=$(getprod SMS_IR_API_KEY)"; echo "SMS_IR_LINE_NUMBER=$(getprod SMS_IR_LINE_NUMBER)"; echo "SMS_IR_OTP_TEMPLATE_ID=$(getprod SMS_IR_OTP_TEMPLATE_ID)"
     echo "PAYMENT_GATEWAY=zarinpal"; echo "ZARINPAL_MODE=sandbox"; echo "ZARINPAL_MERCHANT_ID=$(getprod ZARINPAL_MERCHANT_ID)"
     echo "NOTIFICATION_TIMEZONE=Asia/Tehran"
@@ -99,6 +94,6 @@ grep -q '^ZARINPAL_MODE=sandbox$' "$ENVF" || { echo "ABORT: ZARINPAL_MODE is not
 echo; echo "== result (no secret values shown) =="
 stat -c '%A %U:%G %n' "$DIR" "$SEC" "$SEC/mongo-keyfile" "$SEC/mongo.secrets.env" "$COMPOSE_ENV" "$ENVF"
 echo "keys in .env.staging:"; sed -E 's/=.*//; /^#/d; /^$/d' "$ENVF" | sort | tr '\n' ' '; echo
-echo "non-secret values:"; grep -E '^(NEXT_PUBLIC_APP_URL|FTP_ROOT_DIR|FTP_PUBLIC_BASE_URL|PAYMENT_GATEWAY|ZARINPAL_MODE|FTP_SECURE|FTP_PORT)=' "$ENVF" | sed 's/^/  /'
+echo "non-secret values:"; grep -E '^(NEXT_PUBLIC_APP_URL|MEDIA_PUBLIC_BASE_URL|PAYMENT_GATEWAY|ZARINPAL_MODE)=' "$ENVF" | sed 's/^/  /'
 sed -n 's/^\(MONGO_IMAGE\|MONGO_WT_CACHE_GB\|MONGO_MEM_LIMIT\|MONGO_OPLOG_MB\)=/  \1=/p' "$COMPOSE_ENV" | sed 's#@sha256:\(.\{12\}\).*#@sha256:\1…#'
 echo "Production was only READ ($PROD_ENV, $PROD_MONGO_ENV)."

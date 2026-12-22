@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const removeManyMedia = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/media/ftp-storage", () => ({
+vi.mock("@/lib/media/storage", () => ({
   SAFE_MEDIA_ID: /^[a-z0-9-]+\/[a-f0-9-]+\.webp$/,
   removeManyMedia: (...a: unknown[]) => removeManyMedia(...a),
 }));
@@ -10,7 +10,7 @@ import { keysToRelease, mediaKeyFromUrl, mediaKeysInText, releaseMedia } from "@
 
 const A = "products/00000000-0000-4000-8000-00000000000a.webp";
 const B = "products/00000000-0000-4000-8000-00000000000b.webp";
-const base = (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
+const base = (process.env.MEDIA_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, "");
 
 beforeEach(() => {
   removeManyMedia.mockReset();
@@ -48,7 +48,7 @@ describe("releaseMedia", () => {
     await releaseMedia([]);
     expect(removeManyMedia).not.toHaveBeenCalled();
   });
-  it("never throws when FTP fails", async () => {
+  it("never throws when storage fails", async () => {
     removeManyMedia.mockImplementation(async () => { throw new Error("down"); });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await releaseMedia([A]);

@@ -28,6 +28,13 @@ class ImageTests(Base):
             out += fs
         return sorted(out)
 
+    def pars_objects(self):
+        out = []
+        for d, _, fs in os.walk(self.pars):
+            if "objects" in d:
+                out += fs
+        return sorted(out)
+
     def run_images(self, **over):
         return self.ctl("images", **dict(IMG, **over))
 
@@ -43,8 +50,8 @@ class ImageTests(Base):
         self.assertEqual({i["key"] for i in m["items"]}, set(KEYS))
         self.assertTrue(all(len(i["sha256"]) == 64 for i in m["items"]))
         self.assertNotIn("media.example.invalid/", json.dumps(m))  # host only, never a full URL
-        # ParsPack (the DB destination) receives nothing from the images job
-        self.assertFalse(os.listdir(self.pars))
+        # ParsPack cloud storage holds the same objects and its own manifest
+        self.assertEqual(len(self.pars_objects()), 3)
 
     def test_02_rerun_is_idempotent_and_never_reuploads(self):
         self.run_images()
@@ -52,7 +59,7 @@ class ImageTests(Base):
         curl_n = len(open(os.path.join(self.bin, "curl.log")).read().splitlines())
         r = self.run_images()
         self.assertEqual(json.loads(r.stdout)["status"], "SUCCESS")
-        self.assertEqual(sum(1 for l in self.rclone_log() if l.startswith("copyto")), n + 1)  # only the new run manifest
+        self.assertEqual(sum(1 for l in self.rclone_log() if l.startswith("copyto")), n + 2)  # only the new run manifest, once per destination
         self.assertEqual(len(open(os.path.join(self.bin, "curl.log")).read().splitlines()), curl_n)  # nothing downloaded again
 
     def test_03_removed_key_becomes_tombstone_and_archive_is_never_deleted(self):
@@ -87,6 +94,21 @@ class ImageTests(Base):
         r = self.run_images()
         self.assertEqual(r.returncode, 3)
         self.assertEqual(self.archive_files(), [])
+        self.assertEqual(len(self.pars_objects()), 3)  # the other destination is complete
+
+    def restore_images(self, source, target):
+        return self.ctl("images-restore", "--from", source, "--target", target, **IMG)
+
+    def test_09_full_restore_from_either_destination(self):
+        self.run_images()
+        for source in ("parspack", "gdrive"):
+            target = os.path.join(self.S, "restored-" + source)
+            r = self.restore_images(source, target)
+            self.assertEqual(r.returncode, 0, r.stderr + r.stdout)
+            self.assertEqual((json.loads(r.stdout)["result"], json.loads(r.stdout)["restored"]), ("PASS", 3))
+            for k in KEYS:
+                self.assertEqual(open(os.path.join(target, k), "rb").read(), ("IMG-" + k).encode())
+        self.assertNotEqual(self.restore_images("gdrive", target).returncode, 0)  # not empty any more
 
     def test_06_unsafe_keys_from_database_are_rejected(self):
         self.flag("image-keys.json", json.dumps(["../../etc/passwd"]) + "\n")

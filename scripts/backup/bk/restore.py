@@ -216,7 +216,7 @@ def restore(cfg, bid, dest, baseline_path=None, verify_images=0, report_path=Non
             raise BackupError("validation failed: " + "; ".join(problems)[:400])
         if verify_images:
             from . import images
-            report["images_checked"] = images.sample_verify(cfg, int(verify_images))
+            report["images_checked"] = images.sample_verify(cfg, int(verify_images), dest)
         report["result"] = "PASS" if compared else "PASS_STRUCTURAL"
         report["note"] = "" if compared else "no baseline: counts were not compared; retention proof requires a full PASS"
     except BackupError as exc:

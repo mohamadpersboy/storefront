@@ -46,7 +46,7 @@ describe("next.config isrFlushToDisk (Staging read-only image)", () => {
     vi.stubEnv("DOCKER_BUILD", "1");
     const cfg = await loadConfig();
     expect(cfg.output).toBe("standalone");
-    expect(cfg.images?.remotePatterns?.[0]).toMatchObject({ hostname: new URL(process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").hostname });
+    expect(cfg.images?.remotePatterns?.[0]).toMatchObject({ hostname: new URL(process.env.MEDIA_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").hostname });
     expect(Object.keys(cfg.experimental ?? {})).toEqual(["isrFlushToDisk"]);
   });
 
@@ -55,6 +55,6 @@ describe("next.config isrFlushToDisk (Staging read-only image)", () => {
     vi.stubEnv("DOCKER_BUILD", "1");
     const cfg = await loadConfig();
     expect(cfg.output).toBe("standalone");
-    expect(cfg.images?.remotePatterns?.[0]).toMatchObject({ hostname: new URL(process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").hostname });
+    expect(cfg.images?.remotePatterns?.[0]).toMatchObject({ hostname: new URL(process.env.MEDIA_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").hostname });
   });
 });

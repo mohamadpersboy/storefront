@@ -4,7 +4,7 @@
 
 ## واقعیت‌های فعلی
 
-- تصاویر عمومی روی ParsPack باقی می‌مانند؛ دامنه فعلی مستندشده `media.saghatchi.ir` است.
+- **(2026-12-22)** تصاویر روی دیسک VPS‌اند. آرشیو به فضای ابری ParsPack **و** Google Drive می‌رود. هرکدام Manifest خود را دارد. Restore کامل: `backupctl.sh --env production images-restore --from parspack|gdrive --target <پوشه خالی>`. متن‌های قدیمی پایین‌تر که منبع را هاست دیگری می‌دانند منسوخ‌اند.
 - کد Backup تصاویر و Manifest مستقل در Repository وجود ندارد.
 - `src/lib/media/` شامل منطق Storage و Cleanup برنامه است؛ این کد به‌تنهایی آرشیو مستقل تصاویر محسوب نمی‌شود.
 - Restore نمونه تصاویر از آرشیو Backup هنوز اثبات نشده است.

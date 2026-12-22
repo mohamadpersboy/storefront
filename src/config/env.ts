@@ -24,29 +24,15 @@ const envSchema = z.object({
     .string()
     .min(32, "OTP_HASH_SECRET must be at least 32 chars"),
 
-  // Media driver. "local" needs an existing volume at MEDIA_LOCAL_DIR. The FTP_*
-  // values stay required so that switching back needs no other change.
-  MEDIA_DRIVER: z.preprocess(emptyToUndefined, z.enum(["ftp", "local"]).default("ftp")),
+  // Media files live on the VPS disk (a mounted volume) and are served by Nginx.
   MEDIA_LOCAL_DIR: z.preprocess(emptyToUndefined, z.string().startsWith("/").default("/srv/media")),
-
   MEDIA_MIN_FREE_MB: z.preprocess(emptyToUndefined, z.coerce.number().int().min(0).default(10240)),
-
-  // ParsPack FTP media storage. Plain FTP is the only supported transport.
-  FTP_HOST: z.string().min(1).refine((value) => !/[\r\n\0\s]/.test(value), "FTP_HOST is invalid"),
-  FTP_PORT: z.coerce.number().int().min(1).max(65535).default(21),
-  FTP_USER: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_USER contains invalid characters"),
-  FTP_PASSWORD: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value), "FTP_PASSWORD contains invalid characters"),
-  // "explicit" = FTP over TLS (AUTH TLS). Default "none" keeps plain FTP until
-  // the host is proven to accept TLS (see scripts/vps/ftp-probe.mjs).
-  FTP_SECURE: z.preprocess(emptyToUndefined, z.enum(["none", "explicit"]).default("none")),
-  FTP_TLS_REJECT_UNAUTHORIZED: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).default("true")),
-  FTP_ROOT_DIR: z.string().min(1).refine((value) => !/[\r\n\0]/.test(value) && !value.split("/").includes(".."), "FTP_ROOT_DIR is invalid"),
-  FTP_PUBLIC_BASE_URL: z.string().url().refine((value) => {
+  MEDIA_PUBLIC_BASE_URL: z.string().url().refine((value) => {
     try {
       const url = new URL(value);
       return url.protocol === "https:" && !url.username && !url.password && !url.search && !url.hash;
     } catch { return false; }
-  }, "FTP_PUBLIC_BASE_URL must be a clean HTTPS URL"),
+  }, "MEDIA_PUBLIC_BASE_URL must be a clean HTTPS URL"),
 
   // SMS.ir
   SMS_IR_API_KEY: z.string().min(1),

@@ -2,9 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 const { readMedia, mediaBaseUrl } = vi.hoisted(() => ({
   readMedia: vi.fn(),
-  mediaBaseUrl: (process.env.FTP_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, ""),
+  mediaBaseUrl: (process.env.MEDIA_PUBLIC_BASE_URL ?? "https://media.saghatchi.ir").replace(/\/+$/, ""),
 }));
-vi.mock("@/lib/media/ftp-storage", () => ({
+vi.mock("@/lib/media/storage", () => ({
   readMedia: (...args: unknown[]) => readMedia(...args),
   mediaUrl: (id: string) => `${mediaBaseUrl}/${id}`,
   removeMedia: vi.fn(),
@@ -43,13 +43,13 @@ describe("review media ownership", () => {
     expect(checkImageUrlShape({ ...input(), url: `${input().url}?x=1` }, USER)).not.toBeNull();
   });
 
-  it("rejects over-limit and duplicate images before reading FTP", async () => {
+  it("rejects over-limit and duplicate images before reading the file", async () => {
     expect((await validateReviewImages([input(1), input(2), input(3)], USER)).ok).toBe(false);
     expect((await validateReviewImages([input(1), input(1)], USER)).ok).toBe(false);
     expect(readMedia).not.toHaveBeenCalled();
   });
 
-  it("rejects a media object that no longer exists on FTP", async () => {
+  it("rejects a media object that no longer exists", async () => {
     readMedia.mockResolvedValue(null);
     expect((await validateReviewImages([input()], USER)).ok).toBe(false);
   });

@@ -26,6 +26,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**تصمیم مالک (2026-12-22): هاست دانلود کنار رفت. این یادداشت بر همه متن‌های قدیمی‌تر درباره FTP یا هاست دانلود مقدم است.**
+
+- تصاویر فقط روی دیسک VPS. کد FTP و `basic-ftp` حذف شد. Adapter: `src/lib/media/storage.ts`.
+- `FTP_*` و `MEDIA_DRIVER` حذف شدند. متغیر دامنه: `MEDIA_PUBLIC_BASE_URL`.
+- Backup تصاویر: فضای ابری ParsPack **و** Google Drive؛ Restore کامل با `images-restore`.
+- راهنما: `docs/MEDIA-VPS-RUNBOOK.md`. **NOT VERIFIED:** Production، Backup و Restore واقعی تصاویر.
+
+---
+
 **رسانه دیسک روی Staging تأیید شد (2026-12-22، خروجی‌های VPS از مالک):** Image `staging-isr0-7fde13a…` با `MEDIA_DRIVER=local`؛ HTTPS دامنه `media-staging`، تحویل Nginx، `/_next/image`، آپلود لوگوی برند از پنل و رفتن آن به `trash/` بعد از حذف برند.
 - **NOT VERIFIED:** `media-purge.sh` و Timer، سایر Uploaderها، Production.
 - **باز:** Restore کامل تصاویر، Mirror روی ParsPack، Orphan report برای دیسک. Production هنوز `ftp` و Image قدیمی است.
@@ -68,7 +77,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 **آخرین کار: مسترپرامپت فازبندی‌شده انتقال به VPS ثبت شد (Nov 2026). وضعیت: فقط مستند؛ هیچ فاز اجرا نشده.**
 
 - **فایل:** `docs/MASTER-PROMPT-VPS-MIGRATION.md` — ۱۵ فاز با دروازه خروج: VPS، GitHub/CI، پکیج‌ها، تست واقعی، ممیزی، MongoDB، ParsPack (FTP) به‌جای Cloudinary، Cron، Compose/Nginx/SSL، Backup (ParsPack + Google Drive)، سرویس‌های خارجی، امنیت، Staging، Cutover، بعد از Cutover.
-- **تصمیم‌ها:** Branch کار `docker-migration`؛ ادغام در `main` فقط با دستور صریح؛ تصاویر روی ParsPack با Cache در Nginx؛ Backup دیتابیس رمزنگاری‌شده روی ParsPack و Google Drive به‌علاوه نسخه محلی.
+- **تصمیم‌ها:** Branch کار `docker-migration`؛ ادغام در `main` فقط با دستور صریح؛ تصاویر روی دیسک VPS (قبلاً: ParsPack) با Cache در Nginx؛ Backup دیتابیس رمزنگاری‌شده روی ParsPack و Google Drive به‌علاوه نسخه محلی.
 - **تست:** Lint ✅ Typecheck ✅ `npm test` ✅ (۹۸۲ موفق، ۳ Skip) Build ✅ (Env ساختگی).
 - **NOT VERIFIED:** همه فازهای مسترپرامپت؛ سؤال‌های اولیه (بخش ۴ فایل) هنوز پاسخ داده نشده‌اند.
 
@@ -91,7 +100,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 - **Vercel:** Build بدون `DOCKER_BUILD` همان قبلی است (`.next/standalone` ساخته نمی‌شود — اجرا و تأیید شد).
 - **Build Env:** مقادیر Dummy فقط در Stage `builder` با `ENV` هستند (به Runner نمی‌رسند). `NEXT_PUBLIC_NESHAN_API_KEY` و `NEXT_PUBLIC_APP_URL` در زمان Build داخل Bundle کلاینت Inline می‌شوند؛ Workflow آن‌ها را از Repository Variables (نه Secret) می‌گیرد. اگر Variable تنظیم نشود، Image مقدار Dummy می‌گیرد و نقشه کار نمی‌کند.
 - **ریسک شناخته‌شده:** صفحات ISR (`revalidate=60`) در Build با DB Dummy، خالی Prerender می‌شوند؛ اولین درخواست بعد از شروع Container محتوای خالی می‌بیند و تا بازسازی (با DB واقعی) همان می‌ماند. تصمیم لازم قبل از Cutover.
-- **Runtime Env:** همهٔ متغیرهای `.env.example` (شامل تنظیمات FTP رسانه) باید هنگام اجرای Container داده شوند؛ `env.ts` بدون آن‌ها Throw می‌کند.
+- **Runtime Env:** همهٔ متغیرهای `.env.example` (شامل تنظیمات رسانه) باید هنگام اجرای Container داده شوند؛ `env.ts` بدون آن‌ها Throw می‌کند.
 - **NOT VERIFIED:** `docker build`/اجرای Container/کاربر Non-root/اندازه Image (Docker Hub از این محیط مسدود)، Push به GHCR و Visibility، ISR با DB واقعی، اسکن Git History (Clone سطحی).
 
 ---
@@ -5028,7 +5037,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 
 - **VPS:** iranicaserver.com، Ubuntu 22.04، ۶ vCPU، ۹.۷ GiB RAM، ۴ GiB Swap، یک دیسک ۸۹ GB، IP ثابت. روی همان سرور کاربر `shanilo` و یک `mongod` بومی (127.0.0.1:27017) برای پروژه‌ای دیگر هست. **دست نزن.** Mongo فروشگاه داخل Docker و شبکه داخلی است.
 - **داده:** Atlas و Cloudinary فقط داده ساختگی دارند. **انتقال داده لازم نیست.** DB روی VPS از صفر شروع می‌شود (ادمین اولیه در فاز ۶).
-- **دامنه:** `saghatchi.ir` (nic.ir، DNS همان‌جا). تصاویر: `media.saghatchi.ir` (ParsPack، ۱۰ گیگ).
+- **دامنه:** `saghatchi.ir` (nic.ir، DNS همان‌جا). تصاویر: `media.saghatchi.ir` (دیسک VPS).
 - **FTP ParsPack:** طبق تأیید مالک، این سرویس فقط FTP ساده را پشتیبانی می‌کند؛ انتقال رمز و فایل رمزنگاری نمی‌شود. اطلاعات سرور در یادداشت محلی/Secret می‌ماند (در Git ثبت نشود)، پورت ۲۱ و ProFTPD. یادداشت قبلی دربارهٔ پذیرش `AUTH SSL` مبنا نیست و FTPS پشتیبانی‌شده فرض نمی‌شود. ریسک: شنود یا دستکاری ارتباط بین VPS و ParsPack. از کاربر اختصاصی با دسترسی محدود، رمز قوی در Secret و محدودیت IP در صورت پشتیبانی استفاده شود. حساب FTP اختصاصی طبق تأیید مالک آماده است؛ ورود/آپلود واقعی از VPS هنوز تأیید نشده است.
 - **Backup:** رمزنگاری‌شده (داده کاربران خصوصی است). تصاویر عمومی‌اند.
 - **انتقال Image (Pull، نه Push):** Runnerهای GitHub به پورت 22 VPS نمی‌رسند (Timeout؛ ترافیک ورودی از خارج احتمالاً فیلتر است، NOT VERIFIED). پس VPS خودش Image را از GHCR می‌کشد. `.github/workflows/ci.yml` (پس از عبور همه Gateها) برای هر Push روی `docker-migration` ایمیج `ghcr.io/mohamadpersboy/storefront:<SHA کامل>` را منتشر می‌کند. روی VPS: `sudo bash /opt/storefront/repo/scripts/vps/update.sh` (Pull مخزن، Pull ایمیج HEAD، Deploy با Health Check و Rollback خودکار). `latest` نداریم. GHCR از VPS در دسترس است (Tag لیست شد).
@@ -5289,7 +5298,7 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
 - نسخه Sandbox (8.3.7) با Production (8.0.4) فرق دارد؛ شواهد رسمی از CI روی 8.0.4 است.
 - تصمیم‌های بازِ D2، D3، D5، D6 دست‌نخورده.
 
-## فاز ۷ — پیاده‌سازی محلی FTP ParsPack (Dec 2026)
+## فاز ۷ — پیاده‌سازی محلی FTP ParsPack (Dec 2026) — منسوخ؛ کد FTP حذف شده است
 
 > وضعیت: **کد روی checkout محلی `docker-migration` در حال آماده‌سازی است؛ هنوز Commit/Push/Deploy نشده و هیچ دستور FTP یا تغییری روی VPS انجام نشده است.**
 

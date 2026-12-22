@@ -1,5 +1,5 @@
 /**
- * Media on the local disk (MEDIA_DRIVER=local). Layout under MEDIA_LOCAL_DIR:
+ * Media on the local disk. Layout under MEDIA_LOCAL_DIR:
  *   public/<key>  served read-only by the web server
  *   tmp/          half-written uploads
  *   trash/<key>   removed files, purged later by scripts/ops/media-purge-trash.mjs

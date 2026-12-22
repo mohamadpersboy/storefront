@@ -36,7 +36,7 @@
 | وضعیت PENDING/PARTIAL/SUCCESS/FAILED + صف Retry پایدار با Backoff | بله | VERIFIED (Synthetic) | NOT VERIFIED |
 | رعایت سقف ۳۰۰ درخواست/دقیقه ParsPack (`--tpslimit`، پیش‌فرض ۱۲۰/دقیقه) | بله | فقط اعتبارسنجی مقدار؛ رفتار واقعی سقف اندازه‌گیری نشده | NOT VERIFIED |
 | Backup تنظیمات (Allowlist، رمزنگاری در حافظه) | بله | VERIFIED (Synthetic) | NOT VERIFIED (دسترسی خواندن فایل‌های root برای کاربر سرویس تأیید نشده) |
-| Backup تصاویر → Google Drive (Append-only، Tombstone، Retry) | بله | VERIFIED (Synthetic؛ curl و Mongo ساختگی) | NOT VERIFIED؛ تشخیص فایل یتیم روی ParsPack: NOT IMPLEMENTED |
+| Backup تصاویر → ParsPack Cloud + Google Drive (Append-only، Tombstone، Retry، Restore کامل) | بله | VERIFIED (Synthetic؛ curl و Mongo ساختگی) | NOT VERIFIED؛ فایل یتیم: scripts/ops/media-orphans.mjs |
 | Retention 7/4/3 (Dry-run، Guardها، Audit، Stop file) | بله (دیتابیس)؛ تصاویر فقط Dry-run | VERIFIED (Synthetic) | NOT VERIFIED؛ پیش‌فرض خاموش |
 | Restore ایزوله + Guard + SHA قبل از رمزگشایی | بله | VERIFIED (Synthetic؛ mongorestore ساختگی) | NOT VERIFIED (Restore واقعی انجام نشده) |
 | Unitهای Systemd (۸ فایل) | بله | بررسی ایستا و `systemd-analyze calendar` | نصب نشده، فعال نشده |

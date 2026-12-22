@@ -24,12 +24,7 @@ NEXT_PUBLIC_NESHAN_API_KEY=isr-dummy
 MONGODB_URI=mongodb://127.0.0.1:27017/$DB?replicaSet=rs0
 AUTH_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 OTP_HASH_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-FTP_HOST=isr-dummy
-FTP_PORT=21
-FTP_USER=isr-dummy
-FTP_PASSWORD=isr-dummy
-FTP_ROOT_DIR=/isr-dummy
-FTP_PUBLIC_BASE_URL=https://media.example.invalid
+MEDIA_PUBLIC_BASE_URL=https://media.example.invalid
 SMS_IR_API_KEY=isr-dummy
 SMS_IR_LINE_NUMBER=isr-dummy
 SMS_IR_OTP_TEMPLATE_ID=isr-dummy

@@ -14,7 +14,7 @@ vi.mock("@/lib/auth/api-guard", () => ({
 vi.mock("@/lib/reviews/service", () => ({
   checkReviewImageUploadEligibility: (...a: unknown[]) => checkEligibility(...a),
 }));
-vi.mock("@/lib/media/ftp-storage", () => ({
+vi.mock("@/lib/media/storage", () => ({
   uploadMedia: (...a: unknown[]) => uploadMedia(...a),
 }));
 
@@ -160,7 +160,7 @@ describe("file validation", () => {
 });
 
 describe("storage failure and limits", () => {
-  it("returns 503 when the FTP server is unreachable", async () => {
+  it("returns 503 when the media storage is unavailable", async () => {
     uploadMedia.mockImplementation(async () => {
       throw new Error("connect ETIMEDOUT");
     });

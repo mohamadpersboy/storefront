@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { env } from "@/config/env";
-import { mediaUrl, readMedia, removeMedia } from "@/lib/media/ftp-storage";
+import { mediaUrl, readMedia, removeMedia } from "@/lib/media/storage";
 import {
   REVIEW_IMAGE_ASPECT,
   REVIEW_IMAGE_ASPECT_TOLERANCE,
@@ -23,7 +23,7 @@ export function isAcceptableAspectRatio(width: number, height: number): boolean 
 export function checkImageUrlShape(input: ReviewImageInput, userId: string): string | null {
   let url: URL;
   try { url = new URL(input.url); } catch { return "آدرس تصویر نامعتبر است"; }
-  const base = new URL(env.FTP_PUBLIC_BASE_URL);
+  const base = new URL(env.MEDIA_PUBLIC_BASE_URL);
   if (url.protocol !== "https:" || url.host !== base.host || url.search || url.hash || url.username || url.password) {
     return "تصویر باید از آپلودر سایت باشد";
   }

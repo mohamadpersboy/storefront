@@ -19,5 +19,5 @@
 5. `mongo-bootstrap.sh` با `STOREFRONT_DIR=/opt/storefront-staging MONGO_CONTAINER=staging-mongo`.
 6. بالا آوردن `staging-app` با `IMAGE_TAG=staging-isr0-<full sha>`.
 7. بررسی `docker inspect` (read_only، tmpfs، سقف‌ها)، سلامت و Tunnel.
-8. Runtime Testها (ISR، تصویر، لاگ EROFS، Restart، قطع MongoDB و `ISR_STRICT`، آپلود FTP، OTP، سفارش و پرداخت Sandbox، Production دست‌نخورده).
+8. Runtime Testها (ISR، تصویر، لاگ EROFS، Restart، قطع MongoDB و `ISR_STRICT`، آپلود تصویر، OTP، سفارش و پرداخت Sandbox، Production دست‌نخورده).
 9. گزارش: `Phase-9/F1-Runtime-Test-Report.md`.

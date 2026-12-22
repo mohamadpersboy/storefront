@@ -30,8 +30,8 @@ describe("runtime media base on the server", () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
-  it("accepts the URL that the storage adapter produced from FTP_PUBLIC_BASE_URL", () => {
-    vi.stubEnv("FTP_PUBLIC_BASE_URL", "https://media.example.invalid/staging/");
+  it("accepts the URL that the storage adapter produced from MEDIA_PUBLIC_BASE_URL", () => {
+    vi.stubEnv("MEDIA_PUBLIC_BASE_URL", "https://media.example.invalid/staging/");
     expect(isMediaAssetForFolder(`https://media.example.invalid/staging/${key}`, key, "products")).toBe(true);
   });
 });

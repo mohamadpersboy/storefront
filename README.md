@@ -25,7 +25,7 @@ Neshan Maps، Cart، Wallet ساده)، به‌علاوه ۴ API عمومی Stor
 - **Styling:** Tailwind CSS v4
 - **Database:** MongoDB + Mongoose + mongoose-paginate-v2
 - **Auth:** Mobile Number + OTP (Session سفارشی با `jose`)
-- **Image Management:** ParsPack media hosting (FTP upload; HTTPS public delivery)
+- **Image Management:** VPS disk storage served by Nginx; backups to ParsPack cloud storage and Google Drive
 - **SMS:** sms.ir
 - **Maps:** Neshan (`@neshan-maps-platform/leaflet`) — نقشه + Reverse Geocoding
 - **Excel Import:** `exceljs` (استان/شهر؛ فقط `.xlsx`، نه `.xls`)
@@ -52,8 +52,8 @@ cp .env.example .env.local
 | `MONGODB_URI` | Connection String دیتابیس MongoDB |
 | `AUTH_SECRET` | رشته تصادفی ۳۲+ کاراکتری برای امضای JWT جلسه |
 | `OTP_HASH_SECRET` | رشته تصادفی جدا برای Hash کردن کدهای OTP |
-| `FTP_HOST` / `FTP_PORT` / `FTP_USER` / `FTP_PASSWORD` / `FTP_ROOT_DIR` | دسترسی محرمانهٔ سرور به حساب اختصاصی ParsPack (FTP ساده؛ رمزنگاری نمی‌شود) |
-| `FTP_PUBLIC_BASE_URL` | آدرس HTTPS دامنهٔ عمومی فایل‌های رسانه، مانند `https://media.saghatchi.ir` |
+| `MEDIA_LOCAL_DIR` / `MEDIA_MIN_FREE_MB` | پوشه رسانه روی دیسک VPS (پیش‌فرض `/srv/media`) و حداقل فضای آزاد |
+| `MEDIA_PUBLIC_BASE_URL` | آدرس HTTPS دامنهٔ عمومی فایل‌های رسانه، مانند `https://media.saghatchi.ir` |
 | `SMS_IR_API_KEY` / `SMS_IR_LINE_NUMBER` / `SMS_IR_OTP_TEMPLATE_ID` | اطلاعات sms.ir برای ارسال OTP |
 | `NEXT_PUBLIC_NESHAN_API_KEY` | Key نقشه نشان — Client-side، امنیت با محدودیت Domain در پنل Neshan |
 | `NEXT_PUBLIC_APP_URL` | آدرس عمومی اپلیکیشن (اختیاری — به‌طور خودکار از `VERCEL_URL` ساخته می‌شود) |

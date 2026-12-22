@@ -141,9 +141,9 @@ export async function DELETE(
     return apiError("محصول یافت نشد", { status: 404 });
   }
 
-  // Soft delete only — FTP media images are intentionally NOT removed
+  // Soft delete only — media images are intentionally NOT removed
   // here so a soft-deleted product can still be restored with its
-  // images intact. Permanent deletion (and the matching FTP media
+  // images intact. Permanent deletion (and the matching media
   // cleanup) is a separate, not-yet-built admin action.
   product.deletedAt = new Date();
   await product.save();

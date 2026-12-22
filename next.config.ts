@@ -19,7 +19,7 @@ const enableIsrFlushToDisk = process.env.ISR_FLUSH_TO_DISK === "1";
 
 // The media hostname is derived from the same public base URL used by the storage adapter.
 // This value is supplied as a Docker build argument; Vercel/Cloudinary builds may omit it.
-const mediaPublicBaseUrl = process.env.FTP_PUBLIC_BASE_URL;
+const mediaPublicBaseUrl = process.env.MEDIA_PUBLIC_BASE_URL;
 const mediaHostname = mediaPublicBaseUrl ? new URL(mediaPublicBaseUrl).hostname : null;
 
 const nextConfig: NextConfig = {

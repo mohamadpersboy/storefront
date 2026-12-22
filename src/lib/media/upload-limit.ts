@@ -1,7 +1,7 @@
 /**
  * In-memory sliding-window limiter for uploads. The app runs as one container,
  * so a per-process counter is enough. A restart resets the counters; the size
- * caps and the FTP connection cap still apply.
+ * caps still apply.
  */
 const hits = new Map<string, number[]>();
 const MAX_KEYS = 5_000;

@@ -41,10 +41,10 @@
 | `BACKUP_ALERT_MISSING_HOURS` | `int:1:10000` | Optional | `26` | alert | اگر Backup SUCCESS جدیدتر از این مدت نباشد هشدار می‌دهد. | — |
 | `BACKUP_ALERT_DISK_PERCENT` | `int:1:99` | Optional | `85` | alert | آستانه هشدار درصد مصرف دیسک. | — |
 | `BACKUP_CONFIG_ENABLED` | `bool` | Optional | `0` | config | فعال‌سازی Backup تنظیمات (Allowlist داخل کد). | فایل‌های Secret فقط رمزنگاری‌شده در آرشیو می‌روند. |
-| `BACKUP_IMAGES_ENABLED` | `bool` | Optional | `0` | images | فعال‌سازی آرشیو تصاویر روی Google Drive. | هرگز چیزی را از ParsPack حذف نمی‌کند. |
+| `BACKUP_IMAGES_ENABLED` | `bool` | Optional | `0` | images | فعال‌سازی آرشیو تصاویر روی ParsPack Cloud و Google Drive. | هرگز چیزی را از آرشیو حذف نمی‌کند. |
 | `IMAGE_SOURCE_BASE_URL` | `urlhttps` | Optional | — | images | Base URL HTTPS تصاویر (مثلا آدرس media). | بدون Credential داخل URL. |
 | `IMAGE_DB_NAME` | `name` | Optional | — | images | نام دیتابیس برنامه برای ساخت Manifest ارجاعات تصویر. | فقط خواندن. |
-| `IMAGE_ARCHIVE_ROOT` | `prefix` | Optional | `storefront-images-archive` | images | ریشه آرشیو تصاویر روی Google Drive (داخل GDRIVE_ROOT_FOLDER_ID). | آرشیو Append-only است. |
+| `IMAGE_ARCHIVE_ROOT` | `prefix` | Optional | `storefront-images-archive` | images | ریشه آرشیو تصاویر (Drive: داخل GDRIVE_ROOT_FOLDER_ID؛ ParsPack: داخل PARSPACK_PREFIX). | آرشیو Append-only است. |
 | `IMAGE_MAX_CONCURRENCY` | `int:1:8` | Optional | `2` | images | تعداد دانلود هم‌زمان تصاویر. | — |
 | `IMAGE_MAX_BYTES` | `int:1:1073741824` | Optional | `10485760` | images | سقف اندازه هر تصویر (بایت). | فایل بزرگ‌تر رد و در صف Retry/گزارش می‌ماند. |
 | `IMAGE_DOWNLOAD_TIMEOUT_SECONDS` | `int:5:600` | Optional | `60` | images | Timeout دانلود هر تصویر. | — |

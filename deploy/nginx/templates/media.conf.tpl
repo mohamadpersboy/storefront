@@ -1,4 +1,4 @@
-# Media served from the VPS disk (MEDIA_DRIVER=local). Rendered only when a media domain is set.
+# Media served from the VPS disk. Rendered only when a media domain is set.
 server {
   listen 8080;
   server_name @MEDIA_DOMAIN@;

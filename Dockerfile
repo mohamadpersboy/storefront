@@ -29,8 +29,8 @@ ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
 # normal (Production) build is unchanged. ARG is visible to RUN as an env var; it is not
 # copied to the runner stage.
 ARG ISR_FLUSH_TO_DISK
-ARG FTP_PUBLIC_BASE_URL=https://media.saghatchi.ir
-ARG NEXT_PUBLIC_MEDIA_BASE_URL=${FTP_PUBLIC_BASE_URL}
+ARG MEDIA_PUBLIC_BASE_URL=https://media.saghatchi.ir
+ARG NEXT_PUBLIC_MEDIA_BASE_URL=${MEDIA_PUBLIC_BASE_URL}
 
 # Dummy server-side values so `next build` can load src/config/env.ts.
 # They exist only in this build stage (ENV here is not copied to the
@@ -43,12 +43,7 @@ ENV NEXT_TELEMETRY_DISABLED=1 \
     MONGODB_URI=mongodb://127.0.0.1:1/build_dummy \
     AUTH_SECRET=build-dummy-auth-secret-0000000000000000 \
     OTP_HASH_SECRET=build-dummy-otp-secret-00000000000000000 \
-    FTP_HOST=build-dummy \
-    FTP_PORT=21 \
-    FTP_USER=build-dummy \
-    FTP_PASSWORD=build-dummy \
-    FTP_ROOT_DIR=/build-dummy \
-    FTP_PUBLIC_BASE_URL=${FTP_PUBLIC_BASE_URL} \
+    MEDIA_PUBLIC_BASE_URL=${MEDIA_PUBLIC_BASE_URL} \
     SMS_IR_API_KEY=build-dummy \
     SMS_IR_LINE_NUMBER=build-dummy \
     SMS_IR_OTP_TEMPLATE_ID=build-dummy \

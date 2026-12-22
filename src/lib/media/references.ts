@@ -25,7 +25,7 @@ function escapeRegExp(value: string): string {
 export async function isMediaKeyReferenced(publicId: string): Promise<boolean> {
   if (!SAFE_MEDIA_KEY.test(publicId)) return true;
 
-  const mediaUrl = `${env.FTP_PUBLIC_BASE_URL.replace(/\/+$/, "")}/${publicId}`;
+  const mediaUrl = `${env.MEDIA_PUBLIC_BASE_URL.replace(/\/+$/, "")}/${publicId}`;
   const embeddedUrl = { $regex: escapeRegExp(mediaUrl) };
 
   const references = await Promise.all([
