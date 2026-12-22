@@ -1,5 +1,7 @@
 # Phase 10 — رمزنگاری Backup با GPG
 
+> **کلید فعال (تأیید از خروجی VPS، 2026-12-23):** `C8508888BD4E3E67D27F057EA14EFC60311CE830` (زیرکلید رمزنگاری `F414FB7FA11ED9F918E9000B2BA9A76EA7F20917`، انقضا 2029-12-17). Backupهای فعلی فقط با کلید خصوصی همین Fingerprint باز می‌شوند. `8132B5D3…AE2A65EA` در جدول پایین روی VPS استفاده نمی‌شود.
+
 آخرین بررسی: 2026-12-16 — Phase 10.1.5 (اسکریپت `backup-mongo.sh` نسخه 10.1.5).
 
 ## تصمیم نهایی
@@ -31,7 +33,7 @@
 
 ```ini
 # /etc/storefront/backup-gpg.env   (root:root, mode 0644; پوشه برای کاربر Backup فقط‌خواندنی)
-BACKUP_GPG_FINGERPRINT=8132B5D30CB1C4703B347E74EC64C9C8AE2A65EA
+BACKUP_GPG_FINGERPRINT=C8508888BD4E3E67D27F057EA14EFC60311CE830
 ```
 
 ```ini

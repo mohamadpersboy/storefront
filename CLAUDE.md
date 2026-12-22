@@ -26,6 +26,12 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**کلید GPG فعال Backup (2026-12-23):** `C8508888BD4E3E67D27F057EA14EFC60311CE830`. متن‌های قدیمی‌تر که `8132B5D3…` را کلید فعلی می‌دانند منسوخ‌اند. Restore دیتابیس Staging از نسخه محلی در 2026-12-17 موفق بود؛ Restore از مقصد ابری NOT VERIFIED است.
+
+- ابزار Backup روی VPS در `/opt/storefront/backup-tools/phase10` است، نه مسیر داخل Unitهای Repository. Unitهای Production هنگام نصب با این مسیر و `/opt/storefront/backups-production` تنظیم می‌شوند.
+
+---
+
 **سایت اصلی VPS روی دیسک رفت (2026-12-23، خروجی VPS از مالک):** `storefront-app` با Image `441323e` سالم است. DNS و Certificate دامنه `media.saghatchi.ir` روی VPS فعال است. آپلود لوگوی برند و انتقال آن به `trash/` بعد از حذف تأیید شد.
 
 - خطای پیامک: `.env.production` کلید نامعتبر sms.ir داشت (401)؛ با مقدار Staging جایگزین شد و ورود کار کرد.
