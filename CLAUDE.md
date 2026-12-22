@@ -29,9 +29,9 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 **سایت اصلی VPS روی دیسک رفت (2026-12-23، خروجی VPS از مالک):** `storefront-app` با Image `441323e` سالم است. DNS و Certificate دامنه `media.saghatchi.ir` روی VPS فعال است. آپلود لوگوی برند و انتقال آن به `trash/` بعد از حذف تأیید شد.
 
 - خطای پیامک: `.env.production` کلید نامعتبر sms.ir داشت (401)؛ با مقدار Staging جایگزین شد و ورود کار کرد.
-- **باقی:** حذف `FTP_*` از `.env.production`، نصب `storefront-media-purge.timer`، لغو هاست دانلود توسط مالک.
+- **کامل شد:** `FTP_*` از `.env.production` حذف شد؛ `/_next/image` با `200 image/webp` جواب داد؛ `storefront-media-purge.timer` فعال است (اجرای دستی: صفر حذف). هیچ سرویس VPS به هاست دانلود وابسته نیست؛ مالک می‌تواند آن را لغو کند. فضای ابری ParsPack سرویس جداست.
+- Rollback به Image قدیمی‌تر از `124899e` ممکن نیست (به `FTP_*` نیاز دارد).
 - **پیش از مشتری واقعی:** Backup خودکار Production (دیتابیس و تصاویر) نصب نشده است.
-- **NOT VERIFIED:** `/_next/image` روی دامنه Production.
 
 ---
 
