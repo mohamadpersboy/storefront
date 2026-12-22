@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -11,7 +12,12 @@ vi.mock("@/config/env", () => ({ env: mocks.env }));
 vi.mock("@/lib/media/references", () => ({ isMediaKeyReferenced: mocks.referenced }));
 
 import { readMedia, removeManyMedia, removeMedia, uploadMedia } from "@/lib/media/ftp-storage";
-import { purgeTrash } from "../../../../scripts/ops/media-purge-trash.mjs";
+// scripts/ is not in the Docker build context, so there must be no static import of it:
+// `next build` type-checks test files too.
+const purgeScript = path.resolve(process.cwd(), "scripts/ops/media-purge-trash.mjs");
+const { purgeTrash } = (await import(/* @vite-ignore */ pathToFileURL(purgeScript).href)) as {
+  purgeTrash: (root: string, options?: { apply?: boolean }) => Promise<string[]>;
+};
 
 const at = (...parts: string[]) => path.join(mocks.env.MEDIA_LOCAL_DIR, ...parts);
 
