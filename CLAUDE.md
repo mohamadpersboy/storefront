@@ -26,6 +26,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**سایت اصلی VPS روی دیسک رفت (2026-12-23، خروجی VPS از مالک):** `storefront-app` با Image `441323e` سالم است. DNS و Certificate دامنه `media.saghatchi.ir` روی VPS فعال است. آپلود لوگوی برند و انتقال آن به `trash/` بعد از حذف تأیید شد.
+
+- خطای پیامک: `.env.production` کلید نامعتبر sms.ir داشت (401)؛ با مقدار Staging جایگزین شد و ورود کار کرد.
+- **باقی:** حذف `FTP_*` از `.env.production`، نصب `storefront-media-purge.timer`، لغو هاست دانلود توسط مالک.
+- **پیش از مشتری واقعی:** Backup خودکار Production (دیتابیس و تصاویر) نصب نشده است.
+- **NOT VERIFIED:** `/_next/image` روی دامنه Production.
+
+---
+
 **Backup تصاویر Staging (2026-12-23، خروجی VPS از مالک):** Staging روی Image `124899e` بدون `FTP_*` سالم است. ابزار `/opt/storefront/backup-tools/phase10` به‌روز شد و `BACKUP_IMAGES_ENABLED=1` فقط در Staging است.
 
 - اولین اجرا `SUCCESS` با `archived=0` داد: دیتابیس Staging هیچ تصویر ثبت‌شده‌ای نداشت (دو فایل محصول یتیم بودند). این Backup واقعی حساب نمی‌شود.
