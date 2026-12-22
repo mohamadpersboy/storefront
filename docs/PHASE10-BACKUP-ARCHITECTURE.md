@@ -21,7 +21,7 @@
 | زمان‌بندی خودکار Backup | **NOT VERIFIED / NOT FOUND** | در بررسی Systemd Timerها، Cronهای مسیرهای بررسی‌شده و Reverse Dependencies، زمان‌بندی Backup پیدا نشد. Trigger خارجی یا اجرای دستی همچنان ممکن است. |
 | Retention خودکار | **NOT IMPLEMENTED** | تا Restore واقعی موفق و تأیید جداگانه نباید فعال شود. |
 | Backup تنظیمات و Secretها | **NOT IMPLEMENTED** | باید فقط مسیرهای Allowlistشده و به‌صورت رمزنگاری‌شده بسته‌بندی شوند. |
-| Backup تصاویر | **NOT IMPLEMENTED — R-06 OPEN** | Manifest و آرشیو مستقل تصاویر در Repository وجود ندارد. |
+| Backup تصاویر | **R-06 PARTIAL** | Staging: Backup و Restore از هر دو مقصد VERIFIED (2026-12-23)؛ Production باقی است. |
 | هشدار عملیاتی Backup | **NOT VERIFIED** | Hook نمونه موجود است؛ اتصال واقعی کانال و هشدارهای Backup اثبات نشده‌اند. |
 | بازیابی کلید خصوصی | **NOT VERIFIED** | کلید خصوصی باید خارج از VPS بماند؛ تمرین بازیابی و رمزگشایی Backup واقعی هنوز اثبات نشده است. |
 

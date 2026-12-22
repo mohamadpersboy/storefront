@@ -30,7 +30,8 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 - اولین اجرا `SUCCESS` با `archived=0` داد: دیتابیس Staging هیچ تصویر ثبت‌شده‌ای نداشت (دو فایل محصول یتیم بودند). این Backup واقعی حساب نمی‌شود.
 - اصلاح: صفر ارجاع تصویر دیگر `SUCCESS` نیست؛ Job با خطا تمام می‌شود. فروشگاه بدون هیچ تصویر هم همین خطا را می‌گیرد (عمدی).
-- **NOT VERIFIED:** Backup و Restore واقعی حداقل یک تصویر؛ Production.
+- **VERIFIED روی Staging (Run `20261222T220557Z`):** ۲ لوگوی برند به فضای ابری ParsPack و Google Drive رفت. `images-restore` از هر دو مقصد `PASS` داد و فایل‌ها با `cmp` با اصل یکسان بودند.
+- **NOT VERIFIED:** حجم زیاد، Timer خودکار، و هر نوع Backup برای Production (کاربر، تنظیمات و کلید Production هنوز نصب نشده‌اند).
 
 ---
 
