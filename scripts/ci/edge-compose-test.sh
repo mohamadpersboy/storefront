@@ -12,8 +12,10 @@ ok() { PASS=$((PASS+1)); ROWS+=("PASS  $1"); }; bad() { FAIL=$((FAIL+1)); ROWS+=
 chk() { local n="$1"; shift; local o; if o="$("$@" 2>&1)"; then ok "$n"; else bad "$n" "$(echo "$o" | tail -3 | tr '\n' ' ')"; fi; }
 DOM=saghatchi.ir
 
-# The CI runner itself sometimes holds a port for a moment. Show the holder, never kill it.
-port_holders() { sudo -n ss -Hltnp 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true; }
+# GitHub runners keep their own "outbound-proxy" on 127.0.0.2:443 for the whole job, so 0.0.0.0:443 can never be bound there.
+# The container is therefore started on 127.0.0.1 only (override below); test 05 still checks the real ports of the VPS file.
+# Only listeners that clash with 127.0.0.1 count. Show the holder, never kill it.
+port_holders() { sudo -n ss -Hltnp 2>/dev/null | awk '$4 ~ /^(127\.0\.0\.1|0\.0\.0\.0|\*|\[::\]):(80|443)$/' || true; }
 wait_ports_free() { local i; for i in $(seq "${1:-60}"); do [ -z "$(port_holders)" ] && return 0; sleep 1; done; return 1; }
 nginx_up() {
   local try out=""
@@ -41,7 +43,7 @@ chk "01 compose config is valid (edge profile)" env STORE_DUMMY=1 "${DC[@]}" con
 chk "02 without the edge profile only app is a service" bash -c "docker compose -p $P -f docker-compose.prod.yml config --services | grep -qx app && ! docker compose -p $P -f docker-compose.prod.yml config --services | grep -q -e nginx -e certbot"
 chk "03 nginx is NOT attached to the Mongo network" bash -c "! docker compose -p $P -f docker-compose.prod.yml --profile edge config | python3 -c 'import sys,yaml;d=yaml.safe_load(sys.stdin);sys.exit(0 if \"db\" in d[\"services\"][\"nginx\"][\"networks\"] else 1)'"
 chk "04 no Docker socket mounted into nginx or certbot" bash -c "! grep -q docker.sock docker-compose.prod.yml"
-chk "05 only ports 80 and 443 are published by nginx; Mongo never" bash -c "docker compose -p $P -f docker-compose.prod.yml --profile edge config | python3 -c 'import sys,yaml;d=yaml.safe_load(sys.stdin);p=[(x[\"target\"],x[\"published\"]) for x in d[\"services\"][\"nginx\"][\"ports\"]];sys.exit(0 if sorted(p)==[(8080,\"80\"),(8443,\"443\")] and not d[\"services\"][\"certbot\"].get(\"ports\") else 1)'"
+chk "05 only ports 80 and 443 are published by nginx (all interfaces); Mongo never" bash -c "docker compose -p $P -f docker-compose.prod.yml --profile edge config | python3 -c 'import sys,yaml;d=yaml.safe_load(sys.stdin);p=[(x[\"target\"],x[\"published\"],x.get(\"host_ip\",\"\")) for x in d[\"services\"][\"nginx\"][\"ports\"]];sys.exit(0 if sorted(p)==[(8080,\"80\",\"\"),(8443,\"443\",\"\")] and not d[\"services\"][\"certbot\"].get(\"ports\") else 1)'"
 
 NG="$(docker compose -p $P -f docker-compose.prod.yml --profile edge config | python3 -c 'import sys,yaml;print(yaml.safe_load(sys.stdin)["services"]["nginx"]["image"])')"
 chk "06 nginx image can be pulled ($NG)" docker pull "$NG"
@@ -65,6 +67,16 @@ for mode in bootstrap production; do
     -v "$T/nginx/conf.d:/etc/nginx/conf.d:ro" -v "$T/letsencrypt:/etc/letsencrypt:ro" -v "$T/acme-webroot:/var/www/certbot:ro" "$NG" nginx -t
 done
 
+# CI only: same service, loopback address (see port_holders)
+cat > "$T/ci-ports.yml" <<'YML'
+services:
+  nginx:
+    ports: !override
+      - "127.0.0.1:80:8080"
+      - "127.0.0.1:443:8443"
+YML
+DC=(docker compose -p $P -f docker-compose.prod.yml -f "$T/ci-ports.yml" --profile edge)
+chk "08a CI override publishes nginx on 127.0.0.1 only" bash -c "${DC[*]} config | python3 -c 'import sys,yaml;d=yaml.safe_load(sys.stdin);sys.exit(0 if sorted((x[\"host_ip\"],x[\"target\"],x[\"published\"]) for x in d[\"services\"][\"nginx\"][\"ports\"])==[(\"127.0.0.1\",8080,\"80\"),(\"127.0.0.1\",8443,\"443\")] else 1)'"
 chk "08b compose up -d nginx" nginx_up
 docker run -d --name ${P}-app --network ${P}_default --network-alias app -v "$T/stub.py:/stub.py:ro" python:3.12-alpine python /stub.py >/dev/null
 for _ in $(seq 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-nginx 2>/dev/null)" = healthy ] && break; sleep 1; done
