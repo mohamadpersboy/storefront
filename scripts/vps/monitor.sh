@@ -59,6 +59,15 @@ old=(d.datetime.utcnow()-a).total_seconds()/3600
 print("ok" if not h["problems"] and old<4 else "problems: %s, last check %.1f h ago" % (",".join(h["problems"]) or "none",old))' "$BK" 2>/dev/null)" || bk="no backup health file"
   if [ "$bk" = ok ]; then res backup ok "ok"; else res backup fail "$bk"; fi
 fi
+# Scheduled site jobs (cron-run.sh writes these files). A job that never ran here is not checked.
+CRON="${CRON_STATE_DIR:-/var/lib/storefront/cron}"
+for j in notifications topup-reconcile; do
+  [ -f "$CRON/$j.status" ] || continue
+  read -r cs _ < "$CRON/$j.status" || cs="?"
+  if [ "$cs" = fail ]; then res "cron-$j" fail "last run failed"
+  elif [ -z "$(find "$CRON/$j.last-success" -mmin -1560 2>/dev/null)" ]; then res "cron-$j" fail "no success in the last 26 h"
+  else res "cron-$j" ok "$cs"; fi
+done
 read -r _ l5 _ < "${LOADAVG:-/proc/loadavg}" 2>/dev/null || l5=0
 cores="$(nproc 2>/dev/null || echo 1)"
 if awk -v l="$l5" -v c="$cores" 'BEGIN{exit !(l <= c*1.5)}'; then res cpu ok "load5=$l5 cores=$cores"; else res cpu fail "load5=$l5 on $cores cores"; fi

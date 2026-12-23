@@ -58,6 +58,13 @@ health now ''; run; chk "24 recovery -> status file is back" test -s "$T/nginx/c
 health '5 hours ago' ''; chk "25 --once: stale backup check is detected" bash -c '! bash scripts/vps/monitor.sh --once'
 rm "$H"; chk "26 --once: missing backup health is detected" bash -c '! bash scripts/vps/monitor.sh --once'
 unset BACKUP_HEALTH_FILE; run
+# scheduled site jobs
+export CRON_STATE_DIR="$T/cron"; mkdir -p "$T/cron"; J="$T/cron/topup-reconcile"
+chk "27 --once: jobs that never ran are not checked" run --once
+echo "ok x topup-reconcile" > "$J.status"; date > "$J.last-success"; chk "28 --once: good job -> ok" run --once
+echo "fail x topup-reconcile" > "$J.status"; chk "29 --once: failed job is detected" bash -c '! bash scripts/vps/monitor.sh --once'
+echo "ok x topup-reconcile" > "$J.status"; touch -d '27 hours ago' "$J.last-success"; chk "30 --once: job without recent success is detected" bash -c '! bash scripts/vps/monitor.sh --once'
+unset CRON_STATE_DIR
 # production-mode checks: certificate expiry
 mkdir -p "$T/letsencrypt/live/test.example"
 openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=test.example" -keyout "$T/k.pem" -out "$T/letsencrypt/live/test.example/fullchain.pem" 2>/dev/null
