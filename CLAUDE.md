@@ -26,12 +26,11 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
-**وضعیت VPS (2026-12-23، با خروجی سرور تأیید شد):**
+**زرین‌پال و نقشه روی VPS (2026-12-23، خروجی سرور و گزارش مالک):**
 
-- مقاوم‌سازی F1/F2 روی Staging و سایت اصلی فعال است (Image `e1b4263`): `read-only=true`، حافظه `1536m`، PID ‏`512`، خطای نوشتن صفر، ۱۳ بررسی مانیتور `ok`.
 - زرین‌پال: Merchant (۳۶ کاراکتری) روی Sandbox و درگاه واقعی `code 100` گرفت؛ `NEXT_PUBLIC_APP_URL=https://staging.saghatchi.ir`. خرید Sandbox موفق: سفارش `10001`، `paid` با `refId`. لغو: سفارش `10002`، کد `-51`.
 - پرداخت واقعی انجام نشده (NOT VERIFIED). `ZARINPAL_MODE` فقط با تأیید مالک `production` می‌شود.
-- **باز:** نقشه نشان روی `staging.saghatchi.ir` قابل استفاده نبود. SDK فقط کلید `web.…` را می‌پذیرد و با مقدار دیگر Tile نمی‌گیرد؛ علت دقیق NOT VERIFIED (کلید داخل Image یا دامنه مجاز پنل). کلید در Build از Variable گیت‌هاب (Environment ‏`vps-production`) می‌آید، نه از `.env.production`.
+- **باز:** نقشه نشان روی `staging.saghatchi.ir` خالی است و فقط کاشی لوگوی نشان دیده می‌شود. در آزمایش SDK این حالت یعنی قالب کلید `web.…` درست است ولی نشان کاشی نمی‌دهد؛ محتمل: دامنه مجاز پنل (NOT VERIFIED). کلید در Build از Variable گیت‌هاب (Environment ‏`vps-production`) می‌آید، نه از `.env.production`.
 
 ---
 
@@ -42,7 +41,14 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**اصلاح CI (2026-12-23):** Job `edge` روی `9297fb5` شکست خورد چون پورت 443 روی Runner گیت‌هاب اشغال بود (`address already in use`)؛ ۱۰ خطای دیگر دنباله همان بود. اشغال‌کننده از لاگ معلوم نیست. `edge-compose-test.sh` حالا تا ۶۰ ثانیه برای آزاد شدن پورت صبر می‌کند، فقط همین خطا را تا ۳ بار تکرار می‌کند و نام پردازش اشغال‌کننده را چاپ می‌کند. نتیجه CI بعد از اصلاح: NOT VERIFIED.
+**وضعیت سایت اصلی VPS (2026-12-23، خروجی VPS از مالک):** `storefront-app` روی Image `76ab878` سالم است؛ `read_only=true`، سقف حافظه 1536m، صفر خطای نوشتن، Warm-up موفق، صفحه‌ها `200`.
+
+- مدیریت شهرها روی VPS نصب است (`/api/v1/cities/manage` بدون ورود = `401`). ۳۱ استان ثبت است؛ مالک فایل Excel را قبل از این نسخه Import کرده بود. **NOT VERIFIED:** افزودن/ویرایش/غیرفعال/حذف شهر روی سایت اصلی؛ تعداد شهرهای ثبت‌شده.
+- Staging روی `staging-isr1-e1b4263` با همان Mountها و یک Restart تأیید شد.
+
+---
+
+**اصلاح CI (2026-12-23):** Job `edge` روی `9297fb5` شکست خورد چون پورت 443 روی Runner گیت‌هاب اشغال بود (`address already in use`)؛ ۱۰ خطای دیگر دنباله همان بود. اشغال‌کننده از لاگ معلوم نیست. `edge-compose-test.sh` حالا تا ۶۰ ثانیه برای آزاد شدن پورت صبر می‌کند، فقط همین خطا را تا ۳ بار تکرار می‌کند و نام پردازش اشغال‌کننده را چاپ می‌کند. CI بعد از اصلاح (`76ab878`) سبز شد (تأیید مالک).
 
 ---
 
@@ -55,17 +61,17 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 - **API:** `GET /provinces/manage`، `GET /cities/manage?province=` (`LOCATIONS_READ`)؛ `POST /cities`، `PATCH|DELETE /cities/[id]` (`LOCATIONS_MANAGE`، با Activity Log).
 - **UI:** `provinces-cities-manager.tsx` (آکاردئون)، `province-cities-panel.tsx`، `locations-import-card.tsx`.
 - **تست:** Lint ✅ Typecheck ✅ `npm test` ✅ (۹۷۶) Build ✅؛ `test:integration` ✅ (۳۸) روی Mongo 9 محلی با Replica Set؛ صفحه در Chrome با فایل واقعی (۳۱ استان، ۱۴۵۹ شهر، حدود ۱ ثانیه محلی) تست شد. **NOT VERIFIED:** Import و ویرایش روی دیتابیس Production.
-- **Branch:** از `main` در `docker-migration` ادغام شد (2026-12-23)؛ اینجا Import فقط `.xlsx` می‌پذیرد (`exceljs`). بعد از ادغام: Unit ۱۱۸۱، Integration ۵۸ و Build سبز. اجرا روی VPS NOT VERIFIED.
+- **Branch:** از `main` در `docker-migration` ادغام شد (2026-12-23)؛ اینجا Import فقط `.xlsx` می‌پذیرد (`exceljs`). بعد از ادغام: Unit ۱۱۸۱، Integration ۵۸ و Build سبز. روی VPS نصب شد (`76ab878`).
 
 ---
 
-**مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): روی Staging و سایت اصلی فعال شد.**
+**مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): روی Staging و سایت اصلی Deploy و تأیید شد.**
 
 - F1 معماری A: `read_only` + `tmpfs` روی `/tmp` و `route-cache` (256m) + Volume کش تصاویر. F2: `1536m` بدون Swap، ۳ CPU، ۵۱۲ PID.
 - کش ISR بعد از هر شروع Container خالی است؛ `monitor.sh` یک بار به ازای هر شروع، Warm-up می‌زند.
 - سقف کش تصاویر Next: `maximumDiskCacheSize` = 1 GB (فقط Build داکر).
 - Staging همان Mountها را دارد و باید با Image `staging-isr1-<sha>` اجرا شود. **ترتیب:** اول Staging، بعد سایت اصلی (Rollback خودکار `deploy.sh` همان Compose را استفاده می‌کند).
-- **تصمیم مالک:** شروع با زرین‌پال؛ سپهر بعد از رسیدن اطلاعات از بانک. Merchant واقعی در تنظیمات است (اعتبار آن NOT VERIFIED).
+- **تصمیم مالک:** شروع با زرین‌پال؛ سپهر بعد از رسیدن اطلاعات از بانک. Merchant واقعی معتبر است (بالای همین بخش).
 
 ---
 
