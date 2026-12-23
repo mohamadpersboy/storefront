@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 
   try {
     await connectToDatabase();
-    const result = await processTopupCallback({ authority });
+    const result = await processTopupCallback({ authority, customerReturned: true });
     resultUrl.searchParams.set("status", result.outcome);
     if (result.amount !== undefined) {
       resultUrl.searchParams.set("amount", String(result.amount));

@@ -232,6 +232,16 @@ describe("processTopupCallback", () => {
     }
   });
 
+  it("8b2: -51 is a definitive failure only when the customer came back from the gateway", async () => {
+    addTopup("t1", "u1", 5000, AUTH1);
+    verify.mockResolvedValue({ success: false, code: -51, message: "x", retryable: false });
+    const r = await processTopupCallback({ authority: AUTH1, now: T0, customerReturned: true });
+    expect(r.outcome).toBe("failed");
+    expect(topups.get("t1")!.status).toBe("failed");
+    expect(topups.get("t1")!.needsManualReview).toBeFalsy();
+    expect(bal("u1")).toBe(0);
+  });
+
   it("8c: gateway timeout (retryable code 0) is pending without manual-review flag and never credits or fails", async () => {
     addTopup("t1", "u1", 5000, AUTH1);
     verify.mockResolvedValue({ success: false, code: 0, message: "timeout", retryable: true });

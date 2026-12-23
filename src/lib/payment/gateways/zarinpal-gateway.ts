@@ -3,12 +3,12 @@ import {
   requestZarinpalPayment,
   verifyZarinpalPayment,
 } from "@/lib/payment/zarinpal";
-import { isUnconfirmedVerifyFailureCode } from "@/lib/payment/verify-failure-codes";
+import { isDefinitiveCustomerFailure, isUnconfirmedVerifyFailureCode } from "@/lib/payment/verify-failure-codes";
 import type { PaymentGateway } from "@/lib/payment/gateways/types";
 
 /**
  * Adapter زرین‌پال — فقط توابع موجود `zarinpal.ts` را به قرارداد مشترک
- * وصل می‌کند؛ رفتار زرین‌پال تغییر نکرده است.
+ * وصل می‌کند. کد -51 هنگام برگشت مشتری = پرداخت لغوشده (شکست قطعی).
  */
 export const zarinpalGateway: PaymentGateway = {
   id: "zarinpal",
@@ -23,7 +23,7 @@ export const zarinpalGateway: PaymentGateway = {
     return getZarinpalStartPayUrl(authority);
   },
 
-  async verifyPayment({ amount, authority }) {
+  async verifyPayment({ amount, authority, customerReturned }) {
     const result = await verifyZarinpalPayment({ amount, authority });
     if (result.success) {
       return { success: true, refId: result.refId, cardPan: result.cardPan };
@@ -33,7 +33,9 @@ export const zarinpalGateway: PaymentGateway = {
       code: result.code,
       message: result.message,
       retryable: result.retryable,
-      unconfirmed: isUnconfirmedVerifyFailureCode(result.code),
+      unconfirmed:
+        isUnconfirmedVerifyFailureCode(result.code) &&
+        !isDefinitiveCustomerFailure(result.code, customerReturned),
     };
   },
 };

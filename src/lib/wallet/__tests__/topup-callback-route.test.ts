@@ -15,7 +15,7 @@ describe("wallet topup callback route", () => {
     connectFn.mockResolvedValue(undefined);
     svc.mockResolvedValue({ outcome: "pending", amount: 10 });
     const res = await GET(req("Authority=A123456789012&Status=OK&amount=99999"));
-    expect(svc).toHaveBeenCalledWith({ authority: "A123456789012" });
+    expect(svc).toHaveBeenCalledWith({ authority: "A123456789012", customerReturned: true });
     expect(res.headers.get("location")).toBe("https://shop.test/wallet/topup/result?status=pending&amount=10");
   });
   it("unconfirmed gateway code shows pending (under review), never failed, and leaks no code", async () => {

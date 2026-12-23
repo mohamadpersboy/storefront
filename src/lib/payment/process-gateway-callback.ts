@@ -185,6 +185,7 @@ export async function processGatewayCallback(params: {
     amount: payment.amount,
     authority,
     callbackData: params.callbackData,
+    customerReturned: true, // این تابع فقط از Route برگشت مشتری صدا زده می‌شود
   });
 
   if (verification.success) {
@@ -229,7 +230,7 @@ export async function processGatewayCallback(params: {
   }
 
   if (verification.unconfirmed) {
-    // کد خطای تأییدنشده (زرین‌پال -50/-51/-53/-54 یا کدهای Advice سپهر؛ NOT VERIFIED)؛
+    // کد ناهماهنگی یا تأییدنشده (زرین‌پال -50/-53/-54 یا کدهای Advice سپهر)؛
     // پس هرگز خودکار `failed` نمی‌شوند: بدون استرداد، بدون اعلان شکست.
     // Payment `pending` می‌ماند، علامت بررسی دستی می‌گیرد و Claim آزاد
     // می‌شود تا Callback/Retry بعدی دوباره Verify کند.
