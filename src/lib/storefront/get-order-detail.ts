@@ -40,6 +40,9 @@ export type OrderDetail = {
     province: string;
     city: string;
     addressLine: string;
+    plaque?: string;
+    floor?: string;
+    unit?: string;
     postalCode: string;
   };
   subtotal: number;

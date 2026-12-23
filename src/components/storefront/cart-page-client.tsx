@@ -18,6 +18,7 @@ import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeWalletSplitPreview } from "@/lib/cart/wallet-split-preview";
 import { CartItemRow, type CartItemData } from "@/components/storefront/cart-item-row";
 import { EmptyState } from "@/components/storefront/empty-state";
+import { formatAddressLine } from "@/lib/utils/address";
 
 type CartState = {
   id: string;
@@ -37,6 +38,9 @@ type AddressSummary = {
   province: string;
   city: string;
   addressLine: string;
+  plaque: string;
+  floor: string;
+  unit: string;
   postalCode: string;
   latitude: number | null;
   longitude: number | null;
@@ -172,6 +176,9 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
             province: initialAddress.province,
             city: initialAddress.city,
             addressLine: initialAddress.addressLine,
+            plaque: initialAddress.plaque,
+            floor: initialAddress.floor,
+            unit: initialAddress.unit,
             postalCode: initialAddress.postalCode,
             ...(initialAddress.latitude !== null ? { latitude: initialAddress.latitude } : {}),
             ...(initialAddress.longitude !== null ? { longitude: initialAddress.longitude } : {}),
@@ -265,7 +272,7 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
                   </Link>
                 </div>
                 <p className="mt-1 text-[11px] leading-5 text-[var(--sf-ink)]/50">
-                  {initialAddress.province}، {initialAddress.city}، {initialAddress.addressLine}
+                  {initialAddress.province}، {initialAddress.city}، {formatAddressLine(initialAddress)}
                 </p>
               </div>
             </div>

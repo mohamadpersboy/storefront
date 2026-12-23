@@ -1,4 +1,5 @@
 import type { AddressType } from "@/models/Address";
+import { toPersianDigits } from "@/lib/utils/format";
 
 /**
  * برچسب فارسی هر نوع آدرس — «خانه»/«محل کار» همیشه از همین‌جا
@@ -20,4 +21,21 @@ export function getAddressDisplayTitle(address: {
     return address.customTitle?.trim() || ADDRESS_TYPE_LABELS.other;
   }
   return ADDRESS_TYPE_LABELS[address.addressType];
+}
+
+/** «خیابان …، پلاک ۱۲، طبقه ۳، واحد ۵» — فقط بخش‌های پرشده؛ تنها منبع این متن در همه صفحه‌ها. */
+export function formatAddressLine(address: {
+  addressLine: string;
+  plaque?: string | null;
+  floor?: string | null;
+  unit?: string | null;
+}): string {
+  const parts = [
+    ["پلاک", address.plaque],
+    ["طبقه", address.floor],
+    ["واحد", address.unit],
+  ]
+    .filter(([, value]) => value?.trim())
+    .map(([label, value]) => `${label} ${toPersianDigits(value!.trim())}`);
+  return [address.addressLine, ...parts].join("، ");
 }

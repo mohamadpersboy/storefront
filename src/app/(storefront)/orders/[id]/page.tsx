@@ -10,6 +10,7 @@ import { OrderStatusBanner } from "@/components/storefront/order-status-banner";
 import { StorefrontOrderStatusBadge } from "@/components/storefront/order-status-badge";
 import { OrderDetailItemRow } from "@/components/storefront/order-detail-item-row";
 import type { PaymentMethod } from "@/models/Order";
+import { formatAddressLine } from "@/lib/utils/address";
 
 const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   online: "پرداخت آنلاین",
@@ -98,7 +99,8 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
               <span className="font-normal text-[var(--sf-ink)]/45"> — {order.shippingAddress.phoneNumber}</span>
             </p>
             <p className="mt-1.5 text-xs leading-5 text-[var(--sf-ink)]/60">
-              {order.shippingAddress.province}، {order.shippingAddress.city}، {order.shippingAddress.addressLine}
+              {order.shippingAddress.province}، {order.shippingAddress.city}،{" "}
+              {formatAddressLine(order.shippingAddress)}
             </p>
             <p className="mt-1.5 text-[11px] text-[var(--sf-ink)]/40">
               کد پستی: {toPersianDigits(order.shippingAddress.postalCode)}

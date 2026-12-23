@@ -12,6 +12,7 @@ import {
   OrderItemsPicker,
   type OrderLineItem,
 } from "@/components/orders/order-items-picker";
+import { AddressUnitFields } from "@/components/addresses/address-unit-fields";
 import { ProvinceCitySelect } from "@/components/addresses/province-city-select";
 import { NeshanMapPicker } from "@/components/maps/neshan-map-picker";
 import { formatToman } from "@/lib/utils/format";
@@ -50,6 +51,7 @@ export function OrderForm() {
   const [province, setProvince] = useState("");
   const [city, setCity] = useState("");
   const [addressLine, setAddressLine] = useState("");
+  const [addressUnit, setAddressUnit] = useState({ plaque: "", floor: "", unit: "" });
   const [postalCode, setPostalCode] = useState("");
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
@@ -182,6 +184,7 @@ export function OrderForm() {
             province,
             city,
             addressLine,
+            ...addressUnit,
             postalCode,
             ...(latitude !== undefined && longitude !== undefined
               ? { latitude, longitude }
@@ -343,6 +346,12 @@ export function OrderForm() {
                 rows={2}
                 value={addressLine}
                 onChange={(e) => setAddressLine(e.target.value)}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <AddressUnitFields
+                values={addressUnit}
+                onChange={(key, value) => setAddressUnit((prev) => ({ ...prev, [key]: value }))}
               />
             </div>
             <div>

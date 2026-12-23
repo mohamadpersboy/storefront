@@ -38,6 +38,10 @@ export interface IAddress {
   province: string;
   city: string;
   addressLine: string;
+  /** اختیاری؛ متن است چون «همکف» یا «۱۲/۱» هم معتبرند. آدرس‌های قدیمی ندارند. */
+  plaque?: string;
+  floor?: string;
+  unit?: string;
   postalCode: string;
   latitude?: number;
   longitude?: number;
@@ -58,6 +62,9 @@ const AddressSchema = new Schema<IAddress>(
     province: { type: String, required: true, trim: true },
     city: { type: String, required: true, trim: true },
     addressLine: { type: String, required: true, trim: true },
+    plaque: { type: String, trim: true, maxlength: 10 },
+    floor: { type: String, trim: true, maxlength: 10 },
+    unit: { type: String, trim: true, maxlength: 10 },
     postalCode: { type: String, required: true, trim: true },
     latitude: { type: Number, required: false },
     longitude: { type: Number, required: false },

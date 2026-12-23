@@ -39,6 +39,9 @@ export interface CreateOrderParams {
     province: string;
     city: string;
     addressLine: string;
+    plaque?: string;
+    floor?: string;
+    unit?: string;
     postalCode: string;
     latitude?: number;
     longitude?: number;

@@ -13,6 +13,9 @@ function serializeAddress(address: {
   province: string;
   city: string;
   addressLine: string;
+  plaque?: string;
+  floor?: string;
+  unit?: string;
   postalCode: string;
   latitude?: number;
   longitude?: number;
@@ -28,6 +31,9 @@ function serializeAddress(address: {
     province: address.province,
     city: address.city,
     addressLine: address.addressLine,
+    plaque: address.plaque ?? "",
+    floor: address.floor ?? "",
+    unit: address.unit ?? "",
     postalCode: address.postalCode,
     latitude: address.latitude ?? null,
     longitude: address.longitude ?? null,
@@ -87,6 +93,9 @@ export async function POST(request: Request) {
     province: parsed.data.province,
     city: parsed.data.city,
     addressLine: parsed.data.addressLine,
+    plaque: parsed.data.plaque,
+    floor: parsed.data.floor,
+    unit: parsed.data.unit,
     postalCode: parsed.data.postalCode,
     latitude: parsed.data.latitude,
     longitude: parsed.data.longitude,

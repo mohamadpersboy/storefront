@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toEnglishDigits } from "@/lib/utils/format";
 import { ORDER_STATUSES } from "@/lib/constants/order-status";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
@@ -15,12 +16,19 @@ const orderItemInputSchema = z.object({
   quantity: z.number().int().min(1, "تعداد باید حداقل ۱ باشد"),
 });
 
+/** پلاک/طبقه/واحد: اختیاری. `default` ندارد تا PATCH جزئی آدرس مقدار قبلی را پاک نکند. */
+const addressUnitField = (label: string) =>
+  z.string().trim().max(10, `${label} حداکثر ۱۰ نویسه است`).transform(toEnglishDigits).optional();
+
 export const shippingAddressSchema = z.object({
   recipientName: z.string().trim().min(2, "نام گیرنده الزامی است"),
   phoneNumber: z.string().trim().regex(phoneNumberRegex, "شماره موبایل معتبر نیست"),
   province: z.string().trim().min(2, "استان الزامی است"),
   city: z.string().trim().min(2, "شهر الزامی است"),
   addressLine: z.string().trim().min(5, "آدرس کامل الزامی است"),
+  plaque: addressUnitField("پلاک"),
+  floor: addressUnitField("طبقه"),
+  unit: addressUnitField("واحد"),
   postalCode: z.string().trim().min(5, "کد پستی معتبر نیست"),
   // اختیاری — از Map Picker نشان پر می‌شود (بند ۵ سند Audit)
   latitude: z.number().min(-90).max(90).optional(),

@@ -24,6 +24,7 @@ import {
   getAllowedNextStatuses,
   type OrderStatus,
 } from "@/lib/constants/order-status";
+import { formatAddressLine } from "@/lib/utils/address";
 
 export interface OrderStatusHistoryItem {
   status: OrderStatus;
@@ -51,6 +52,9 @@ export interface OrderDetailData {
     province: string;
     city: string;
     addressLine: string;
+    plaque?: string;
+    floor?: string;
+    unit?: string;
     postalCode: string;
     latitude?: number;
     longitude?: number;
@@ -277,7 +281,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
             <p>
               <span className="text-muted">آدرس: </span>
               <span className="font-medium text-foreground">
-                {order.shippingAddress.addressLine}
+                {formatAddressLine(order.shippingAddress)}
               </span>
             </p>
             <p className="tabular-nums">

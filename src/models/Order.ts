@@ -27,6 +27,10 @@ export interface IShippingAddress {
   province: string;
   city: string;
   addressLine: string;
+  // اختیاری — سفارش‌های قدیمی این سه فیلد را ندارند.
+  plaque?: string;
+  floor?: string;
+  unit?: string;
   postalCode: string;
   // اختیاری — اگر ادمین موقعیت را روی نقشه نشان انتخاب کند پر می‌شود
   // (بند ۵ سند Audit). سفارش‌های قدیمی این دو فیلد را ندارند.
@@ -123,6 +127,9 @@ const ShippingAddressSchema = new Schema<IShippingAddress>(
     province: { type: String, required: true, trim: true },
     city: { type: String, required: true, trim: true },
     addressLine: { type: String, required: true, trim: true },
+    plaque: { type: String, trim: true, maxlength: 10 },
+    floor: { type: String, trim: true, maxlength: 10 },
+    unit: { type: String, trim: true, maxlength: 10 },
     postalCode: { type: String, required: true, trim: true },
     latitude: { type: Number, required: false },
     longitude: { type: Number, required: false },

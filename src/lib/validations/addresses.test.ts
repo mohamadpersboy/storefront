@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createAddressSchema, updateAddressSchema } from "./addresses";
+import { formatAddressLine } from "@/lib/utils/address";
+import { Address } from "@/models/Address";
+import { Order } from "@/models/Order";
 
 const VALID_ADDRESS = {
   addressType: "home" as const,
@@ -78,5 +81,48 @@ describe("updateAddressSchema", () => {
   it("rejects switching to 'other' without a custom title", () => {
     const result = updateAddressSchema.safeParse({ addressType: "other" });
     expect(result.success).toBe(false);
+  });
+
+  // «پیش‌فرض کن» فقط isDefault می‌فرستد؛ نباید پلاک/طبقه/واحد ذخیره‌شده را پاک کند.
+  it("does not add plaque/floor/unit to a partial payload", () => {
+    expect(updateAddressSchema.parse({ isDefault: true })).toEqual({ isDefault: true });
+  });
+
+  it("lets the user clear plaque/floor/unit", () => {
+    expect(updateAddressSchema.parse({ plaque: "", floor: "", unit: "" })).toEqual({
+      plaque: "",
+      floor: "",
+      unit: "",
+    });
+  });
+});
+
+describe("plaque / floor / unit", () => {
+  it("are optional, accept text and store Persian digits as ASCII", () => {
+    const parsed = createAddressSchema.parse({
+      ...VALID_ADDRESS,
+      plaque: " ۱۲/۱ ",
+      floor: "همکف",
+      unit: "٥",
+    });
+    expect(parsed).toMatchObject({ plaque: "12/1", floor: "همکف", unit: "5" });
+  });
+
+  it("reject more than 10 characters", () => {
+    expect(createAddressSchema.safeParse({ ...VALID_ADDRESS, plaque: "12345678901" }).success).toBe(false);
+  });
+
+  it("are kept by the order and address models", () => {
+    const extra = { plaque: "12", floor: "3", unit: "5" };
+    expect(new Address({ ...VALID_ADDRESS, ...extra }).toObject()).toMatchObject(extra);
+    expect(new Order({ shippingAddress: { ...VALID_ADDRESS, ...extra } }).toObject().shippingAddress).toMatchObject(extra);
+  });
+
+  it("are shown after the address, only when filled", () => {
+    const addressLine = "زنجان، سعدی جنوبی";
+    expect(formatAddressLine({ addressLine })).toBe(addressLine);
+    expect(formatAddressLine({ addressLine, plaque: "12", floor: "", unit: "5" })).toBe(
+      "زنجان، سعدی جنوبی، پلاک ۱۲، واحد ۵",
+    );
   });
 });

@@ -6,6 +6,7 @@ import { Home, Briefcase, MapPinned, MapPin, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { AddressUnitFields } from "@/components/addresses/address-unit-fields";
 import { ProvinceCitySelect } from "@/components/addresses/province-city-select";
 import { NeshanMapPicker } from "@/components/maps/neshan-map-picker";
 import { cn } from "@/lib/utils/cn";
@@ -19,6 +20,9 @@ export type AddressFormValues = {
   province: string;
   city: string;
   addressLine: string;
+  plaque: string;
+  floor: string;
+  unit: string;
   postalCode: string;
   latitude?: number;
   longitude?: number;
@@ -33,6 +37,9 @@ const EMPTY_VALUES: AddressFormValues = {
   province: "",
   city: "",
   addressLine: "",
+  plaque: "",
+  floor: "",
+  unit: "",
   postalCode: "",
   isDefault: false,
 };
@@ -282,6 +289,8 @@ export function AddressForm({
             <p className="mt-1 text-xs text-danger">{errors.addressLine[0]}</p>
           )}
         </div>
+
+        <AddressUnitFields values={values} onChange={update} errors={errors} />
 
         <div>
           <label className="mb-1.5 block text-xs font-medium text-[var(--sf-ink)]/70">

@@ -6,6 +6,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { Address } from "@/models/Address";
 import { PageHeader } from "@/components/storefront/page-header";
 import { AddressListItem } from "@/components/storefront/address-list-item";
+import { formatAddressLine } from "@/lib/utils/address";
 
 export default async function AddressesPage() {
   const user = await getCurrentUser();
@@ -47,7 +48,7 @@ export default async function AddressesPage() {
             phoneNumber={address.phoneNumber}
             province={address.province}
             city={address.city}
-            addressLine={address.addressLine}
+            addressLine={formatAddressLine(address)}
             isDefault={address.isDefault}
           />
         ))}
