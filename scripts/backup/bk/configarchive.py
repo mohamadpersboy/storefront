@@ -8,51 +8,63 @@ import io
 import json
 import os
 import re
+import shutil
 import stat
 import tarfile
+import tempfile
 
-from .util import BackupError, run, sanitize, sha256_file, utc_now_iso, write_json_atomic
+from .util import BackupError, parse_iso, run, sanitize, sha256_file, utc_now, utc_now_iso, write_json_atomic
 
 MAX_FILE_BYTES = 1024 * 1024
 
-# (absolute path, is_secret, required_for_environment)
+SEALED_MAX_AGE_SECONDS = 6 * 3600
+
+# (absolute path, is_secret, environment (None = both), required)
 FILES = (
-    ("/opt/storefront/.env.production", True, "production"),
-    ("/opt/storefront-staging/.env.staging", True, "staging"),
-    ("/opt/storefront/edge.env", False, None),
-    ("/opt/storefront/mongo.compose.env", True, None),
-    ("/opt/storefront-staging/mongo.compose.env", True, None),
-    ("/opt/storefront/secrets/alert.env", True, None),
-    ("/opt/storefront/secrets/backup-mongo.env", True, None),
-    ("/opt/storefront-staging/secrets/backup-mongo.env", True, None),
-    ("/opt/storefront/alert-hook.sh", False, None),
-    ("/opt/storefront/repo/docker-compose.prod.yml", False, "production"),
-    ("/opt/storefront/repo/docker-compose.staging.yml", False, "staging"),
-    ("/opt/storefront/nginx/conf.d/default.conf", False, None),
-    ("/etc/storefront/backup.env", False, None),
-    ("/etc/storefront/backup-production.env", False, None),
-    ("/etc/storefront/backup-staging.env", False, None),
-    ("/etc/docker/daemon.json", False, None),
+    ("/opt/storefront/.env.production", True, "production", True),
+    ("/opt/storefront/mongo.compose.env", True, "production", False),
+    ("/opt/storefront/secrets/mongo.secrets.env", True, "production", True),
+    ("/opt/storefront/secrets/mongo-keyfile", True, "production", True),
+    ("/opt/storefront/secrets/alert.env", True, "production", False),
+    ("/etc/storefront/credentials/backup-mongo-production.env", True, "production", False),
+    ("/etc/storefront/production/backup.env", False, "production", False),
+    ("/etc/storefront/production/backup-production.env", False, "production", False),
+    ("/opt/storefront/alert-hook.sh", False, "production", False),
+    ("/opt/storefront/backup-alert-hook-production.sh", False, "production", False),
+    ("/opt/storefront/state/current", False, "production", False),
+    ("/opt/storefront/repo/docker-compose.prod.yml", False, "production", True),
+    ("/opt/storefront/repo/docker-compose.mongo.yml", False, "production", False),
+    ("/opt/storefront-staging/.env.staging", True, "staging", True),
+    ("/opt/storefront-staging/mongo.compose.env", True, "staging", False),
+    ("/opt/storefront-staging/secrets/mongo.secrets.env", True, "staging", False),
+    ("/etc/storefront/credentials/backup-mongo-staging.env", True, "staging", False),
+    ("/etc/storefront/staging/backup.env", False, "staging", False),
+    ("/etc/storefront/staging/backup-staging.env", False, "staging", False),
+    ("/opt/storefront/repo/docker-compose.staging.yml", False, "staging", True),
+    ("/opt/storefront/edge.env", False, None, False),
+    ("/etc/docker/daemon.json", False, None, False),
 )
 # Directory + strict file-name pattern (non-recursive, regular files only).
 PATTERNS = (
-    ("/etc/systemd/system", re.compile(r"^storefront-[A-Za-z0-9@._-]+\.(service|timer)$"), False),
+    ("/opt/storefront/nginx/conf.d", re.compile(r"^[a-z-]+\.conf$"), False),
+    ("/etc/systemd/system", re.compile(r"^storefront-[A-Za-z0-9@._-]+\.(service|timer|socket)$"), False),
     ("/etc/cron.d", re.compile(r"^storefront[A-Za-z0-9._-]*$"), False),
 )
 # Deliberately NOT archived: TLS private keys (re-issuable), rclone.conf (remote credentials must not live inside the
 # backup they protect), the GnuPG recovery key (must never be on the host), and any file not listed above.
 
 
-def allowlist(root):
+def allowlist(root, env_name):
     items = []
-    for path, secret, req in FILES:
-        items.append((path, os.path.join(root, path.lstrip("/")), secret, req))
+    for path, secret, scope, required in FILES:
+        if scope in (None, env_name):
+            items.append((path, os.path.join(root, path.lstrip("/")), secret, required))
     for d, rx, secret in PATTERNS:
         real = os.path.join(root, d.lstrip("/"))
         if os.path.isdir(real) and not os.path.islink(real):
             for name in sorted(os.listdir(real)):
                 if rx.match(name):
-                    items.append((d + "/" + name, os.path.join(real, name), secret, None))
+                    items.append((d + "/" + name, os.path.join(real, name), secret, False))
     return items
 
 
@@ -98,20 +110,25 @@ def check_recipient(cfg):
     return fpr
 
 
-def build(cfg, paths, bid, root="/"):
-    env = cfg["BACKUP_ENVIRONMENT"]
-    fpr = check_recipient(cfg)
+def collect(env, label, root="/"):
+    """Return (plaintext tar bytes, manifest entries). The plaintext lives only in memory."""
     entries, problems, buf = [], [], io.BytesIO()
     index = []
     with tarfile.open(fileobj=buf, mode="w") as tar:
-        for logical, real, secret, req in allowlist(root):
+        for logical, real, secret, req in allowlist(root, env):
             ent = {"path": logical, "secret": secret}
             try:
                 st = os.lstat(real)
             except FileNotFoundError:
                 ent["state"] = "absent"
-                if req == env:
+                if req:
                     problems.append("required file is missing: %s" % logical)
+                entries.append(ent)
+                continue
+            except PermissionError:
+                ent["state"] = "unreadable"
+                if req or secret:
+                    problems.append("not readable by the backup user: %s" % logical)
                 entries.append(ent)
                 continue
             if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
@@ -129,7 +146,7 @@ def build(cfg, paths, bid, root="/"):
                     data = fh.read()
             except PermissionError:
                 ent["state"] = "unreadable"
-                if req == env or secret:
+                if req or secret:
                     problems.append("not readable by the backup user: %s" % logical)
                 entries.append(ent)
                 continue
@@ -142,7 +159,7 @@ def build(cfg, paths, bid, root="/"):
             if not secret:
                 ent["sha256"] = digest
             entries.append(ent)
-        idx = json.dumps({"backup_id": bid, "files": index}, indent=2).encode()
+        idx = json.dumps({"label": label, "files": index}, indent=2).encode()
         ti = tarfile.TarInfo(name="INDEX.json")
         ti.size, ti.mode = len(idx), 0o600
         tar.addfile(ti, io.BytesIO(idx))
@@ -150,17 +167,82 @@ def build(cfg, paths, bid, root="/"):
         raise BackupError("config backup refused: " + "; ".join(problems)[:300])
     if not index:
         raise BackupError("config backup refused: no allowlisted file was archived")
-    cdir = os.path.join(paths.config_dir, bid)
-    os.makedirs(cdir, mode=0o700, exist_ok=True)
-    out_path = os.path.join(cdir, "config.tar.gpg")
+    return buf.getvalue(), entries
+
+
+def encrypt(cfg, fpr, data, out_path):
     rc, _, err = _gpg(cfg, ["--yes", "-z", "0", "--trust-model", "always", "--no-auto-key-locate", "--no-auto-key-retrieve",
                            "--no-default-recipient", "--encrypt", "--recipient", fpr, "--output", out_path + ".partial"],
-                      input_bytes=buf.getvalue())
-    buf.close()
+                      input_bytes=data)
     if rc != 0 or not os.path.exists(out_path + ".partial") or os.path.getsize(out_path + ".partial") == 0:
         raise BackupError("config encryption failed: %s" % sanitize(err.decode("utf-8", "replace")))
     os.chmod(out_path + ".partial", 0o600)
     os.replace(out_path + ".partial", out_path)
+
+
+def seal(cfg, out_dir, public_key, root="/"):
+    """Runs in a separate root unit WITHOUT network: read the allowlist, encrypt, hand over ciphertext only.
+    The networked backup service never gets access to a plaintext secret file."""
+    st = os.lstat(out_dir)
+    if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+        raise BackupError("seal directory must be owned by the sealing user and not writable by others")
+    gpg_out, doc_out = os.path.join(out_dir, "config.tar.gpg"), os.path.join(out_dir, "sealed.json")
+    for p in (doc_out, gpg_out):  # a failed run must never leave an old package that looks current
+        if os.path.lexists(p):
+            os.unlink(p)
+    with tempfile.TemporaryDirectory(prefix="seal-gpg-") as home:
+        own = dict(cfg, GNUPGHOME=home)
+        rc, _, err = _gpg(own, ["--import", public_key])
+        if rc != 0:
+            raise BackupError("public key import failed: %s" % sanitize(err.decode("utf-8", "replace"), 120))
+        fpr = check_recipient(own)
+        now = utc_now_iso()
+        data, entries = collect(cfg["BACKUP_ENVIRONMENT"], now, root)
+        encrypt(own, fpr, data, gpg_out)
+    write_json_atomic(doc_out, {"schema_version": 1, "environment": cfg["BACKUP_ENVIRONMENT"], "created_at_utc": now,
+                                "recipient_fingerprint": fpr, "files": entries, "sha256": sha256_file(gpg_out)})
+    os.chmod(gpg_out, 0o640)
+    os.chmod(doc_out, 0o640)
+    return sum(1 for e in entries if e["state"] == "archived")
+
+
+def take_sealed(cfg, out_path):
+    """Copy the ciphertext made by seal(). Returns (fingerprint, entries)."""
+    src = cfg["BACKUP_CONFIG_SEALED_DIR"]
+    gpg_in, doc_in = os.path.join(src, "config.tar.gpg"), os.path.join(src, "sealed.json")
+    for p in (gpg_in, doc_in):
+        try:
+            st = os.lstat(p)
+        except OSError:
+            raise BackupError("no sealed config package; check the config-seal service")
+        if not stat.S_ISREG(st.st_mode) or st.st_uid not in (0, os.getuid()) or st.st_mode & 0o022:
+            raise BackupError("sealed config package has an unsafe owner or mode")
+    with open(doc_in) as f:
+        doc = json.load(f)
+    fpr = cfg["BACKUP_GPG_FINGERPRINT"].upper()
+    if doc.get("environment") != cfg["BACKUP_ENVIRONMENT"] or doc.get("recipient_fingerprint") != fpr:
+        raise BackupError("sealed config package belongs to another environment or key")
+    if (utc_now() - parse_iso(doc["created_at_utc"])).total_seconds() > SEALED_MAX_AGE_SECONDS:
+        raise BackupError("sealed config package is too old")
+    shutil.copyfile(gpg_in, out_path)
+    os.chmod(out_path, 0o600)
+    if sha256_file(out_path) != doc["sha256"]:
+        raise BackupError("sealed config package checksum mismatch")
+    return fpr, doc["files"]
+
+
+def build(cfg, paths, bid, root="/"):
+    env = cfg["BACKUP_ENVIRONMENT"]
+    cdir = os.path.join(paths.config_dir, bid)
+    out_path = os.path.join(cdir, "config.tar.gpg")
+    if cfg["BACKUP_CONFIG_SEALED_DIR"]:
+        os.makedirs(cdir, mode=0o700, exist_ok=True)
+        fpr, entries = take_sealed(cfg, out_path)
+    else:
+        fpr = check_recipient(cfg)
+        data, entries = collect(env, bid, root)
+        os.makedirs(cdir, mode=0o700, exist_ok=True)
+        encrypt(cfg, fpr, data, out_path)
     manifest = {"schema_version": 1, "backup_id": bid, "environment": env, "created_at_utc": utc_now_iso(),
                 "encryption": {"format": "OpenPGP", "recipient_fingerprint": fpr}, "files": entries,
                 "artifact": {"file": "config.tar.gpg", "size_bytes": os.path.getsize(out_path), "sha256": sha256_file(out_path)}}

@@ -96,6 +96,55 @@ class ConfigArchiveTests(Base):
         with self.assertRaises(BackupError):
             configarchive.verify_local(cdir)
 
+    def seal(self, root, out):
+        key = os.path.join(self.S, "pub.asc")
+        subprocess.run(["gpg", "--batch", "--yes", "--armor", "--output", key, "--export", self.fpr],
+                       env={"PATH": os.environ["PATH"], "GNUPGHOME": self.pub, "HOME": self.home}, check=True)
+        return configarchive.seal(self.cfg(), out, key, root=root)
+
+    def test_10_sealed_package_is_delivered_without_reading_plaintext(self):
+        root, out = self.fixture_root(), os.path.join(self.S, "sealed")
+        os.mkdir(out, 0o750)
+        self.assertEqual(self.seal(root, out), 4)
+        self.assertNotIn(SECRET.encode(), self.tree_text(out))
+        r = self.ctl("run", BACKUP_CONFIG_ENABLED="1", BACKUP_CONFIG_SEALED_DIR=out)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        rec = state.list_records(self.paths())[0]
+        self.assertEqual(rec["status"], "SUCCESS")
+        names = self.decrypt_tar(rec["components"]["config"]["dir"]).getnames()
+        self.assertIn("opt/storefront-staging/.env.staging", names)
+
+    def test_11_missing_stale_or_changed_package_is_refused(self):
+        import json
+        root, out = self.fixture_root(), os.path.join(self.S, "sealed")
+        os.mkdir(out, 0o750)
+        cfg = dict(self.cfg(), BACKUP_CONFIG_SEALED_DIR=out)
+        dest = os.path.join(self.S, "copy.gpg")
+        doc = os.path.join(out, "sealed.json")
+
+        def refused(word):
+            with self.assertRaises(BackupError) as cm:
+                configarchive.take_sealed(cfg, dest)
+            self.assertIn(word, str(cm.exception))
+
+        refused("no sealed")
+        self.seal(root, out)
+        good = json.load(open(doc))
+        json.dump(dict(good, created_at_utc="2026-01-01T00:00:00Z"), open(doc, "w")); refused("too old")
+        json.dump(dict(good, environment="production"), open(doc, "w")); refused("another environment")
+        json.dump(good, open(doc, "w"))
+        open(os.path.join(out, "config.tar.gpg"), "ab").write(b"x"); refused("checksum")
+        os.unlink(os.path.join(root, "opt/storefront-staging/.env.staging"))
+        with self.assertRaises(BackupError):
+            self.seal(root, out)
+        refused("no sealed")  # the old package is gone after a failed seal
+
+    def test_12_one_environment_never_archives_the_secrets_of_the_other(self):
+        for env, other in (("production", "staging"), ("staging", "production")):
+            secret = [i[0] for i in configarchive.allowlist("/nonexistent", env) if i[2]]
+            self.assertTrue(secret)
+            self.assertFalse([p for p in secret if other in p])
+
     def test_08_no_environment_variable_can_add_a_path(self):
         import inspect
         self.assertNotIn("environ", inspect.getsource(configarchive.allowlist))

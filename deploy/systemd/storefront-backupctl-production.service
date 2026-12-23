@@ -1,8 +1,8 @@
 [Unit]
 Description=Storefront backup job (production): dump, encrypt, upload to both destinations, retry sweep
 Documentation=file:///opt/storefront/repo/docs/PHASE10-BACKUP-AUTOMATION-CONFIG.md
-After=docker.service network-online.target storefront-backup-broker-production.socket
-Wants=network-online.target
+After=docker.service network-online.target storefront-backup-broker-production.socket storefront-backup-config-seal-production.service
+Wants=network-online.target storefront-backup-config-seal-production.service
 Requires=storefront-backup-broker-production.socket
 
 [Service]

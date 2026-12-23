@@ -41,6 +41,7 @@
 | `BACKUP_ALERT_MISSING_HOURS` | `int:1:10000` | Optional | `26` | alert | اگر Backup SUCCESS جدیدتر از این مدت نباشد هشدار می‌دهد. | — |
 | `BACKUP_ALERT_DISK_PERCENT` | `int:1:99` | Optional | `85` | alert | آستانه هشدار درصد مصرف دیسک. | — |
 | `BACKUP_CONFIG_ENABLED` | `bool` | Optional | `0` | config | فعال‌سازی Backup تنظیمات (Allowlist داخل کد). | فایل‌های Secret فقط رمزنگاری‌شده در آرشیو می‌روند. |
+| `BACKUP_CONFIG_SEALED_DIR` | `abspath` | Optional | — | config | پوشه بسته رمزشده تنظیمات که سرویس جدای config-seal می‌سازد. | سرویس Backup فقط متن رمزشده را می‌بیند؛ فایل Secret خام را نمی‌خواند. |
 | `BACKUP_IMAGES_ENABLED` | `bool` | Optional | `0` | images | فعال‌سازی آرشیو تصاویر روی ParsPack Cloud و Google Drive. | هرگز چیزی را از آرشیو حذف نمی‌کند. |
 | `IMAGE_SOURCE_BASE_URL` | `urlhttps` | Optional | — | images | Base URL HTTPS تصاویر (مثلا آدرس media). | بدون Credential داخل URL. |
 | `IMAGE_DB_NAME` | `name` | Optional | — | images | نام دیتابیس برنامه برای ساخت Manifest ارجاعات تصویر. | فقط خواندن. |

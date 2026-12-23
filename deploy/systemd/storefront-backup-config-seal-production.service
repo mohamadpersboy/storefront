@@ -1,0 +1,28 @@
+# Encrypts the allowlisted configuration files for the pinned public key. Root, but without network and read-only:
+# the networked backup service (storefront-backupctl-production) receives only the ciphertext.
+[Unit]
+Description=Storefront backup: seal configuration files (production)
+
+[Service]
+Type=oneshot
+User=root
+Group=storefront-backup-production
+Environment=BACKUP_ENVIRONMENT=production
+Environment=BACKUP_CONFIG_DIR=/etc/storefront/production
+RuntimeDirectory=storefront-config-seal-production
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=/opt/storefront/backup-tools/backupctl.sh config-seal --out /run/storefront-config-seal-production --public-key /etc/storefront/production/backup-public-key.asc
+TimeoutStartSec=120
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077

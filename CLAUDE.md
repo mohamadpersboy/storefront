@@ -26,6 +26,14 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**Backup رمزشده فایل‌های تنظیمات (2026-12-23): کد و تست آماده؛ روی VPS نصب نشده.**
+
+- سرویس `storefront-backup-config-seal-production` (Root محدود، بدون شبکه) فهرست بسته فایل‌ها را رمز می‌کند. سرویس Backup متصل به شبکه فقط بسته رمزشده را از `BACKUP_CONFIG_SEALED_DIR` می‌گیرد.
+- فهرست فایل‌ها: `scripts/backup/bk/configarchive.py`؛ هر محیط فقط Secretهای خودش را دارد. `rclone.conf` و کلید خصوصی TLS/GPG عمداً داخل بسته نیستند.
+- مالک حذف دیتابیس‌های `carpet_rehearsal_src` و `carpet_rehearsal_dst` را تأیید کرد (دستور داده شد).
+
+---
+
 **Restore از فضای ابری تأیید شد (2026-12-23، خروجی VPS و لپ‌تاپ مالک):** Backup خودکار شبانه `20261223T024057Z-33a83d16` از ParsPack و Google Drive دانلود شد؛ SHA-256 درست و دو نسخه یکسان بودند.
 
 - رمزگشایی با کلید خصوصی مالک (`…311CE830`) و Restore در MongoDB 8.0.4 جدا: ۲۱۶۷ سند، صفر خطا.

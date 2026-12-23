@@ -337,6 +337,14 @@ def cmd_images(args):
     return EXIT_OK if res["status"] == "SUCCESS" else EXIT_PARTIAL
 
 
+def cmd_config_seal(args):
+    cfg, _ = load_config(args)  # runs as root in its own unit without network; see configarchive.seal
+    if cfg["BACKUP_CONFIG_ENABLED"] != "1":
+        raise BackupError("BACKUP_CONFIG_ENABLED is not 1")
+    print(json.dumps({"sealed_files": configarchive.seal(cfg, args.out, args.public_key)}))
+    return EXIT_OK
+
+
 def cmd_images_restore(args):
     cfg, environ = load_config(args)
     refuse_root()
@@ -492,6 +500,8 @@ def main(argv=None):
     s = sub.add_parser("retry"); s.set_defaults(fn=cmd_retry)
     s = sub.add_parser("verify"); s.add_argument("--backup-id"); s.add_argument("--remote", action="store_true"); s.set_defaults(fn=cmd_verify)
     s = sub.add_parser("images"); s.set_defaults(fn=cmd_images)
+    s = sub.add_parser("config-seal"); s.add_argument("--out", required=True); s.add_argument("--public-key", required=True)
+    s.set_defaults(fn=cmd_config_seal)
     s = sub.add_parser("images-restore"); s.add_argument("--from", dest="source", choices=("parspack", "gdrive"), required=True)
     s.add_argument("--target", required=True); s.set_defaults(fn=cmd_images_restore)
     s = sub.add_parser("config"); s.add_argument("--backup-id"); s.set_defaults(fn=cmd_config)
