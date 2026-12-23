@@ -72,7 +72,7 @@ const settingsSections = [
     href: "/dashboard/settings/provinces-cities",
     icon: MapPin,
     title: "استان‌ها و شهرها",
-    description: "Import از Excel — منبع Dropdown آدرس در فرم‌های مختلف",
+    description: "افزودن، ویرایش و غیرفعال‌کردن شهرها و Import از Excel",
   },
   {
     href: "/dashboard/settings/banks",

@@ -6,7 +6,7 @@ export default function ProvincesCitiesPage() {
       <div>
         <h1 className="text-lg font-semibold text-foreground">استان‌ها و شهرها</h1>
         <p className="mt-1 text-sm text-muted">
-          Import اطلاعات استان/شهر از Excel — منبع Dropdown استان/شهر در فرم‌های آدرس
+          استان‌ها ثابت هستند؛ شهرها را اضافه، ویرایش یا غیرفعال کنید. این فهرست در فرم‌های آدرس نمایش داده می‌شود.
         </p>
       </div>
       <ProvincesCitiesManager />
