@@ -12,6 +12,23 @@ ok() { PASS=$((PASS+1)); ROWS+=("PASS  $1"); }; bad() { FAIL=$((FAIL+1)); ROWS+=
 chk() { local n="$1"; shift; local o; if o="$("$@" 2>&1)"; then ok "$n"; else bad "$n" "$(echo "$o" | tail -3 | tr '\n' ' ')"; fi; }
 DOM=saghatchi.ir
 
+# The CI runner itself sometimes holds a port for a moment. Show the holder, never kill it.
+port_holders() { sudo -n ss -Hltnp 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true; }
+wait_ports_free() { local i; for i in $(seq "${1:-60}"); do [ -z "$(port_holders)" ] && return 0; sleep 1; done; return 1; }
+nginx_up() {
+  local try out=""
+  for try in 1 2 3; do
+    wait_ports_free "${PORT_WAIT:-60}" || echo "ports 80/443 still in use before try $try: $(port_holders | tr -s ' ' | tr '\n' ';')" >&2
+    out="$("${DC[@]}" up -d nginx 2>&1)" && return 0
+    echo "try $try failed: $(echo "$out" | tail -1)" >&2
+    echo "holders of 80/443 now: $(port_holders | tr -s ' ' | tr '\n' ';')" >&2
+    "${DC[@]}" rm -sf nginx >/dev/null 2>&1
+    grep -q "address already in use" <<<"$out" || return 1 # any other error is real: no retry
+    sleep 5
+  done
+  return 1
+}
+
 # the app service has env_file /opt/storefront/.env.production; compose needs the file to exist (CI runner only)
 [ -f /opt/storefront/.env.production ] || { sudo mkdir -p /opt/storefront && sudo touch /opt/storefront/.env.production; }
 mkdir -p "$T"/{nginx/conf.d,letsencrypt/live/$DOM,letsencrypt-lib,letsencrypt-logs,acme-webroot/.well-known/acme-challenge}
@@ -48,7 +65,7 @@ for mode in bootstrap production; do
     -v "$T/nginx/conf.d:/etc/nginx/conf.d:ro" -v "$T/letsencrypt:/etc/letsencrypt:ro" -v "$T/acme-webroot:/var/www/certbot:ro" "$NG" nginx -t
 done
 
-chk "08b compose up -d nginx" "${DC[@]}" up -d nginx
+chk "08b compose up -d nginx" nginx_up
 docker run -d --name ${P}-app --network ${P}_default --network-alias app -v "$T/stub.py:/stub.py:ro" python:3.12-alpine python /stub.py >/dev/null
 for _ in $(seq 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' storefront-nginx 2>/dev/null)" = healthy ] && break; sleep 1; done
 chk "09 nginx container becomes healthy" test "$(docker inspect -f '{{.State.Health.Status}}' storefront-nginx)" = healthy
