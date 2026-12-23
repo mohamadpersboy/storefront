@@ -26,6 +26,19 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**آخرین کار: مدیریت شهرها در `/dashboard/settings/provinces-cities` (افزودن، ویرایش، غیرفعال، حذف) و Import گروهی (Dec 2026).**
+
+- **استان ثابت است** (فقط خواندنی، بدون API افزودن/حذف). سطح مدیریت «شهر» است، نه «شهرستان».
+- **`City` دو فیلد جدید گرفت:** `source` (`import`|`manual`، سند قدیمی = `import`) و `nameLocked`. Migration لازم نیست.
+- **منطق در `src/lib/locations/manage-cities.ts`:** کد شهر دستی خودکار `C-0001` (Counter با کلید `city-manual-code`)؛ نام تکراری در یک استان با `cityNameKey` رد می‌شود (فاصله/نیم‌فاصله/حروف عربی/همزه بی‌اثر). تغییر نام، `Address.city` همان استان را در همان Transaction به‌روز می‌کند؛ `Order` (Snapshot) هرگز. حذف فقط برای شهر دستیِ بدون آدرس و سفارش؛ بقیه فقط غیرفعال.
+- **Import:** `bulkWrite` داخل `runInTransaction` (قبلاً یک درخواست به ازای هر شهر). تصمیم‌ها در تابع خالص `plan-city-writes.ts`: وضعیت فعال/غیرفعال و نامِ دستی حفظ می‌شود؛ شهر دستیِ هم‌نام، کد رسمی فایل را می‌گیرد و تکراری نمی‌شود.
+- **API:** `GET /provinces/manage`، `GET /cities/manage?province=` (`LOCATIONS_READ`)؛ `POST /cities`، `PATCH|DELETE /cities/[id]` (`LOCATIONS_MANAGE`، با Activity Log).
+- **UI:** `provinces-cities-manager.tsx` (آکاردئون)، `province-cities-panel.tsx`، `locations-import-card.tsx`.
+- **تست:** Lint ✅ Typecheck ✅ `npm test` ✅ (۹۷۶) Build ✅؛ `test:integration` ✅ (۳۸) روی Mongo 9 محلی با Replica Set؛ صفحه در Chrome با فایل واقعی (۳۱ استان، ۱۴۵۹ شهر، حدود ۱ ثانیه محلی) تست شد. **NOT VERIFIED:** Import و ویرایش روی دیتابیس Production.
+- **Branch:** از `main` در `docker-migration` ادغام شد (2026-12-23)؛ اینجا Import فقط `.xlsx` می‌پذیرد (`exceljs`). بعد از ادغام: Unit ۱۱۸۱، Integration ۵۸ و Build سبز. اجرا روی VPS NOT VERIFIED.
+
+---
+
 **مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): کد آماده؛ روی VPS Deploy نشده.**
 
 - F1 معماری A: `read_only` + `tmpfs` روی `/tmp` و `route-cache` (256m) + Volume کش تصاویر. F2: `1536m` بدون Swap، ۳ CPU، ۵۱۲ PID.
@@ -2193,8 +2206,8 @@ ESLint ✅، Vitest (۴۸۹) ✅، Build ✅.
     Validate می‌کند، تشخیص Duplicate کد می‌دهد و شماره سطر واقعی Excel
     را گزارش می‌کند؛ کاملاً قابل Unit Test (۶ تست).
   - `parse-excel.ts` — فقط I/O (خواندن Buffer با کتابخانه `exceljs`؛ فقط `.xlsx`).
-  - `import-provinces-cities.ts` — Upsert در Mongo؛ ابتدا با
-    `session.withTransaction` تلاش می‌کند (روی Atlas/Replica Set کار
+  - `import-provinces-cities.ts` — `bulkWrite` در Mongo؛ ابتدا با
+    `runInTransaction` تلاش می‌کند (روی Atlas/Replica Set کار
     می‌کند)، و اگر Deployment از Transaction پشتیبانی نکند (مثلاً
     Mongo Standalone محلی)، به‌صورت Best-effort غیر-Transactional
     Fallback می‌کند و این را در پاسخ API (`transactional: false`)

@@ -1,6 +1,8 @@
-import mongoose, { type Types } from "mongoose";
+import { Types, type ClientSession } from "mongoose";
 import { Province } from "@/models/Province";
 import { City } from "@/models/City";
+import { runInTransaction } from "@/lib/db/transaction";
+import { planCityWrites } from "./plan-city-writes";
 import type { ValidatedImportData } from "./validate-province-city-rows";
 
 export interface ImportSummary {
@@ -9,63 +11,85 @@ export interface ImportSummary {
   transactional: boolean;
 }
 
-async function upsertAll(data: ValidatedImportData, session?: mongoose.ClientSession) {
-  const provinceIdByCode = new Map<string, Types.ObjectId>();
+async function upsertAll(data: ValidatedImportData, session: ClientSession | null) {
+  const options = { session: session ?? undefined };
 
-  for (const [code, name] of data.provinces) {
-    const doc = await Province.findOneAndUpdate(
-      { code },
-      { $set: { name }, $setOnInsert: { code } },
-      { upsert: true, returnDocument: "after", session },
+  await Province.bulkWrite(
+    [...data.provinces].map(([code, name]) => ({
+      updateOne: { filter: { code }, update: { $set: { name } }, upsert: true },
+    })),
+    options,
+  );
+
+  const provinces = await Province.find({ code: { $in: [...data.provinces.keys()] } })
+    .select("code")
+    .session(session)
+    .lean();
+  const provinceIdByCode = new Map(provinces.map((p) => [p.code, String(p._id)]));
+
+  const existing = await City.find()
+    .select("code name province source nameLocked")
+    .session(session)
+    .lean();
+
+  const writes = planCityWrites(
+    [...data.cities].flatMap(([code, { name, provinceCode }]) => {
+      const provinceId = provinceIdByCode.get(provinceCode);
+      return provinceId ? [{ code, name, provinceId }] : [];
+    }),
+    existing.map((c) => ({
+      id: String(c._id),
+      code: c.code,
+      name: c.name,
+      provinceId: String(c.province),
+      isManual: c.source === "manual",
+      nameLocked: Boolean(c.nameLocked),
+    })),
+  );
+
+  if (writes.length > 0) {
+    await City.bulkWrite(
+      writes.map((w) =>
+        w.kind === "insert"
+          ? {
+              updateOne: {
+                filter: { code: w.code },
+                update: { $set: { name: w.name, province: new Types.ObjectId(w.provinceId) } },
+                upsert: true,
+              },
+            }
+          : {
+              updateOne: {
+                filter: { _id: new Types.ObjectId(w.id) },
+                update: {
+                  $set: {
+                    code: w.code,
+                    province: new Types.ObjectId(w.provinceId),
+                    source: "import" as const,
+                    ...(w.name === null ? {} : { name: w.name }),
+                  },
+                },
+              },
+            },
+      ),
+      options,
     );
-    provinceIdByCode.set(code, doc._id);
   }
 
-  for (const [code, { name, provinceCode }] of data.cities) {
-    const provinceId = provinceIdByCode.get(provinceCode);
-    if (!provinceId) continue; // نباید رخ دهد؛ validate-province-city-rows این حالت را رد می‌کند
-    await City.findOneAndUpdate(
-      { code },
-      { $set: { name, province: provinceId }, $setOnInsert: { code } },
-      { upsert: true, returnDocument: "after", session },
-    );
-  }
-
-  return {
-    provincesUpserted: data.provinces.size,
-    citiesUpserted: data.cities.size,
-  };
+  return { provincesUpserted: data.provinces.size, citiesUpserted: writes.length };
 }
 
 /**
- * استان‌ها و شهرهای Validate‌شده را در MongoDB Upsert می‌کند.
- *
- * طبق درخواست سند («در صورت امکان Import را به‌صورت Transactional انجام
- * دهد») ابتدا تلاش می‌شود با یک Session/Transaction واقعی اجرا شود
- * (روی MongoDB Atlas که یک Replica Set است، همیشه کار می‌کند). اگر
- * Deployment از Transaction پشتیبانی نکند (مثلاً یک MongoDB standalone
- * محلی در توسعه)، به‌صورت Best-effort و غیر-Transactional دوباره اجرا
- * می‌شود تا کار در محیط توسعه هم متوقف نشود؛ در پاسخ API این حالت با
- * `transactional: false` مشخص می‌شود.
+ * استان‌ها و شهرهای Validate‌شده را با `bulkWrite` ثبت می‌کند (کل کشور در
+ * چند درخواست، نه یک درخواست به ازای هر شهر). روی Atlas/Replica Set همه یا
+ * هیچ است؛ روی Mongo Standalone محلی بدون Transaction اجرا می‌شود و پاسخ
+ * API این را با `transactional: false` نشان می‌دهد.
  */
 export async function importProvincesAndCities(
   data: ValidatedImportData,
 ): Promise<ImportSummary> {
-  const session = await mongoose.startSession();
-  try {
-    let result: { provincesUpserted: number; citiesUpserted: number } | undefined;
-    await session.withTransaction(async () => {
-      result = await upsertAll(data, session);
-    });
-    return { ...result!, transactional: true };
-  } catch (error) {
-    console.warn(
-      "Transactional import failed (deployment may not support transactions); falling back to non-transactional import:",
-      error,
-    );
-    const result = await upsertAll(data);
-    return { ...result, transactional: false };
-  } finally {
-    await session.endSession();
-  }
+  return runInTransaction(async (session) => ({
+    ...(await upsertAll(data, session)),
+    transactional: session !== null,
+  }));
 }

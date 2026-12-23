@@ -58,6 +58,11 @@ Payments، Coupons، Amazing Offers Dashboard) به کد منبع مراجعه �
 | GET | `/api/v1/provinces` | عمومی |
 | GET | `/api/v1/cities?province={provinceId}` | عمومی |
 | POST | `/api/v1/provinces/import` | `LOCATIONS_MANAGE` (multipart Excel، فقط `.xlsx`؛ `.xls` پشتیبانی نمی‌شود) |
+| GET | `/api/v1/provinces/manage` | `LOCATIONS_READ` (با تعداد شهر فعال/غیرفعال) |
+| GET | `/api/v1/cities/manage?province={provinceId}` | `LOCATIONS_READ` (شامل غیرفعال‌ها) |
+| POST | `/api/v1/cities` | `LOCATIONS_MANAGE` — `{ provinceId, name }` |
+| PATCH | `/api/v1/cities/{id}` | `LOCATIONS_MANAGE` — `{ name?, isActive? }` |
+| DELETE | `/api/v1/cities/{id}` | `LOCATIONS_MANAGE` — فقط شهر دستیِ بدون استفاده، وگرنه 409 |
 
 `GET /provinces` پاسخ:
 ```json

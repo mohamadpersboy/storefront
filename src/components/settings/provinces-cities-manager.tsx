@@ -1,160 +1,131 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { useEffect, useState, useTransition } from "react";
+import { ChevronDown, MapPin } from "lucide-react";
+import { Card, CardHeader } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LocationsImportCard } from "@/components/settings/locations-import-card";
+import { ProvinceCitiesPanel } from "@/components/settings/province-cities-panel";
+import { cn } from "@/lib/utils/cn";
 
-interface Province {
+interface ProvinceSummary {
   id: string;
   name: string;
   code: string;
+  activeCities: number;
+  inactiveCities: number;
 }
 
-interface RejectedRow {
-  row: number;
-  message: string;
-}
-
-interface ImportResult {
-  provincesUpserted: number;
-  citiesUpserted: number;
-  transactional: boolean;
-  rejectedRows: RejectedRow[];
-}
-
+/**
+ * استان‌ها ثابت و فقط خواندنی هستند؛ با باز کردن هر استان، شهرهایش
+ * افزودن/ویرایش/غیرفعال/حذف می‌شوند.
+ */
 export function ProvincesCitiesManager() {
-  const [provinces, setProvinces] = useState<Province[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadError, setUploadError] = useState<string | null>(null);
-  const [result, setResult] = useState<ImportResult | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [provinces, setProvinces] = useState<ProvinceSummary[] | null>(null);
+  const [error, setError] = useState(false);
+  const [reloadToken, setReloadToken] = useState(0);
+  // بعد از Import، پنل باز هم باید شهرهایش را دوباره بگیرد.
+  const [importToken, setImportToken] = useState(0);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [, startTransition] = useTransition();
 
-  function loadProvinces() {
-    fetch("/api/v1/provinces")
-      .then((res) => res.json())
-      .then((body) => {
-        if (body.success) setProvinces(body.data);
-        else setLoadError(body.message ?? "خطا در دریافت فهرست استان‌ها");
-      })
-      .catch(() => setLoadError("ارتباط با سرور برقرار نشد"));
-  }
-
-  useEffect(loadProvinces, []);
-
-  async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setUploading(true);
-    setUploadError(null);
-    setResult(null);
-
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch("/api/v1/provinces/import", {
-        method: "POST",
-        body: formData,
-      });
-      const body = await res.json();
-      if (!res.ok || !body.success) {
-        setUploadError(body.message ?? "خطا در Import فایل");
-        if (body.errors?.rows) {
-          setResult({
-            provincesUpserted: 0,
-            citiesUpserted: 0,
-            transactional: false,
-            rejectedRows: body.errors.rows.map((m: string, i: number) => ({ row: i, message: m })),
-          });
-        }
-        return;
+  useEffect(() => {
+    let cancelled = false;
+    startTransition(async () => {
+      try {
+        const res = await fetch("/api/v1/provinces/manage");
+        const body = await res.json();
+        if (!res.ok || !body.success) throw new Error(body.message);
+        if (cancelled) return;
+        setProvinces(body.data);
+        setError(false);
+      } catch {
+        if (!cancelled) setError(true);
       }
-      setResult(body.data);
-      loadProvinces();
-    } catch {
-      setUploadError("ارتباط با سرور برقرار نشد");
-    } finally {
-      setUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadToken]);
+
+  const reload = () => setReloadToken((t) => t + 1);
 
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader
-          title="Import از فایل Excel"
-          description='ستون‌های لازم: "Province", "Province Code", "City", "City Code"'
+          title="استان‌ها و شهرها"
+          description="برای مدیریت شهرها، استان را باز کنید. شهر غیرفعال در فرم آدرس مشتری دیده نمی‌شود."
         />
-        <CardContent className="flex flex-col gap-3">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".xlsx"
-            onChange={handleFileChange}
-            disabled={uploading}
-            className="text-sm text-foreground file:me-3 file:rounded-[var(--radius-md)] file:border-0 file:bg-primary-soft file:px-3 file:py-2 file:text-sm file:text-primary"
+        {error ? (
+          <ErrorState onRetry={reload} />
+        ) : !provinces ? (
+          <div className="flex flex-col gap-3 p-5">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-10 w-full" />
+            ))}
+          </div>
+        ) : provinces.length === 0 ? (
+          <EmptyState
+            icon={MapPin}
+            title="هنوز هیچ استانی ثبت نشده"
+            description="فایل Excel استان‌ها و شهرها را از کارت پایین همین صفحه Import کنید."
           />
-          {uploading ? <p className="text-sm text-muted">در حال Import...</p> : null}
-          {uploadError ? <p className="text-sm text-danger">{uploadError}</p> : null}
-          {result ? (
-            <div className="flex flex-col gap-2 rounded-[var(--radius-md)] bg-surface-subtle p-3 text-sm">
-              <p className="text-foreground">
-                {result.provincesUpserted} استان و {result.citiesUpserted} شهر ثبت/به‌روزرسانی شد
-                {result.transactional ? "" : " (به‌صورت غیر-Transactional)"}
-              </p>
-              {result.rejectedRows.length > 0 ? (
-                <div className="flex flex-col gap-1">
-                  <p className="text-xs font-medium text-danger">
-                    {result.rejectedRows.length} سطر رد شد:
-                  </p>
-                  <ul className="flex flex-col gap-0.5 text-xs text-muted">
-                    {result.rejectedRows.slice(0, 20).map((r, i) => (
-                      <li key={i}>
-                        {r.message}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader title="استان‌های ثبت‌شده" description={provinces ? `${provinces.length} استان` : undefined} />
-        <CardContent>
-          {loadError ? <p className="text-sm text-danger">{loadError}</p> : null}
-          {!provinces && !loadError ? (
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-            </div>
-          ) : null}
-          {provinces && provinces.length === 0 ? (
-            <p className="text-sm text-muted">هنوز هیچ استانی Import نشده است.</p>
-          ) : null}
-          {provinces && provinces.length > 0 ? (
-            <ul className="divide-y divide-border">
-              {provinces.map((p) => (
-                <li key={p.id} className="flex items-center justify-between py-2 text-sm">
-                  <span className="text-foreground">{p.name}</span>
-                  <span dir="ltr" className="text-xs text-muted">{p.code}</span>
+        ) : (
+          <ul className="divide-y divide-border">
+            {provinces.map((province) => {
+              const open = openId === province.id;
+              const panelId = `province-panel-${province.id}`;
+              return (
+                <li key={province.id}>
+                  <button
+                    type="button"
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    onClick={() => setOpenId(open ? null : province.id)}
+                    className="flex min-h-12 w-full items-center gap-3 px-5 py-3 text-start hover:bg-surface-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  >
+                    <span className="flex-1 text-sm font-medium text-foreground">
+                      {province.name}
+                    </span>
+                    <span className="text-xs text-muted">
+                      {province.activeCities.toLocaleString("fa-IR")} شهر فعال
+                      {province.inactiveCities > 0
+                        ? `، ${province.inactiveCities.toLocaleString("fa-IR")} غیرفعال`
+                        : ""}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 shrink-0 text-muted transition-transform",
+                        open && "rotate-180",
+                      )}
+                    />
+                  </button>
+                  {open ? (
+                    <div id={panelId} className="border-t border-border bg-surface-subtle p-4">
+                      <ProvinceCitiesPanel
+                        key={importToken}
+                        provinceId={province.id}
+                        provinceName={province.name}
+                        onChanged={reload}
+                      />
+                    </div>
+                  ) : null}
                 </li>
-              ))}
-            </ul>
-          ) : null}
-        </CardContent>
+              );
+            })}
+          </ul>
+        )}
       </Card>
 
-      <div className="flex justify-end">
-        <Button type="button" variant="secondary" onClick={loadProvinces}>
-          بروزرسانی فهرست
-        </Button>
-      </div>
+      <LocationsImportCard
+        onImported={() => {
+          reload();
+          setImportToken((t) => t + 1);
+        }}
+      />
     </div>
   );
 }
