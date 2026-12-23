@@ -16,6 +16,14 @@ server {
   root @MEDIA_ROOT@;
   disable_symlinks on;
 
+  # Written by scripts/vps/monitor.sh; missing (404) means that a check fails.
+  location = /status {
+    limit_except GET { deny all; }
+    default_type text/plain;
+    include /etc/nginx/snippets/security-headers.conf;
+    add_header Cache-Control "no-store";
+    alias /etc/nginx/conf.d/status/ok;
+  }
   # Only <folder>/<uuid>.webp is public. tmp/ and trash/ are outside this root.
   location ~ "^/[a-z0-9-]+/[a-f0-9-]+\.webp$" {
     limit_except GET { deny all; }

@@ -126,6 +126,18 @@ class ImageTests(Base):
         self.assertIn("IMAGE_DB_NAME", r.stderr)
         self.assertEqual(open(state_file).read(), before)  # no tombstones for the whole archive
 
+    def health(self):
+        return json.load(open(os.path.join(self.base, "state", "staging-health.json")))["problems"]
+
+    def test_06c_health_file_reports_only_current_problems(self):
+        self.assertEqual(self.ctl("run", **IMG).returncode, 0)
+        self.assertEqual(self.health(), [])
+        self.flag("dump-fail"); self.ctl("run", **IMG); self.unflag("dump-fail")
+        os.unlink(os.path.join(self.bin, "images", KEYS[0].replace("/", "_")))
+        self.flag("image-keys.json", json.dumps(KEYS + ["shop/dddd4444-0000.webp"]) + "\n")
+        self.ctl("run", **IMG)
+        self.assertEqual(self.health(), ["backup-images"])
+
     def test_07_only_https_downloads_without_redirects_and_credentials_not_in_url(self):
         self.run_images()
         src = open(images.__file__).read()

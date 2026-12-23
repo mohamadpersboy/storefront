@@ -26,6 +26,9 @@ c="$(code "$U/products/0000.webp")"; [[ "$c" = 403 || "$c" = 404 ]] && echo "PAS
 check "other paths are 404" "$(code "$U/secret")" 404
 check "PUT is refused" "$(code -X PUT "$U/$KEY")" 403
 curl -skI --resolve "$D:18443:127.0.0.1" "$U/$KEY" | grep -qi 'immutable' && echo "PASS immutable cache header"
+check "status is 404 while a check fails" "$(code "$U/status")" 404
+mkdir "$T/conf.d/status"; echo OK > "$T/conf.d/status/ok"; chmod -R a+rX "$T/conf.d"
+check "status is 200 when all is good" "$(code "$U/status")" 200
 rm "$T/conf.d/media.conf"
 "$ROOT/scripts/vps/nginx-render.sh" production "$T/conf.d" >/dev/null
 [ ! -e "$T/conf.d/media.conf" ] && echo "PASS no media config without MEDIA_DOMAIN"

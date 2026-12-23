@@ -26,7 +26,16 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
-**Backup رمزشده فایل‌های تنظیمات (2026-12-23): کد و تست آماده؛ روی VPS نصب نشده.**
+**هشدار بیرون از سرور (2026-12-23): کد و تست آماده؛ روی VPS نصب نشده.**
+
+- `monitor.sh` هر دقیقه همه بررسی‌ها و سلامت Backup را می‌بیند. تا وقتی همه سالم‌اند، `https://media.saghatchi.ir/status` جواب `200` می‌دهد؛ بعد از دو شکست پشت سر هم `404`. UptimeRobot این آدرس را پایش می‌کند. پیامک استفاده نمی‌شود.
+- سلامت Backup را `backupctl watch` هر ساعت در `state/production-health.json` می‌نویسد (Backup قدیمی، ناموفق یا ناقص، و Backup تصاویر).
+- محدودیت: اگر خود Timer مانیتور متوقف شود، فایل وضعیت قدیمی می‌ماند.
+- **باز:** Cronهای سایت (`install-cron.sh`) روی VPS نصب نیستند؛ پیش از Cutover لازم است.
+
+---
+
+**Backup رمزشده فایل‌های تنظیمات (2026-12-23): روی VPS نصب و تأیید شد** (Backup `20261223T074819Z-e8733454`، هر دو مقصد `VERIFIED`، ۳۶ فایل). دیتابیس‌های `carpet_rehearsal_*` حذف شدند. باز کردن بسته با کلید خصوصی NOT VERIFIED است.
 
 - سرویس `storefront-backup-config-seal-production` (Root محدود، بدون شبکه) فهرست بسته فایل‌ها را رمز می‌کند. سرویس Backup متصل به شبکه فقط بسته رمزشده را از `BACKUP_CONFIG_SEALED_DIR` می‌گیرد.
 - فهرست فایل‌ها: `scripts/backup/bk/configarchive.py`؛ هر محیط فقط Secretهای خودش را دارد. `rclone.conf` و کلید خصوصی TLS/GPG عمداً داخل بسته نیستند.

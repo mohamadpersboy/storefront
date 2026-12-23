@@ -48,6 +48,16 @@ run; chk "12 after recovery: nothing more" bash -c "[ \$(grep -c . $T/hooks) = 2
 export ALERT_REPEAT_S=0 FAKE_CURL_FAIL="/api/ready"; : > "$T/hooks"; run; run; run
 chk "13 repeat interval is honoured when set (0 s -> repeats)" bash -c "[ \$(grep -c '^monitor-alert' $T/hooks) -ge 2 ]"
 unset ALERT_REPEAT_S FAKE_CURL_FAIL; run
+# backup health and the public status file
+mkdir -p "$T/nginx/conf.d"; H="$T/health.json"; export BACKUP_HEALTH_FILE="$H"
+health() { printf '{"at_utc": "%s", "problems": [%s]}' "$(date -u -d "$1" +%FT%TZ)" "$2" > "$H"; }
+health now ''; run; chk "21 good backup -> status file exists" test -s "$T/nginx/conf.d/status/ok"
+health now '"backup-missing"'; run; chk "22 one failure -> status file stays" test -s "$T/nginx/conf.d/status/ok"
+run; chk "23 second failure -> status file is gone" test ! -e "$T/nginx/conf.d/status/ok"
+health now ''; run; chk "24 recovery -> status file is back" test -s "$T/nginx/conf.d/status/ok"
+health '5 hours ago' ''; chk "25 --once: stale backup check is detected" bash -c '! bash scripts/vps/monitor.sh --once'
+rm "$H"; chk "26 --once: missing backup health is detected" bash -c '! bash scripts/vps/monitor.sh --once'
+unset BACKUP_HEALTH_FILE; run
 # production-mode checks: certificate expiry
 mkdir -p "$T/letsencrypt/live/test.example"
 openssl req -x509 -newkey rsa:2048 -nodes -days 3 -subj "/CN=test.example" -keyout "$T/k.pem" -out "$T/letsencrypt/live/test.example/fullchain.pem" 2>/dev/null

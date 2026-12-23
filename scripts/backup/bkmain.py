@@ -4,6 +4,7 @@ import argparse
 import fcntl
 import json
 import os
+import re
 import shutil
 import stat
 import sys
@@ -167,9 +168,12 @@ def evaluate_alerts(cfg, paths):
     problems = []
     now = utc_now()
     ok_age = doc["latest_success_age_hours"]
+    good = max((r["backup_id"] for r in state.list_records(paths) if r["status"] == "SUCCESS"), default="")
     if ok_age is None or ok_age > int(cfg["BACKUP_ALERT_MISSING_HOURS"]):
         problems.append(("backup-missing", "latest", "no SUCCESS backup newer than %sh" % cfg["BACKUP_ALERT_MISSING_HOURS"]))
     for r in state.list_records(paths):
+        if r["backup_id"] < good:
+            continue  # a newer complete backup exists; an old failure is not a current problem
         if r["status"] in ("PARTIAL", "PENDING"):
             age_m = (now - parse_iso(r["created_at_utc"])).total_seconds() / 60
             if age_m > int(cfg["BACKUP_ALERT_PARTIAL_MINUTES"]):
@@ -180,15 +184,24 @@ def evaluate_alerts(cfg, paths):
     if sum(1 for x in q if x["state"] == "ACTIVE") >= int(cfg["BACKUP_QUEUE_MAX_ENTRIES"]) * 0.8:
         problems.append(("backup-queue", "size", "retry queue is nearly full"))
     for x in q:
-        if x["state"] == "EXHAUSTED":
+        if x["state"] == "EXHAUSTED" and x["backup_id"] > good:
             problems.append(("backup-upload-failed", "%s:%s" % (x["backup_id"], x["destination"]), "retries exhausted"))
     if doc["free_kb"] is not None:
         st = os.statvfs(cfg["BACKUP_BASE_DIR"])
         used = 100 - int(st.f_bavail * 100 / max(1, st.f_blocks))
         if doc["free_kb"] < int(cfg["BACKUP_WARN_FREE_KB"]) or used >= int(cfg["BACKUP_ALERT_DISK_PERCENT"]):
             problems.append(("backup-disk", "base", "disk used %d%%, free %d KB" % (used, doc["free_kb"])))
+    if cfg["BACKUP_IMAGES_ENABLED"] == "1":
+        last = (util.read_json(os.path.join(paths.images_dir, "state.json"), {}) or {}).get("last_run")
+        if last:  # no run yet = the shop never had an image
+            age_h = (now - parse_iso("%s-%s-%sT%s:%s:%sZ" % re.match(r"(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z", last["run_id"]).groups())).total_seconds() / 3600
+            if last["status"] != "SUCCESS" or age_h > int(cfg["BACKUP_ALERT_MISSING_HOURS"]):
+                problems.append(("backup-images", "latest", "last image backup is %s, %d h old" % (last["status"], age_h)))
     for kind, topic, msg in problems:
         alert.send(cfg, paths, kind, topic, msg)
+    # Read by scripts/vps/monitor.sh. Fixed kinds only: no path, key or error text.
+    util.write_json_atomic(os.path.join(paths.base, "state", paths.env + "-health.json"),
+                           {"at_utc": utc_now_iso(), "problems": sorted({k for k, _, _ in problems})})
     if not any(k == "backup-missing" for k, _, _ in problems):
         alert.clear(paths, "backup-missing", "latest")
     return problems

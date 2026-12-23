@@ -50,6 +50,15 @@ pct="$(df --output=pcent / 2>/dev/null | tail -1 | tr -dc 0-9)"
 if [ -n "$pct" ] && [ "$pct" -lt "$DISK_MAX" ]; then res disk ok "${pct}% used"; else res disk fail "${pct:-?}% used (limit ${DISK_MAX}%)"; fi
 mem_kb="$(awk '/^MemAvailable:/{print $2}' "${MEMINFO:-/proc/meminfo}" 2>/dev/null)"
 if [ -n "$mem_kb" ] && [ $((mem_kb / 1024)) -ge "$MEM_MIN_MB" ]; then res ram ok "$((mem_kb / 1024)) MiB available"; else res ram fail "$((${mem_kb:-0} / 1024)) MiB available (min ${MEM_MIN_MB})"; fi
+# Backup state is written every hour by backupctl (watch). Checked only where the production backup is installed.
+BK="${BACKUP_HEALTH_FILE:-$BASE/backups-production/state/production-health.json}"
+if [ -d "$BASE/backups-production" ] || [ -n "${BACKUP_HEALTH_FILE:-}" ]; then
+  bk="$(python3 -I -c 'import datetime as d,json,sys
+h=json.load(open(sys.argv[1])); a=d.datetime.strptime(h["at_utc"],"%Y-%m-%dT%H:%M:%SZ")
+old=(d.datetime.utcnow()-a).total_seconds()/3600
+print("ok" if not h["problems"] and old<4 else "problems: %s, last check %.1f h ago" % (",".join(h["problems"]) or "none",old))' "$BK" 2>/dev/null)" || bk="no backup health file"
+  if [ "$bk" = ok ]; then res backup ok "ok"; else res backup fail "$bk"; fi
+fi
 read -r _ l5 _ < "${LOADAVG:-/proc/loadavg}" 2>/dev/null || l5=0
 cores="$(nproc 2>/dev/null || echo 1)"
 if awk -v l="$l5" -v c="$cores" 'BEGIN{exit !(l <= c*1.5)}'; then res cpu ok "load5=$l5 cores=$cores"; else res cpu fail "load5=$l5 on $cores cores"; fi
@@ -58,7 +67,7 @@ if [ "$ONCE" = 1 ]; then
   rc=0; for r in "${RESULTS[@]}"; do IFS='|' read -r n s m <<<"$r"; printf '%-28s %-5s %s\n' "$n" "$s" "$m"; [ "$s" = ok ] || rc=1; done; exit $rc
 fi
 
-mkdir -p "$STATE"; now="$(date +%s)"
+mkdir -p "$STATE"; bad=0; now="$(date +%s)"
 fire() { # kind name msg
   logger -t storefront-monitor -p user.crit -- "$1 $2: $3" 2>/dev/null || true
   if [ -x "$HOOK" ]; then "$HOOK" "$1" "$2" "$3" || logger -t storefront-monitor -p user.err -- "alert hook failed ($2)" 2>/dev/null || true; fi
@@ -70,9 +79,15 @@ for r in "${RESULTS[@]}"; do
     [ "$last" != 0 ] && fire monitor-recovered "$n" "$m"
     rm -f "$f"
   else
-    fails=$((fails + 1))
+    fails=$((fails + 1)); [ "$fails" -lt "$FAILS_TO_ALERT" ] || bad=1
     if [ "$fails" -ge "$FAILS_TO_ALERT" ] && { [ "$last" = 0 ] || [ $((now - last)) -ge "$REPEAT_S" ]; }; then fire monitor-alert "$n" "$m"; last="$now"; fi
     echo "$fails $last" > "$f"
   fi
 done
+# Outside alert without SMS: nginx serves this file as https://<media domain>/status. UptimeRobot watches it.
+# It exists only while every check is good, so any problem becomes a 404. It says nothing about the reason.
+if [ -d "$BASE/nginx/conf.d" ]; then
+  if [ "$bad" = 0 ]; then mkdir -p "$BASE/nginx/conf.d/status" && echo OK > "$BASE/nginx/conf.d/status/ok" && chmod 0755 "$BASE/nginx/conf.d/status" && chmod 0644 "$BASE/nginx/conf.d/status/ok"
+  else rm -f "$BASE/nginx/conf.d/status/ok"; fi
+fi
 exit 0
