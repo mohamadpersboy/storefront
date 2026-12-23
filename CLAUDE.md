@@ -26,13 +26,23 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): کد آماده؛ روی VPS Deploy نشده.**
+
+- F1 معماری A: `read_only` + `tmpfs` روی `/tmp` و `route-cache` (256m) + Volume کش تصاویر. F2: `1536m` بدون Swap، ۳ CPU، ۵۱۲ PID.
+- کش ISR بعد از هر شروع Container خالی است؛ `monitor.sh` یک بار به ازای هر شروع، Warm-up می‌زند.
+- سقف کش تصاویر Next: `maximumDiskCacheSize` = 1 GB (فقط Build داکر).
+- Staging همان Mountها را دارد و باید با Image `staging-isr1-<sha>` اجرا شود. **ترتیب:** اول Staging، بعد سایت اصلی (Rollback خودکار `deploy.sh` همان Compose را استفاده می‌کند).
+- **تصمیم مالک:** شروع با زرین‌پال؛ سپهر بعد از رسیدن اطلاعات از بانک. Merchant واقعی در تنظیمات است (اعتبار آن NOT VERIFIED).
+
+---
+
 **هشدار بیرون از سرور (2026-12-23): روی VPS فعال و تأیید شد.** در آزمایش مالک، UptimeRobot هشدار Down (`404`) و Up را روی گوشی فرستاد.
 
 - `monitor.sh` هر دقیقه همه بررسی‌ها و سلامت Backup را می‌بیند. تا وقتی همه سالم‌اند، `https://media.saghatchi.ir/status` جواب `200` می‌دهد؛ بعد از دو شکست پشت سر هم `404`. UptimeRobot این آدرس را پایش می‌کند. پیامک استفاده نمی‌شود.
 - سلامت Backup را `backupctl watch` هر ساعت در `state/production-health.json` می‌نویسد (Backup قدیمی، ناموفق یا ناقص، و Backup تصاویر).
 - محدودیت: اگر خود Timer مانیتور متوقف شود، فایل وضعیت قدیمی می‌ماند.
 - مانیتور شکست Cronهای سایت و نبود اجرای موفق در ۲۶ ساعت را هم می‌بیند (`/var/lib/storefront/cron`).
-- **باز:** نصب Cronهای سایت (`ensure-secrets.sh` و `install-cron.sh`) روی VPS؛ دستور به مالک داده شد.
+- Cronهای سایت روی VPS نصب شدند؛ اجرای دستی هر دو Job موفق بود (2026-12-23).
 
 ---
 

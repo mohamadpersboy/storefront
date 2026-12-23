@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
   ...(disableIsrFlushToDisk ? { experimental: { isrFlushToDisk: false } } : {}),
   ...(enableIsrFlushToDisk ? { experimental: { isrFlushToDisk: true } } : {}),
   images: {
+    // VPS only: the optimizer cache shares one disk with MongoDB and the media files.
+    ...(isDockerBuild ? { maximumDiskCacheSize: 1024 ** 3 } : {}),
     remotePatterns: mediaHostname ? [{ protocol: "https", hostname: mediaHostname }] : [],
   },
   async headers() {

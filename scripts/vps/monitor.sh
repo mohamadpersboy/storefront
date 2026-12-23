@@ -93,6 +93,12 @@ for r in "${RESULTS[@]}"; do
     echo "$fails $last" > "$f"
   fi
 done
+# The ISR cache is empty after every container start (tmpfs). Warm the pages once per start, also after a crash or
+# reboot. A failed warm-up is tried again in the next run.
+started="$("$DOCKER" inspect -f '{{.State.StartedAt}}' storefront-app 2>/dev/null)"
+if [ -n "$started" ] && [ "$started" != "$(cat "$STATE/warmed-start" 2>/dev/null)" ] && [[ " ${RESULTS[*]} " == *"app-ready|ok|"* ]]; then
+  WARMUP_TRIES=1 timeout 25 "${WARMUP_BIN:-$(dirname "$0")/warmup.sh}" >/dev/null 2>&1 && printf '%s\n' "$started" > "$STATE/warmed-start"
+fi
 # Outside alert without SMS: nginx serves this file as https://<media domain>/status. UptimeRobot watches it.
 # It exists only while every check is good, so any problem becomes a 404. It says nothing about the reason.
 if [ -d "$BASE/nginx/conf.d" ]; then

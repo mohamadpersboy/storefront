@@ -35,7 +35,7 @@ docker run --rm -v ro1-smoke-images:/v --entrypoint chown --user 0:0 "$IMG" 1001
 docker run -d --name ro1-smoke --env-file /tmp/ro1.env -p 127.0.0.1:3102:3000 \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001 \
-  --tmpfs /app/.next/server/route-cache:rw,noexec,nosuid,size=32m,uid=1001,gid=1001,mode=0750 \
+  --tmpfs /app/.next/server/route-cache:rw,noexec,nosuid,size=256m,uid=1001,gid=1001,mode=0750 \
   -v ro1-smoke-images:/app/.next/cache/images \
   --cap-drop ALL --security-opt no-new-privileges:true "$IMG" >/dev/null
 

@@ -39,4 +39,10 @@ PY
 t "07 deploy/update scripts never remove volumes (down -v, volume rm/prune, system prune)" bash -c "! grep -nE 'down.*(-v|--volumes)|volume (rm|prune)|system prune|compose.* down' scripts/deploy.sh scripts/vps/update.sh"
 t "08 deploy.sh still starts only the app service (dependencies come from depends_on)" grep -q 'up -d app' scripts/deploy.sh
 t "09 Dockerfile unchanged by F3 (no images dir in the image)" bash -c "! grep -n 'cache/images' Dockerfile"
+t "10 app is read-only, has resource limits, and tmpfs only at /tmp and route-cache" py <<'PY'
+import yaml;a=yaml.safe_load(open("docker-compose.prod.yml"))["services"]["app"]
+assert a["read_only"] is True and [m.split(":")[0] for m in a["tmpfs"]]==["/tmp","/app/.next/server/route-cache"]
+assert all("uid=1001,gid=1001" in m and "noexec" in m and "size=" in m for m in a["tmpfs"])
+assert (a["mem_limit"],a["memswap_limit"],a["cpus"],a["pids_limit"])==("1536m","1536m","3.0",512)
+PY
 echo "PASS=$PASS FAIL=$FAIL"; [ "$FAIL" = 0 ]

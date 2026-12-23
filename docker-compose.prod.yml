@@ -70,6 +70,17 @@ services:
     volumes:
       - next_image_cache:/app/.next/cache/images
       - ${STOREFRONT_DIR:-/opt/storefront}/media:/srv/media
+    # F1: read-only root. ISR writes to route-cache, which is memory-backed: it is empty after every start, so
+    # update.sh and monitor.sh warm the pages. tmpfs counts toward mem_limit.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001
+      - /app/.next/server/route-cache:rw,noexec,nosuid,size=256m,uid=1001,gid=1001,mode=0750
+    # F2: one bad request must not starve MongoDB, nginx or the host.
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    cpus: "3.0"
+    pids_limit: 512
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

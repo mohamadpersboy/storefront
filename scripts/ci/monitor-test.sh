@@ -26,6 +26,7 @@ echo "$1|$2|$3" >> "$HOOK_LOG"
 D
 chmod +x "$T"/bin/* "$T/hook.sh"
 echo "MemAvailable: 4000000 kB" > "$T/meminfo"; echo "0.10 0.10 0.10 1/100 1" > "$T/loadavg"; : > "$T/edge.env"
+printf '#!/usr/bin/env bash\necho warm >> "%s/warm"; exit "${FAKE_WARM_RC:-0}"\n' "$T" > "$T/warm.sh"; chmod +x "$T/warm.sh"; export WARMUP_BIN="$T/warm.sh"
 export STOREFRONT_DIR="$T" FAKE_LOG="$T/log" HOOK_LOG="$T/hooks" DOCKER_BIN="$T/bin/docker" CURL_BIN="$T/bin/curl" EDGE_ENV="$T/edge.env" \
   STOREFRONT_ALERT_HOOK="$T/hook.sh" MONITOR_STATE_DIR="$T/state" MEMINFO="$T/meminfo" LOADAVG="$T/loadavg" DISK_MAX_PCT=101
 : > "$T/hooks"; : > "$T/log"
@@ -58,6 +59,9 @@ health now ''; run; chk "24 recovery -> status file is back" test -s "$T/nginx/c
 health '5 hours ago' ''; chk "25 --once: stale backup check is detected" bash -c '! bash scripts/vps/monitor.sh --once'
 rm "$H"; chk "26 --once: missing backup health is detected" bash -c '! bash scripts/vps/monitor.sh --once'
 unset BACKUP_HEALTH_FILE; run
+# warm-up once per container start
+rm -f "$T/warm" "$T/state/warmed-start"; FAKE_WARM_RC=1 run; run; run
+chk "31 warm-up: failed try is repeated, then once per start" bash -c "[ \$(grep -c . $T/warm) = 2 ]"
 # scheduled site jobs
 export CRON_STATE_DIR="$T/cron"; mkdir -p "$T/cron"; J="$T/cron/topup-reconcile"
 chk "27 --once: jobs that never ran are not checked" run --once

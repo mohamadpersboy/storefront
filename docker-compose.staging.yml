@@ -93,6 +93,9 @@ services:
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001
+      # Same as Production (architecture A). Use a staging-isr1-<sha> image.
+      - /app/.next/server/route-cache:rw,noexec,nosuid,size=256m,uid=1001,gid=1001,mode=0750
+      - /app/.next/cache/images:rw,noexec,nosuid,size=128m,uid=1001,gid=1001,mode=0750
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

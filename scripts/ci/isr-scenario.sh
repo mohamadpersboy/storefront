@@ -36,7 +36,13 @@ ENV
 
 set_about "ISR-MARKER-V1" && ok "seeded V1" || { bad "cannot seed DB"; exit 1; }
 docker rm -f isr-strict isr-control >/dev/null 2>&1
-docker run -d --name isr-strict  --network host --env-file /tmp/isr.env -e PORT=3000 "$IMG" >/dev/null
+# The strict app runs with the same hardening as docker-compose.prod.yml (read-only root, tmpfs, limits).
+docker run -d --name isr-strict  --network host --env-file /tmp/isr.env -e PORT=3000 \
+  --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m,uid=1001,gid=1001 \
+  --tmpfs /app/.next/server/route-cache:rw,noexec,nosuid,size=256m,uid=1001,gid=1001,mode=0750 \
+  --tmpfs /app/.next/cache/images:rw,noexec,nosuid,size=128m,uid=1001,gid=1001,mode=0750 \
+  --memory 1536m --memory-swap 1536m --cpus 3 --pids-limit 512 \
+  --cap-drop ALL --security-opt no-new-privileges:true "$IMG" >/dev/null
 docker run -d --name isr-control --network host --env-file /tmp/isr.env -e PORT=3001 -e ISR_STRICT=0 "$IMG" >/dev/null
 for p in 3000 3001; do
   for i in $(seq 1 40); do [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 http://127.0.0.1:$p/api/health)" = 200 ] && break; sleep 2; done
@@ -101,6 +107,8 @@ primary_up && ok "mongo PRIMARY again" || { bad "mongo did not come back"; docke
 set_about "ISR-MARKER-V2" && ok "updated content to V2"
 for p in 3000 3001; do wait_for $p ISR-MARKER-V2 200 && ok "C: port $p shows V2 (content replaced from DB)" || bad "C: port $p never showed V2"; done
 
+[ "$(docker exec isr-strict find /app/.next/server/route-cache -type f 2>/dev/null | wc -l)" -gt 0 ] && ok "read-only app: ISR files are written to the tmpfs" || bad "read-only app: no ISR file in route-cache"
+[ "$(docker logs isr-strict 2>&1 | grep -ciE 'EROFS|read-only file system|ENOSPC')" = 0 ] && ok "read-only app: no write errors in the log" || bad "read-only app: write errors in the log"
 echo "--- strict app log (tail):"; docker logs --tail 12 isr-strict 2>&1 | cut -c1-200
 docker rm -f isr-strict isr-control >/dev/null 2>&1
 exit $fail
