@@ -54,6 +54,7 @@ export function OrderForm() {
   const [latitude, setLatitude] = useState<number | undefined>(undefined);
   const [longitude, setLongitude] = useState<number | undefined>(undefined);
   const [showMapPicker, setShowMapPicker] = useState(false);
+  const [mapNotice, setMapNotice] = useState<string | null>(null);
 
   const [shippingCost, setShippingCost] = useState("0");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
@@ -297,10 +298,15 @@ export function OrderForm() {
                 setLongitude(result.longitude);
                 if (result.province) setProvince(result.province);
                 if (result.city) setCity(result.city);
+                else if (result.province && result.province !== province) setCity("");
                 if (result.addressLine) setAddressLine(result.addressLine);
+                setMapNotice(result.notice ?? null);
                 setShowMapPicker(false);
               }}
             />
+          ) : null}
+          {!showMapPicker && mapNotice ? (
+            <p role="status" className="text-xs text-amber-700">{mapNotice}</p>
           ) : null}
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

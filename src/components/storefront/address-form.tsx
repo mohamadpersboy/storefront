@@ -86,6 +86,7 @@ export function AddressForm({
   const router = useRouter();
   const [values, setValues] = useState<AddressFormValues>(initialValues ?? EMPTY_VALUES);
   const [showMapPicker, setShowMapPicker] = useState(false);
+  const [mapNotice, setMapNotice] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -170,9 +171,13 @@ export function AddressForm({
                 latitude: result.latitude,
                 longitude: result.longitude,
                 province: result.province || prev.province,
-                city: result.city || prev.city,
+                // استان جدید بدون شهر: شهر قبلی مال استان دیگری است.
+                city:
+                  result.city ||
+                  (result.province && result.province !== prev.province ? "" : prev.city),
                 addressLine: result.addressLine || prev.addressLine,
               }));
+              setMapNotice(result.notice ?? null);
               setShowMapPicker(false);
             }}
           />
@@ -181,6 +186,9 @@ export function AddressForm({
           <p dir="ltr" className="text-xs text-[var(--sf-ink)]/50">
             {values.latitude.toFixed(6)}, {values.longitude?.toFixed(6)}
           </p>
+        )}
+        {!showMapPicker && mapNotice && (
+          <p role="status" className="mt-2 text-xs text-amber-700">{mapNotice}</p>
         )}
       </div>
 

@@ -102,12 +102,11 @@ const envSchema = z.object({
   // موازی می‌سازد و از سرورلس Vercel عبور دادنشان تأخیر و هزینه
   // غیرضروری اضافه می‌کند. مدل امنیتی Neshan برای همین دقیقاً طراحی
   // شده: Key توسط Referrer/Domain در پنل Neshan محدود می‌شود، نه با
-  // مخفی نگه‌داشتن آن. همین Key برای Reverse Geocoding (گرفتن آدرس از
-  // Lat/Lng) هم مستقیماً از Client فراخوانی می‌شود؛ الگوی رسمی خود
-  // Neshan هم همین است. **قبل از استفاده در Production، در پنل Neshan
-  // باید Domain واقعی سایت (و دامنه Preview های Vercel در صورت نیاز)
-  // به‌عنوان Referrer مجاز ثبت شود.**
+  // مخفی نگه‌داشتن آن. دامنه‌های سایت باید در پنل Neshan مجاز باشند.
   NEXT_PUBLIC_NESHAN_API_KEY: z.string().min(1, "NEXT_PUBLIC_NESHAN_API_KEY is required"),
+  // کلید جدای «سرویس‌ها»ی نشان برای تبدیل نقطه به آدرس؛ فقط سرور. بدون آن
+  // نقشه کار می‌کند ولی آدرس خودکار پر نمی‌شود.
+  NESHAN_SERVICE_API_KEY: z.preprocess(emptyToUndefined, z.string().min(10).optional()),
 
   NEXT_PUBLIC_APP_URL: z.preprocess((value) => {
     const raw =

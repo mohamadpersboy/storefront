@@ -56,6 +56,7 @@ cp .env.example .env.local
 | `MEDIA_PUBLIC_BASE_URL` | آدرس HTTPS دامنهٔ عمومی فایل‌های رسانه، مانند `https://media.saghatchi.ir` |
 | `SMS_IR_API_KEY` / `SMS_IR_LINE_NUMBER` / `SMS_IR_OTP_TEMPLATE_ID` | اطلاعات sms.ir برای ارسال OTP |
 | `NEXT_PUBLIC_NESHAN_API_KEY` | Key نقشه نشان — Client-side، امنیت با محدودیت Domain در پنل Neshan |
+| `NESHAN_SERVICE_API_KEY` | کلید «سرویس‌ها»ی نشان — فقط سرور، برای پر شدن خودکار آدرس (اختیاری) |
 | `NEXT_PUBLIC_APP_URL` | آدرس عمومی اپلیکیشن (اختیاری — به‌طور خودکار از `VERCEL_URL` ساخته می‌شود) |
 
 ### تنظیم یکجای همه‌ی Environment Variableها روی Vercel

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "@neshan-maps-platform/leaflet/dist/leaflet.css";
-import { NESHAN_API_KEY, NESHAN_API_BASE_URL } from "@/lib/neshan/config";
+import { NESHAN_API_KEY } from "@/lib/neshan/config";
 import { Button } from "@/components/ui/button";
 
 export interface ReverseGeocodeResult {
@@ -11,6 +11,8 @@ export interface ReverseGeocodeResult {
   province?: string;
   city?: string;
   addressLine?: string;
+  /** پیام برای کاربر وقتی آدرس پیدا نشد؛ والد نقشه را می‌بندد، پس خودش نشان می‌دهد. */
+  notice?: string;
 }
 
 interface Props {
@@ -24,7 +26,7 @@ const DEFAULT_CENTER: [number, number] = [35.699756, 51.338076];
 
 /**
  * انتخاب موقعیت با Marker قابل جابه‌جایی روی نقشه نشان + دکمه «تأیید
- * موقعیت» که با Reverse Geocoding نشان تلاش می‌کند استان/شهر/آدرس را
+ * موقعیت» که با `/api/v1/locations/reverse` (سرویس نشان از سمت سرور) تلاش می‌کند استان/شهر/آدرس را
  * خودکار پر کند (بند ۵ سند Audit). اگر Reverse Geocoding شکست بخورد
  * یا فیلدی از آن قابل استخراج نباشد، فقط مختصات را برمی‌گرداند و بقیه
  * فیلدها دستی توسط کاربر تکمیل می‌شوند — دقیقاً طبق نکته صریح سند.
@@ -46,7 +48,6 @@ export function NeshanMapPicker({ initialLatitude, initialLongitude, onConfirm }
   });
   const [loading, setLoading] = useState(true);
   const [geocoding, setGeocoding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -94,28 +95,25 @@ export function NeshanMapPicker({ initialLatitude, initialLongitude, onConfirm }
   }, []);
 
   async function handleConfirm() {
+    const point = { latitude: position.lat, longitude: position.lng };
     setGeocoding(true);
-    setError(null);
     try {
-      const res = await fetch(
-        `${NESHAN_API_BASE_URL}/v5/reverse?lat=${position.lat}&lng=${position.lng}`,
-        { headers: { "Api-Key": NESHAN_API_KEY } },
-      );
-      if (!res.ok) throw new Error("reverse geocoding failed");
+      const res = await fetch(`/api/v1/locations/reverse?lat=${point.latitude}&lng=${point.longitude}`);
       const body = await res.json();
+      if (!res.ok || !body.success) throw new Error("reverse geocoding failed");
 
+      const { province, city, addressLine } = body.data;
       onConfirm({
-        latitude: position.lat,
-        longitude: position.lng,
-        province: body.state || body.address_compound?.province || undefined,
-        city: body.city || body.address_compound?.city || undefined,
-        addressLine: body.formatted_address || undefined,
+        ...point,
+        province: province ?? undefined,
+        city: city ?? undefined,
+        addressLine: addressLine ?? undefined,
       });
     } catch {
-      setError(
-        "دریافت آدرس از روی نقشه ممکن نشد؛ موقعیت ثبت شد، لطفاً بقیه فیلدهای آدرس را دستی تکمیل کنید",
-      );
-      onConfirm({ latitude: position.lat, longitude: position.lng });
+      onConfirm({
+        ...point,
+        notice: "موقعیت ثبت شد، ولی آدرس آن پیدا نشد؛ لطفاً استان، شهر و آدرس را خودتان وارد کنید",
+      });
     } finally {
       setGeocoding(false);
     }
@@ -128,7 +126,6 @@ export function NeshanMapPicker({ initialLatitude, initialLongitude, onConfirm }
         className="h-72 w-full overflow-hidden rounded-[var(--radius-md)] border border-border"
       />
       {loading ? <p className="text-xs text-muted">در حال بارگذاری نقشه...</p> : null}
-      {error ? <p className="text-xs text-danger">{error}</p> : null}
       <div className="flex items-center justify-between">
         <p dir="ltr" className="text-xs text-muted">
           {position.lat.toFixed(6)}, {position.lng.toFixed(6)}

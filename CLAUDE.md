@@ -34,7 +34,9 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 - زرین‌پال: Merchant (۳۶ کاراکتری) روی Sandbox و درگاه واقعی `code 100` گرفت؛ `NEXT_PUBLIC_APP_URL=https://staging.saghatchi.ir`. خرید Sandbox موفق: سفارش `10001`، `paid` با `refId`. لغو: سفارش `10002`، کد `-51`.
 - پرداخت واقعی انجام نشده (NOT VERIFIED). `ZARINPAL_MODE` فقط با تأیید مالک `production` می‌شود.
-- **باز:** نقشه نشان روی `staging.saghatchi.ir` خالی است و فقط کاشی لوگوی نشان دیده می‌شود. در آزمایش SDK این حالت یعنی قالب کلید `web.…` درست است ولی نشان کاشی نمی‌دهد؛ محتمل: دامنه مجاز پنل (NOT VERIFIED). کلید در Build از Variable گیت‌هاب (Environment ‏`vps-production`) می‌آید، نه از `.env.production`.
+- آزمایش مالک روی `e95bdfd` (2026-12-24): انصراف = «پرداخت ناموفق بود»؛ انصراف از پرداخت ترکیبی = موجودی کیف پول برگشت؛ خرید موفق درست. Sandbox کامل است.
+- **نقشه درست شد:** علت، دامنه‌های مجاز کلید `web.` در پنل نشان بود. کلید در Build از Variable گیت‌هاب (Environment ‏`vps-production`) می‌آید، نه از `.env.production`.
+- **پر شدن خودکار آدرس:** طبق پنل نشان، کلید «نقشه وب» فقط سرویس‌های نمایش نقشه را دارد. درخواست حالا از سرور می‌رود: `GET /api/v1/locations/reverse` (ورود لازم، ۲۰ در دقیقه برای هر کاربر) با کلید جدای `NESHAN_SERVICE_API_KEY` (اختیاری، هرگز به مرورگر نمی‌رسد). نام استان/شهر به فهرست خودمان وصل می‌شود (`src/lib/neshan/reverse-geocode.ts`). نصب کلید: `scripts/vps/set-neshan-service-key.sh`. اگر آدرس پیدا نشود، فرم پیام می‌دهد (قبلاً پیام با بسته شدن نقشه گم می‌شد). **NOT VERIFIED:** پاسخ واقعی نشان و نصب روی VPS.
 
 ---
 
@@ -54,7 +56,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 **اصلاح CI (2026-12-23):** Job `edge` روی `9297fb5` شکست خورد چون پورت 443 روی Runner گیت‌هاب اشغال بود (`address already in use`)؛ ۱۰ خطای دیگر دنباله همان بود. اشغال‌کننده از لاگ معلوم نیست. `edge-compose-test.sh` حالا تا ۶۰ ثانیه برای آزاد شدن پورت صبر می‌کند، فقط همین خطا را تا ۳ بار تکرار می‌کند و نام پردازش اشغال‌کننده را چاپ می‌کند. CI بعد از اصلاح (`76ab878`) سبز شد (تأیید مالک).
 
-- **اصلاح دوم (2026-12-24):** روی `5e65fdb` دوباره شکست خورد. اشغال‌کننده معلوم شد: `outbound-proxy` خود Runner گیت‌هاب روی `127.0.0.2:443` است و آزاد نمی‌شود، پس صبر کردن کافی نیست. تست حالا nginx را فقط در CI روی `127.0.0.1` منتشر می‌کند؛ `docker-compose.prod.yml` تغییر نکرد و تست 05 هنوز پورت‌های واقعی VPS را می‌سنجد. خطا و اصلاح با Docker واقعی محلی بازتولید شد. **NOT VERIFIED:** اجرای کامل در CI.
+- **اصلاح دوم (2026-12-24):** روی `5e65fdb` دوباره شکست خورد. اشغال‌کننده معلوم شد: `outbound-proxy` خود Runner گیت‌هاب روی `127.0.0.2:443` است و آزاد نمی‌شود، پس صبر کردن کافی نیست. تست حالا nginx را فقط در CI روی `127.0.0.1` منتشر می‌کند؛ `docker-compose.prod.yml` تغییر نکرد و تست 05 هنوز پورت‌های واقعی VPS را می‌سنجد. خطا و اصلاح با Docker واقعی محلی بازتولید شد. Image ‏`e95bdfd` منتشر و روی VPS نصب شد، یعنی CI سبز بود.
 
 ---
 
@@ -4523,7 +4525,7 @@ Secretهای سرور را هم دارد) Import کند — حتی برای خو
 | Province/City API | `GET /api/v1/provinces` و `GET /api/v1/cities` بدون Auth | هم Dashboard هم Storefront آینده باید بتوانند این Dropdownها را بدون Session بخوانند |
 | Neshan API Key | `NEXT_PUBLIC_NESHAN_API_KEY` (Client-side)، نه یک متغیر Server-only | ویجت نقشه ذاتاً در مرورگر Tile می‌گیرد؛ Proxy کردن هر Tile از سرور غیرعملی است (تأخیر/هزینه). مدل امنیتی Neshan دقیقاً برای همین با محدودیت Domain/Referrer در پنل طراحی شده، نه مخفی نگه‌داشتن Key |
 | Address | یک Model `Address` مستقل ساخته نشد؛ فقط `Order.shippingAddress` با دو فیلد اختیاری Lat/Lng گسترش یافت | چون هنوز هیچ Address Book مستقلی (چند آدرس ذخیره‌شده per مشتری) در Scope نبود؛ ساخت یک Model زودتر از نیاز واقعی‌اش فقط پیچیدگی بی‌فایده اضافه می‌کرد — طبق قانون «از ایجاد Duplicate/Premature Abstraction خودداری کن» |
-| Reverse Geocoding | مستقیماً از Client به `api.neshan.org` (نه از طریق Backend Proxy) | همان Key عمومی (Client-side) از قبل در دسترس مرورگر است؛ یک Proxy اضافه فقط یک Round-trip بی‌فایده به سرور خودمان اضافه می‌کرد بدون افزایش امنیت واقعی |
+| Reverse Geocoding | **(منسوخ 2026-12-24: حالا از سرور، بخش ۲)** مستقیماً از Client به `api.neshan.org` (نه از طریق Backend Proxy) | همان Key عمومی (Client-side) از قبل در دسترس مرورگر است؛ یک Proxy اضافه فقط یک Round-trip بی‌فایده به سرور خودمان اضافه می‌کرد بدون افزایش امنیت واقعی |
 | Best-Discounts API | محاسبه درصد تخفیف مؤثر در Application، نه در Mongo Aggregation | تخفیف می‌تواند Percent یا Amount ثابت باشد؛ محاسبه دقیق «درصد مؤثر» به فرمول `computeFinalPrice` نیاز دارد که تکرارش در Aggregation Pipeline باعث Duplicate منطق و شکنندگی می‌شود |
 | Best-Selling API | معیار در ثابت `EXCLUDED_STATUSES` (فقط `cancelled`/`returned` مستثنی) | سند صراحتاً خواسته «معیار باید مشخص و قابل توسعه باشد» — تغییر معیار در آینده (مثلاً بازه زمانی) فقط یک تغییر کوچک است |
 | Cart | فقط Authenticated (بدون Guest Cart) | سیستم OTP از قبل برای هر شماره موبایل کار می‌کند (نقش پیش‌فرض `customer`)؛ توضیح کامل مسیر افزودن Guest در آینده در بخش Completed Features |

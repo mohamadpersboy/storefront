@@ -81,15 +81,13 @@ Upsert‌شده‌ها + فهرست سطرهای رد‌شده با شماره �
 
 ## ۳. نقشه نشان (Neshan)
 
-بدون API اختصاصی Backend — این یک تصمیم معماری + Environment
-Variable است، نه یک Endpoint:
-
-- `NEXT_PUBLIC_NESHAN_API_KEY` — Client-side، چون ویجت نقشه
-  (`@neshan-maps-platform/leaflet`) ذاتاً در مرورگر Tile می‌گیرد.
-  امنیت آن با محدودیت Domain/Referrer در پنل Neshan تأمین می‌شود.
-- Reverse Geocoding مستقیماً از Client به
-  `https://api.neshan.org/v5/reverse?lat=..&lng=..` با هدر `Api-Key`
-  فراخوانی می‌شود (`src/components/maps/neshan-map-picker.tsx`).
+- `NEXT_PUBLIC_NESHAN_API_KEY` — کلید «نقشه وب»، Client-side؛ فقط نمایش نقشه.
+  امنیت آن با محدودیت Domain در پنل Neshan تأمین می‌شود.
+- `NESHAN_SERVICE_API_KEY` — کلید «سرویس‌ها»، فقط سرور و اختیاری.
+- `GET /api/v1/locations/reverse?lat=&lng=` — ورود لازم است؛ حداکثر ۲۰ درخواست
+  در دقیقه برای هر کاربر. پاسخ: `{ province, city, addressLine }`؛ نام استان و
+  شهر از فهرست خودمان است و اگر تطبیق نداشته باشد `null`. خطاها: `401`، `422`،
+  `404` (آدرسی نیست)، `429`، `502` (خطای نشان)، `503` (کلید تنظیم نشده).
 
 **قبل از Production، Domain واقعی سایت باید در پنل Neshan به‌عنوان
 Referrer مجاز ثبت شود.**
@@ -464,7 +462,8 @@ UI: `/dashboard/checks` (لیست با Search/Filter/Pagination)،
 
 | متغیر | توضیح |
 |---|---|
-| `NEXT_PUBLIC_NESHAN_API_KEY` | Client-side، برای نقشه + Reverse Geocoding نشان |
+| `NEXT_PUBLIC_NESHAN_API_KEY` | Client-side، برای نمایش نقشه نشان |
+| `NESHAN_SERVICE_API_KEY` | فقط سرور، برای تبدیل نقطه به آدرس (اختیاری) |
 
 هیچ Environment Variable دیگری در Phase 2 تا 8 (سند Audit) یا Phase 1
 مدیریت مالی اضافه نشد.

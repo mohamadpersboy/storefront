@@ -31,6 +31,7 @@ export function ContactUsForm() {
   const [saving, setSaving] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [mapNotice, setMapNotice] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/contact-us")
@@ -187,9 +188,13 @@ export function ContactUsForm() {
                     longitude: result.longitude,
                     address: result.addressLine || data.address,
                   });
+                  setMapNotice(result.notice ?? null);
                   setMapOpen(false);
                 }}
               />
+            ) : null}
+            {!mapOpen && mapNotice ? (
+              <p role="status" className="text-xs text-amber-700">{mapNotice}</p>
             ) : null}
           </div>
         </CardContent>
