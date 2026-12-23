@@ -26,6 +26,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**Restore از فضای ابری تأیید شد (2026-12-23، خروجی VPS و لپ‌تاپ مالک):** Backup خودکار شبانه `20261223T024057Z-33a83d16` از ParsPack و Google Drive دانلود شد؛ SHA-256 درست و دو نسخه یکسان بودند.
+
+- رمزگشایی با کلید خصوصی مالک (`…311CE830`) و Restore در MongoDB 8.0.4 جدا: ۲۱۶۷ سند، صفر خطا.
+- دیتابیس `carpet`: هر ۳۶ Collection، تعداد اسناد و نام Indexها با دیتابیس زنده برابر بود. محتوای تک‌تک اسناد مقایسه نشد؛ Oplog صفر ورودی داشت.
+- Timerهای `storefront-backupctl-production` و `-watch-production` فعال‌اند؛ اولین اجرای شبانه `SUCCESS` بود.
+- **باز:** Backup فایل‌های تنظیمات، هشدار بیرون از سرور، Retention (خاموش)، Backup تصاویر Production (Backup شبانه بعدی بررسی شود)، دیتابیس‌های تمرینی `carpet_rehearsal_*` در MongoDB اصلی (حذف فقط با تأیید مالک).
+
+---
+
 **Backup سایت اصلی VPS نصب شد (2026-12-23، خروجی VPS از مالک):** کاربر `storefront-backup-production`، تنظیمات `/etc/storefront/production/`، مسیر `/opt/storefront/backups-production`، Broker جدا، Hook هشدار جدا (`/opt/storefront/backup-alert-hook-production.sh`؛ فقط Journal).
 
 - **VERIFIED:** Preflight 9/9؛ Backup دیتابیس `20261222T225154Z-dbabb19f` در ParsPack Cloud و Google Drive (`SUCCESS`).
