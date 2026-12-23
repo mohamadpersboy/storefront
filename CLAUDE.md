@@ -26,6 +26,10 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
+**قانون Branch (2026-12-24):** همه کارها فقط روی `docker-migration`؛ `main` منجمد است و Vercel کنار گذاشته شده (بخش ۱۱). هر متن قدیمی‌تر درباره کار روی `main` یا Vercel منسوخ است.
+
+---
+
 **زرین‌پال و نقشه روی VPS (2026-12-23، خروجی سرور و گزارش مالک):**
 
 - زرین‌پال: Merchant (۳۶ کاراکتری) روی Sandbox و درگاه واقعی `code 100` گرفت؛ `NEXT_PUBLIC_APP_URL=https://staging.saghatchi.ir`. خرید Sandbox موفق: سفارش `10001`، `paid` با `refId`. لغو: سفارش `10002`، کد `-51`.
@@ -4251,14 +4255,12 @@ Arbitrary-value Tailwind استفاده کنند (مثل `bg-[var(--sf-accent)]`
 
 ## 11. Git Workflow
 
-**سیاست فعلی (جایگزین سیاست قبلی «Push مستقیم روی main»، تصمیم کاربر ۲۰۲۶/۱۱/۲۶):**
+**سیاست فعلی (تصمیم مالک 2026-12-24؛ جایگزین همه سیاست‌های قبلی):**
 
-- `main` فقط کد Production روی Vercel است. هیچ تغییر مربوط به Docker/VPS مستقیم روی `main` Push نمی‌شود.
-- تمام کارهای مهاجرت Docker/VPS روی Branch `docker-migration` انجام می‌شود (Commit و Push مستقیم روی همین Branch، بدون PR).
-- Branch جدید فقط از `main` ساخته شده است. تغییر Branch بدون دستور صریح کاربر مجاز نیست.
-- ادغام `docker-migration` در `main` فقط با دستور صریح کاربر (بعد از Cutover و تأیید).
-- قبل از هر فاز جدید، `main` در `docker-migration` ادغام (merge) می‌شود تا تغییرات Storefront از دست نروند.
-- کد باید با Vercel سازگار بماند: Build بدون `DOCKER_BUILD=1` باید مثل قبل کار کند.
+- `docker-migration` تنها Branch کاری است: Feature، رفع باگ، Docker و VPS همه مستقیم روی همین Branch.
+- `main` منجمد است: هیچ Commit، Push یا ادغامی روی آن انجام نمی‌شود و `main` هم در `docker-migration` ادغام نمی‌شود. تغییر این وضع فقط با دستور صریح مالک.
+- Vercel از پروژه کنار گذاشته شده است؛ سازگاری با آن دیگر شرط نیست. حذف کد و تنظیمات باقی‌مانده آن کار جداگانه است.
+- `main` روی `4f63b87` مانده است. برگرداندن آن به `dd6368c` با Force Push را محافظت Branch در GitHub رد کرد. همه Commitهای `main` در `docker-migration` هستند. **روی `main` از `git revert` استفاده نشود:** اگر روزی `docker-migration` در آن ادغام شود، اصلاح پرداخت بی‌صدا حذف می‌ماند.
 
 **همچنان اجباری قبل از هر Push:** Lint، Typecheck، Test و Build موفق باشند؛ `CLAUDE.md` به‌روز شود؛ بدون Secret در Commit.
 **ایمیل Commit:** `persboy.dev@gmail.com`
