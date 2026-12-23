@@ -26,7 +26,14 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ## 2. Current Status
 
-**اصلاح CI (2026-12-23):** Job `edge` روی `9297fb5` شکست خورد چون پورت 443 روی Runner گیت‌هاب اشغال بود (`address already in use`)؛ ۱۰ خطای دیگر دنباله همان بود. اشغال‌کننده از لاگ معلوم نیست. `edge-compose-test.sh` حالا تا ۶۰ ثانیه برای آزاد شدن پورت صبر می‌کند، فقط همین خطا را تا ۳ بار تکرار می‌کند و نام پردازش اشغال‌کننده را چاپ می‌کند. نتیجه CI بعد از اصلاح: NOT VERIFIED.
+**وضعیت سایت اصلی VPS (2026-12-23، خروجی VPS از مالک):** `storefront-app` روی Image `76ab878` سالم است؛ `read_only=true`، سقف حافظه 1536m، صفر خطای نوشتن، Warm-up موفق، صفحه‌ها `200`.
+
+- مدیریت شهرها روی VPS نصب است (`/api/v1/cities/manage` بدون ورود = `401`). ۳۱ استان ثبت است؛ مالک فایل Excel را قبل از این نسخه Import کرده بود. **NOT VERIFIED:** افزودن/ویرایش/غیرفعال/حذف شهر روی سایت اصلی؛ تعداد شهرهای ثبت‌شده.
+- Staging روی `staging-isr1-e1b4263` با همان Mountها و یک Restart تأیید شد.
+
+---
+
+**اصلاح CI (2026-12-23):** Job `edge` روی `9297fb5` شکست خورد چون پورت 443 روی Runner گیت‌هاب اشغال بود (`address already in use`)؛ ۱۰ خطای دیگر دنباله همان بود. اشغال‌کننده از لاگ معلوم نیست. `edge-compose-test.sh` حالا تا ۶۰ ثانیه برای آزاد شدن پورت صبر می‌کند، فقط همین خطا را تا ۳ بار تکرار می‌کند و نام پردازش اشغال‌کننده را چاپ می‌کند. CI بعد از اصلاح (`76ab878`) سبز شد (تأیید مالک).
 
 ---
 
@@ -39,11 +46,11 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 - **API:** `GET /provinces/manage`، `GET /cities/manage?province=` (`LOCATIONS_READ`)؛ `POST /cities`، `PATCH|DELETE /cities/[id]` (`LOCATIONS_MANAGE`، با Activity Log).
 - **UI:** `provinces-cities-manager.tsx` (آکاردئون)، `province-cities-panel.tsx`، `locations-import-card.tsx`.
 - **تست:** Lint ✅ Typecheck ✅ `npm test` ✅ (۹۷۶) Build ✅؛ `test:integration` ✅ (۳۸) روی Mongo 9 محلی با Replica Set؛ صفحه در Chrome با فایل واقعی (۳۱ استان، ۱۴۵۹ شهر، حدود ۱ ثانیه محلی) تست شد. **NOT VERIFIED:** Import و ویرایش روی دیتابیس Production.
-- **Branch:** از `main` در `docker-migration` ادغام شد (2026-12-23)؛ اینجا Import فقط `.xlsx` می‌پذیرد (`exceljs`). بعد از ادغام: Unit ۱۱۸۱، Integration ۵۸ و Build سبز. اجرا روی VPS NOT VERIFIED.
+- **Branch:** از `main` در `docker-migration` ادغام شد (2026-12-23)؛ اینجا Import فقط `.xlsx` می‌پذیرد (`exceljs`). بعد از ادغام: Unit ۱۱۸۱، Integration ۵۸ و Build سبز. روی VPS نصب شد (`76ab878`).
 
 ---
 
-**مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): کد آماده؛ روی VPS Deploy نشده.**
+**مقاوم‌سازی app سایت اصلی، F1 و F2 (2026-12-23): روی Staging و سایت اصلی Deploy و تأیید شد.**
 
 - F1 معماری A: `read_only` + `tmpfs` روی `/tmp` و `route-cache` (256m) + Volume کش تصاویر. F2: `1536m` بدون Swap، ۳ CPU، ۵۱۲ PID.
 - کش ISR بعد از هر شروع Container خالی است؛ `monitor.sh` یک بار به ازای هر شروع، Warm-up می‌زند.
