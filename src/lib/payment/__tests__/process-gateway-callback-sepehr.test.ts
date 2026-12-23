@@ -87,7 +87,7 @@ describe("processGatewayCallback with Sepehr", () => {
     seed();
     verify.mockResolvedValue({ success: true, refId: 125, cardPan: "6037****1", digitalReceipt: "rcpt-0123456789" });
     expect(await run()).toMatchObject({ outcome: "success" });
-    expect(verify).toHaveBeenCalledWith({ amount: 5000, authority: INV, callbackData: DATA });
+    expect(verify).toHaveBeenCalledWith({ amount: 5000, authority: INV, callbackData: DATA, customerReturned: true });
     expect(payments.get("p1")).toMatchObject({ status: "paid", refId: 125, digitalReceipt: "rcpt-0123456789" });
   });
 

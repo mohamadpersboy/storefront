@@ -104,7 +104,7 @@ const ok = { success: true, refId: 777, cardPan: "6037****1234" };
 // کد پیش‌فرض -99 عمداً خارج از چهار کد تأییدنشده است (فقط یک نماینده
 // «خطای قطعیِ غیرمرتبط» برای تست مسیر شکست/استرداد؛ معنی رسمی ندارد).
 const fail = (retryable: boolean, code = -99) => ({ success: false, code, message: "x", retryable });
-const UNCONFIRMED_CODES = [-50, -51, -53, -54] as const;
+const UNCONFIRMED_CODES = [-50, -53, -54] as const;
 const run = () => processGatewayCallback({ authority: AUTH });
 const pay = () => payments.get(PID)!;
 
@@ -226,7 +226,7 @@ describe("processGatewayCallback — شکست و استرداد", () => {
   });
 });
 
-describe("processGatewayCallback — کدهای تأییدنشده -50/-51/-53/-54", () => {
+describe("processGatewayCallback — کدهای ناهماهنگی -50/-53/-54", () => {
   it.each(UNCONFIRMED_CODES)(
     "code %i: stays pending, flagged for manual review, no refund, no failure notice",
     async (code) => {
@@ -289,7 +289,7 @@ describe("processGatewayCallback — کدهای تأییدنشده -50/-51/-53/-
     seed();
     payments.set("p0", { _id: "p0", order: "o1", amount: 100000, walletAmount: 0, status: "paid", authority: "other" });
     verify
-      .mockResolvedValueOnce({ success: false, code: -51, message: "x", retryable: false })
+      .mockResolvedValueOnce({ success: false, code: -50, message: "x", retryable: false })
       .mockResolvedValueOnce(ok);
     await run();
     await run();
@@ -334,6 +334,18 @@ describe("processGatewayCallback — کدهای تأییدنشده -50/-51/-53/-
     expect(walletCredits).toBe(1);
     expect(notify).toHaveBeenCalledTimes(1);
     expect(notify).toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+  });
+
+  it("-51 (customer cancelled at the gateway) fails at once and refunds the wallet share once, even on replay", async () => {
+    seed({ walletAmount: 40000 });
+    verify.mockResolvedValue({ success: false, code: -51, message: "x", retryable: false });
+    const results = await Promise.all(Array.from({ length: 5 }, run));
+    expect(results.some((r) => r.outcome === "failed")).toBe(true);
+    expect((await run()).outcome).toBe("failed");
+    expect(pay()).toMatchObject({ status: "failed", processingToken: null });
+    expect(pay().needsManualReview).toBeFalsy();
+    expect(walletCredits).toBe(1);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it("DB failure while flagging surfaces as an error; claim stays and no refund happens", async () => {

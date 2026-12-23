@@ -144,6 +144,15 @@ describe("initiateOrderPayment", () => {
     expect(order.paymentInitiationToken).toBeNull();
   });
 
+  it("a remainder below the gateway minimum moves money from the wallet share to the gateway", async () => {
+    order.prepaymentAmount = 5000;
+    balance = 4200;
+    const r = await run();
+    expect(r.amount).toBe(1500);
+    expect(r.walletAmount).toBe(3500);
+    expect(balance).toBe(700);
+  });
+
   it("10 concurrent initiations: one gateway request, one debit, one Payment; others get 409 or reuse", async () => {
     gatewayDelay = true;
     const results = await Promise.allSettled(Array.from({ length: 10 }, () => run()));

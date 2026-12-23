@@ -57,6 +57,8 @@ export async function processTopupCallback(params: {
   /** درگاهی که Callback از آن آمده. اگر داده شود باید با `provider` رکورد یکی باشد (پیش‌فرض: provider رکورد). */
   gateway?: OnlineGatewayId;
   callbackData?: Record<string, string>;
+  /** true = مشتری از درگاه برگشته. Cron آن را نمی‌فرستد (شاید مشتری هنوز در درگاه است). */
+  customerReturned?: boolean;
 }): Promise<TopupCallbackResult> {
   const now = params.now ?? new Date();
   const { authority } = params;
@@ -134,6 +136,7 @@ export async function processTopupCallback(params: {
       amount: topup.amount,
       authority,
       callbackData: params.callbackData,
+      customerReturned: params.customerReturned,
     });
 
     if (!verification.success) {
@@ -148,7 +151,7 @@ export async function processTopupCallback(params: {
         });
         return currentOutcome();
       }
-      // کدهای تأییدنشده (زرین‌پال -50/-51/-53/-54، سپهر) NOT VERIFIED‌اند؛
+      // کدهای زرین‌پال -50/-53/-54 (و -51 در Cron) و کدهای تأییدنشده سپهر قطعی نیستند؛
       // پس هرگز خودکار `failed` نمی‌شوند. رکورد `pending` می‌ماند، علامت
       // بررسی دستی می‌گیرد و Cron تا سقف سن، دوباره Verify می‌کند.
       await WalletTopup.findOneAndUpdate(owned, {

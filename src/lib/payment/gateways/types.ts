@@ -36,6 +36,8 @@ export interface GatewayVerifyInput {
   authority: string;
   /** پارامترهای خام برگشتی درگاه (Query/Form). فقط درگاه‌هایی که به آن نیاز دارند می‌خوانند. */
   callbackData?: Record<string, string>;
+  /** true = این Verify نتیجه برگشت مرورگر مشتری از درگاه است (نه Cron). */
+  customerReturned?: boolean;
 }
 
 export type GatewayVerifyResult =

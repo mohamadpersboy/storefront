@@ -26,6 +26,16 @@ describe("computeWalletSplitPreview", () => {
     });
   });
 
+  it("keeps the gateway share at or above the gateway minimum", () => {
+    expect(computeWalletSplitPreview(4200, 5000)).toEqual({
+      walletPortion: 3500,
+      gatewayPortion: 1500,
+      fullyCoveredByWallet: false,
+    });
+    expect(computeWalletSplitPreview(3500, 5000).gatewayPortion).toBe(1500);
+    expect(computeWalletSplitPreview(5000, 5000).gatewayPortion).toBe(0);
+  });
+
   it("never reports full coverage for a zero total", () => {
     expect(computeWalletSplitPreview(100000, 0)).toEqual({
       walletPortion: 0,

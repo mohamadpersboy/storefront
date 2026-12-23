@@ -1,3 +1,5 @@
+import { computeWalletPortion } from "@/lib/payment/wallet-split";
+
 /**
  * پیش‌نمایش تقسیم مبلغ بین کیف پول و درگاه — فقط برای نمایش در UI
  * سبد خرید (بند «پرداخت ترکیبی»، هم‌الگو با منطق واقعی
@@ -7,9 +9,8 @@
  * تصمیم مالی نیست، فقط مبنای نمایش عدد به کاربر قبل از ثبت سفارش.
  */
 export function computeWalletSplitPreview(walletBalance: number, grandTotal: number) {
-  const safeBalance = Math.max(0, walletBalance);
   const safeTotal = Math.max(0, grandTotal);
-  const walletPortion = Math.min(safeBalance, safeTotal);
+  const walletPortion = computeWalletPortion(walletBalance, safeTotal);
   const gatewayPortion = safeTotal - walletPortion;
 
   return {

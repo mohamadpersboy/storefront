@@ -4,6 +4,7 @@ import { Order } from "@/models/Order";
 import { Payment } from "@/models/Payment";
 import { WalletTransaction } from "@/models/WalletTransaction";
 import { computeRemainingOnlineAmount } from "@/lib/utils/pricing";
+import { computeWalletPortion } from "@/lib/payment/wallet-split";
 import { getActiveGateway, getGateway, isOnlineGatewayId } from "@/lib/payment/gateways";
 import { env } from "@/config/env";
 import {
@@ -193,7 +194,7 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
 
     if (useWallet && customerId) {
       const wallet = await getOrCreateWallet(customerId);
-      walletPortion = Math.min(wallet.balance, remaining);
+      walletPortion = computeWalletPortion(wallet.balance, remaining);
 
       if (walletPortion > 0) {
         try {
