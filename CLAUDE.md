@@ -32,9 +32,11 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 **دامنه منتقل شد: سایت اصلی روی `https://saghatchi.ir` است (2026-12-24، خروجی VPS از مالک).**
 
-- `DOMAIN=saghatchi.ir`، `EXTRA_NAMES=www.saghatchi.ir staging.saghatchi.ir`، `HSTS_MAX_AGE=300`، `NEXT_PUBLIC_APP_URL=https://saghatchi.ir` (فایل و Container). گواهی هر سه نام تا 2027-03-24. صفحه اصلی، `/login` و `/api/ready` = `200`؛ `www` و `staging` = `301` به آدرس اصلی. `final-check.sh saghatchi.ir`: صفر خطا. نسخه نصب‌شده: `299501c`. پرداخت: `sandbox`.
-- **NOT VERIFIED:** باز شدن سایت از اینترنت موبایل، ورود، نقشه و خرید آزمایشی روی آدرس جدید؛ خروجی خود `switch` دیده نشد (فقط نتیجه‌اش).
-- **TODO:** Variable گیت‌هاب `NEXT_PUBLIC_APP_URL`؛ نصب نسخه رفع هشدارها؛ مرحله ۳ و ۴ `docs/CUTOVER-PLAN.md`؛ بعد از ۷ روز بالا بردن HSTS و TTL.
+- `DOMAIN=saghatchi.ir`، `EXTRA_NAMES=www.saghatchi.ir staging.saghatchi.ir`، `HSTS_MAX_AGE=300`، `NEXT_PUBLIC_APP_URL=https://saghatchi.ir` (فایل و Container). گواهی هر سه نام تا 2027-03-24. صفحه اصلی، `/login` و `/api/ready` = `200`؛ `www` و `staging` = `301` به آدرس اصلی. `final-check.sh saghatchi.ir`: صفر خطا. نسخه نصب‌شده: `7738de3` (بدون هشدار nginx، بررسی نهایی صفر خطا). پرداخت: `sandbox`.
+- **آزمایش گوشی روی آدرس جدید درست بود (گزارش مالک):** باز شدن سایت، ورود با پیامک، نقشه و آدرس، خرید آزمایشی و برگشت به `saghatchi.ir`.
+- **پاک‌سازی داده آزمایشی انجام شد (خروجی VPS):** Backup تازه موفق، بعد `DONE: orders left 0, wallets left 0` (۱۹ سفارش، ۱۹ پرداخت، ۲ کیف پول، از جمله خرید واقعی `10012`، به خواست مالک). موجودی کالا برنگشت (۱۶ عدد «فرش ماشینی / ۱۲ متری»). محصول، نظر، کد تخفیف و کاربر آزمایشی را مالک خودش در پنل پاک یا ویرایش می‌کند.
+- **NOT VERIFIED:** خروجی خود `switch` دیده نشد (فقط نتیجه‌اش)؛ صفحه تأیید اینماد روی آدرس جدید.
+- **TODO:** اطلاعات اصلی فروشگاه در پنل؛ بعد `set-zarinpal-mode.sh production` و یک خرید واقعی کم‌مبلغ (مالک تأیید کرده)؛ Variable گیت‌هاب `NEXT_PUBLIC_APP_URL`؛ بعد از ۷ روز بالا بردن HSTS و TTL.
 - **DNS (عکس پنل لیارا):** `saghatchi.ir`، `staging`، `media` و `media-staging` همه `A` به `185.165.28.58`؛ `www` از نوع `CNAME` به `saghatchi.ir`؛ TTL دو دقیقه. دامنه درگاه زرین‌پال `saghatchi.ir` است و دامنه‌ها به کلید نشان اضافه شدند (گزارش مالک).
 - `299501c` روی VPS نصب شد. اولین `prepare` شکست خورد: آزمایش فوری بعد از `nginx -s reload` هنوز تنظیم قدیمی را می‌دید (۱۵ از ۱۵ بار محلی بازتولید شد). اسکریپت حالا تا ۱۵ ثانیه تکرار می‌کند.
 - **هشدارهای CI و nginx پاک شد:** `http2 on;`، سقف ۸۱۹۲ فایل باز برای nginx، مقدارهای ساختگی Build فقط داخل همان `RUN`، `actions/checkout` پین‌شده، متغیرهای بی‌استفاده تست، و تست سبد Mongo که فقط در Job یکپارچه اجرا می‌شود. قالب nginx بعد از `update.sh` با `edge.sh mode production` و سقف فایل با `edge.sh up` (ساخت دوباره nginx) روی VPS اعمال می‌شود.
@@ -50,7 +52,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**DNS ایرانی برای برنامه و ابزار پاک‌سازی روز افتتاح (2026-12-24، `bb000ed`). DNS روی VPS نصب و تأیید شد (`final-check.sh`: صفر خطا، چهار DNS جواب یکسان؛ ورود با پیامک درست). پاک‌سازی هنوز اجرا نشده.**
+**DNS ایرانی برای برنامه و ابزار پاک‌سازی روز افتتاح (2026-12-24، `bb000ed`). DNS روی VPS نصب و تأیید شد (`final-check.sh`: صفر خطا، چهار DNS جواب یکسان؛ ورود با پیامک درست). پاک‌سازی هم در 2026-12-24 اجرا شد.**
 
 - **DNS (تصمیم مالک):** فقط سرویس `app` در `docker-compose.prod.yml`: `178.22.122.100`، `1.1.1.1`، `185.51.200.2` به همین ترتیب. جزئیات: `docs/EXTERNAL-SERVICES.md`.
 - **پاک‌سازی داده آزمایشی:** `scripts/vps/launch-cleanup.sh` (پیش‌فرض فقط فهرست؛ `--keep <شماره سفارش>`، `--apply`). اصل کار را مالک تأیید کرده؛ **فقط روز افتتاح، قبل از `production`** اجرا شود. همه حذف‌ها یک Transaction است. تست روی `mongod` 8.0.40 محلی با `mongosh` واقعی ✅ (بدون Auth؛ `docker` و `systemctl` ساختگی).

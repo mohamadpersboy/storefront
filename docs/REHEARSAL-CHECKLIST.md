@@ -38,7 +38,7 @@ time sudo bash /opt/storefront/repo/scripts/vps/update.sh </dev/null
 
 ## پاک کردن سفارش‌ها و کیف پول‌های آزمایشی (فقط روز افتتاح)
 
-مالک اصل کار را تأیید کرده است (2026-12-24). روی سرور **هنوز اجرا نشده**.
+مالک اصل کار را تأیید کرده است (2026-12-24). **در همان روز روی سرور اجرا شد** (بدون `--keep`): Backup موفق، `orders left 0, wallets left 0`. بعد از `production` دوباره اجرا نمی‌شود.
 
 ```bash
 sudo bash /opt/storefront/repo/scripts/vps/launch-cleanup.sh                      # فقط فهرست؛ چیزی عوض نمی‌شود
