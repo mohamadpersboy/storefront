@@ -19,7 +19,7 @@ esac
 D
 cat > "$T/bin/curl" <<'D'
 #!/usr/bin/env bash
-case "$*" in *cutover-probe*) echo ok ;; *redirect_url*) printf 'https://saghatchi.ir/faq' ;; esac
+case "$*" in *cutover-probe*) [ ! -e "$FAKE/nginx-never" ] || exit 52; if [ -e "$FAKE/nginx-slow" ]; then rm "$FAKE/nginx-slow"; exit 52; fi; echo ok ;; *redirect_url*) printf 'https://saghatchi.ir/faq' ;; esac
 D
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/sleep"; chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH" STOREFRONT_DIR="$B" FAKE="$T" FAKE_LOG="$T/log" HEALTH_TRIES=2
@@ -37,7 +37,11 @@ orig() { has .env.production NEXT_PUBLIC_APP_URL=https://staging.saghatchi.ir &&
 said() { grep -q "$1" "$T/out"; }
 
 fresh; t "switch is refused without prepare" fails c switch
-t "prepare works" c prepare
+touch "$T/nginx-slow"
+t "prepare waits when nginx still answers with the old config" c prepare
+touch "$T/nginx-never"
+t "prepare fails when the path never answers" fails c prepare
+rm "$T/nginx-never"
 t "prepare keeps the current address and adds the new names" bash -c "grep -qx 'EXTRA_NAMES=saghatchi.ir www.saghatchi.ir' $B/edge.env"
 t "prepare leaves the site address alone" orig
 t "certbot (uid 101) owns the challenge directory" test "$(stat -c %u "$B/acme-webroot/.well-known/acme-challenge")" = 101

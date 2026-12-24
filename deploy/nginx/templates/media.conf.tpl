@@ -7,7 +7,8 @@ server {
 }
 #TLS-BEGIN
 server {
-  listen 8443 ssl http2;
+  listen 8443 ssl;
+  http2 on;
   server_name @MEDIA_DOMAIN@;
   ssl_certificate /etc/letsencrypt/live/@MEDIA_DOMAIN@/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/@MEDIA_DOMAIN@/privkey.pem;

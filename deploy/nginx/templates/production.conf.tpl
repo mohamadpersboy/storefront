@@ -19,13 +19,15 @@ server {
 
 # Unknown SNI: refuse the handshake (no certificate needed).
 server {
-  listen 8443 ssl http2 default_server;
+  listen 8443 ssl default_server;
+  http2 on;
   server_name _;
   ssl_reject_handshake on;
 }
 
 server {
-  listen 8443 ssl http2;
+  listen 8443 ssl;
+  http2 on;
   server_name @SERVER_NAMES@;
   ssl_certificate /etc/letsencrypt/live/@DOMAIN@/fullchain.pem;
   ssl_certificate_key /etc/letsencrypt/live/@DOMAIN@/privkey.pem;

@@ -43,6 +43,14 @@ const [ip, ...names] = process.argv.slice(2);
 JS
 }
 
+probe_ok() { # `nginx -s reload` returns before the new workers take over, so the first answer can still be the old config
+  for _ in $(seq 15); do
+    [ "$(curl -sS --noproxy '*' --max-time 10 --resolve "$1:80:127.0.0.1" "http://$1/.well-known/acme-challenge/cutover-probe" 2>/dev/null)" = ok ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
 recreate_app() {
   edge_load_image_tag "$BASE"
   docker compose -p storefront -f "$REPO/docker-compose.prod.yml" up -d --force-recreate app </dev/null
@@ -85,7 +93,7 @@ prepare)
   probe="$BASE/acme-webroot/.well-known/acme-challenge"; mkdir -p "$probe"; echo ok > "$probe/cutover-probe"
   chown -R 101:101 "$BASE/acme-webroot"; chmod -R a+rX "$BASE/acme-webroot"   # certbot (uid 101) must be able to write here
   for n in "$NEW" "$WWW"; do
-    [ "$(curl -sS --noproxy '*' --max-time 10 --resolve "$n:80:127.0.0.1" "http://$n/.well-known/acme-challenge/cutover-probe")" = ok ] && echo "PASS  certificate check path answers for $n" || { rm -f "$probe/cutover-probe"; die "certificate check path does not answer for $n"; }
+    probe_ok "$n" && echo "PASS  certificate check path answers for $n" || { rm -f "$probe/cutover-probe"; die "certificate check path does not answer for $n"; }
   done
   rm -f "$probe/cutover-probe"
   echo "prepare: OK (saved: $old, $url). Next: change DNS, then run: cutover.sh check" ;;

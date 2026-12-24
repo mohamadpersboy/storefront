@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   env: { MEDIA_LOCAL_DIR: "", MEDIA_MIN_FREE_MB: 0, MEDIA_PUBLIC_BASE_URL: "https://media.example.invalid" },
-  referenced: vi.fn(async (_key: string) => false),
+  referenced: vi.fn<(key: string) => Promise<boolean>>(async () => false),
 }));
 vi.mock("@/config/env", () => ({ env: mocks.env }));
 vi.mock("@/lib/media/references", () => ({ isMediaKeyReferenced: mocks.referenced }));

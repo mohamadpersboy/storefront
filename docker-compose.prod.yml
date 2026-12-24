@@ -131,6 +131,7 @@ services:
       - no-new-privileges:true
     mem_limit: 256m
     pids_limit: 256
+    ulimits: { nofile: { soft: 8192, hard: 8192 } } # nginx.conf: 2048 connections per worker, 2+ files each
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
       interval: 15s

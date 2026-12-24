@@ -32,24 +32,23 @@ ARG ISR_FLUSH_TO_DISK
 ARG MEDIA_PUBLIC_BASE_URL=https://media.saghatchi.ir
 ARG NEXT_PUBLIC_MEDIA_BASE_URL=${MEDIA_PUBLIC_BASE_URL}
 
-# Dummy server-side values so `next build` can load src/config/env.ts.
-# They exist only in this build stage (ENV here is not copied to the
-# runner stage). No real secret is ever used or needed.
 ENV NEXT_TELEMETRY_DISABLED=1 \
     DOCKER_BUILD=1 \
     NEXT_PUBLIC_NESHAN_API_KEY=${NEXT_PUBLIC_NESHAN_API_KEY} \
     NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL} \
     NEXT_PUBLIC_MEDIA_BASE_URL=${NEXT_PUBLIC_MEDIA_BASE_URL} \
-    MONGODB_URI=mongodb://127.0.0.1:1/build_dummy \
+    MEDIA_PUBLIC_BASE_URL=${MEDIA_PUBLIC_BASE_URL}
+# Dummy server-side values so `next build` can load src/config/env.ts. They exist only
+# for this one command. No real secret is ever used or needed.
+RUN MONGODB_URI=mongodb://127.0.0.1:1/build_dummy \
     AUTH_SECRET=build-dummy-auth-secret-0000000000000000 \
     OTP_HASH_SECRET=build-dummy-otp-secret-00000000000000000 \
-    MEDIA_PUBLIC_BASE_URL=${MEDIA_PUBLIC_BASE_URL} \
     SMS_IR_API_KEY=build-dummy \
     SMS_IR_LINE_NUMBER=build-dummy \
     SMS_IR_OTP_TEMPLATE_ID=build-dummy \
     ZARINPAL_MERCHANT_ID=build-dummy \
-    ZARINPAL_MODE=sandbox
-RUN npm run build
+    ZARINPAL_MODE=sandbox \
+    npm run build
 
 # ── runner ────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runner

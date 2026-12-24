@@ -7,6 +7,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 NGINX="${NGINX_BIN:-nginx}"
+. scripts/ci/nginx-http2-compat.sh
 T="$(mktemp -d)"; PASS=0; FAIL=0; ROWS=()
 HP=18080; SP=18443; APP=3999; DOM=saghatchi.ir
 cleanup() { [ -f "$T/tmp/nginx.pid" ] && kill "$(cat "$T/tmp/nginx.pid")" 2>/dev/null; [ -n "${APPPID:-}" ] && kill "$APPPID" 2>/dev/null; sleep 0.3; rm -rf "$T"; }
@@ -29,7 +30,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$DOM" -keyout "$T/l
 render() { # mode hsts
   local raw; raw="$(mktemp -d)"
   DOMAIN=$DOM EXTRA_NAMES="www.$DOM" UPSTREAM=127.0.0.1:$APP RESOLVER=127.0.0.1 HSTS_MAX_AGE="$2" bash scripts/vps/nginx-render.sh "$1" "$raw" >/dev/null || return 1
-  fix "$raw/default.conf" > "$T/conf.d/default.conf"; cp "$raw/hsts.inc" "$T/conf.d/hsts.inc"; rm -rf "$raw"
+  fix "$raw/default.conf" > "$T/conf.d/default.conf"; nginx_http2_compat "$NGINX" "$T/conf.d/default.conf"; cp "$raw/hsts.inc" "$T/conf.d/hsts.inc"; rm -rf "$raw"
 }
 start() { "$NGINX" -p "$T" -c "$T/nginx.conf" -g "daemon off; user root;" >"$T/access.log" 2>"$T/error.log" & for _ in $(seq 40); do sleep 0.15; [ -f "$T/tmp/nginx.pid" ] && curl -s -o /dev/null "http://127.0.0.1:$HP/healthz" && return 0; done; return 1; }
 stop() { [ -f "$T/tmp/nginx.pid" ] && kill "$(cat "$T/tmp/nginx.pid")"; for _ in $(seq 50); do ss -ltn | grep -q ":$HP " || return 0; sleep 0.1; done; }

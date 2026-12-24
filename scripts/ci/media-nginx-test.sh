@@ -16,6 +16,7 @@ MEDIA_DOMAIN=$D MEDIA_TLS=1 "$ROOT/scripts/vps/nginx-render.sh" production "$T/c
 cp "$ROOT"/deploy/nginx/snippets/*.conf "$T/snippets/"
 sed -i "s|/etc/nginx/conf.d|$T/conf.d|g; s|/etc/nginx/snippets|$T/snippets|g; s|/etc/letsencrypt|$T/le|g; s|/srv/media|$T/media|g; s|listen 8080|listen 18080|; s|listen 8443|listen 18443|" \
   "$T/conf.d/media.conf" "$T/snippets/security-headers.conf"
+. "$ROOT/scripts/ci/nginx-http2-compat.sh"; nginx_http2_compat nginx "$T/conf.d/media.conf"
 printf 'pid %s/pid;\nerror_log %s/error.log;\nevents {}\nhttp { access_log off; types { image/webp webp; } include %s/conf.d/media.conf; }\n' "$T" "$T" "$T" > "$T/nginx.conf"
 nginx -c "$T/nginx.conf"
 code() { curl -sk --resolve "$D:18443:127.0.0.1" -o /dev/null -w '%{http_code}' "$@"; }

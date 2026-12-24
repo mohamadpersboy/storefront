@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const collections = vi.hoisted(() => ({
-  Product: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Banner: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Brand: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Category: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Review: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Bank: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Notification: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  AboutUs: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Terms: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  Faq: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
-  SocialLinks: { findOne: vi.fn(async (_filter: unknown) => null as unknown) },
+  Product: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Banner: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Brand: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Category: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Review: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Bank: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Notification: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  AboutUs: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Terms: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  Faq: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
+  SocialLinks: { findOne: vi.fn<(filter: unknown) => Promise<unknown>>(async () => null) },
 }));
 
 vi.mock("@/models/Product", () => ({ Product: { collection: collections.Product } }));

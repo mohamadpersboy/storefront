@@ -160,7 +160,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install test tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq nginx nghttp2-client python3-yaml shellcheck && sudo systemctl stop nginx || true
       - name: ShellCheck (edge and monitor scripts)
