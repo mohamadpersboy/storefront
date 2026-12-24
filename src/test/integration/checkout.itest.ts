@@ -14,6 +14,7 @@ import { GET as readCart } from "@/app/api/v1/cart/route";
 import { POST as checkout } from "@/app/api/v1/checkout/route";
 import { POST as createManualOrder } from "@/app/api/v1/orders/route";
 import { POST as createProductRoute } from "@/app/api/v1/products/route";
+import { GET as readProduct } from "@/app/api/v1/products/[id]/route";
 import { PATCH as saveShippingSettings } from "@/app/api/v1/shipping-settings/route";
 import { connectToDatabase } from "@/lib/db/connect";
 import { getOrCreateCart, recalculateCart } from "@/lib/cart/cart-service";
@@ -171,6 +172,36 @@ describe("Mongo واقعی: قیمت شگفت‌انگیز در سفارش مش�
     await submit();
     const order = await Order.findOne({ customer: session.userId }).lean();
     expect(order!.subtotal).toBe(1_000_000);
+  });
+
+  it.each([
+    { name: "زنده", from: -60_000, to: 3_600_000, price: 700_000 },
+    { name: "تمام‌شده", from: -7_200_000, to: -3_600_000, price: 1_000_000 },
+  ])("سفارش دستی پنل: قیمت فرم و سفارش یکی است، پیشنهاد $name (FIX-009)", async ({ from, to, price }) => {
+    await loginNewCustomer();
+    const product = await makeProduct(1_000_000);
+    await makeOffer(product, from, to);
+
+    const shown = await readProduct(new Request("http://localhost"), {
+      params: Promise.resolve({ id: product.id }),
+    });
+    expect((await shown.json()).data.variants[0].finalPrice).toBe(price);
+
+    const response = await createManualOrder(
+      new Request("http://localhost/api/v1/orders", {
+        method: "POST",
+        body: JSON.stringify({
+          customerId: session.userId,
+          items: [{ productId: product.id, variantId: String(product.variants[0]._id), quantity: 2 }],
+          shippingAddress: address,
+          paymentMethod: "cash",
+        }),
+      }),
+    );
+    expect(response.status).toBe(201);
+    const order = await Order.findOne({ customer: session.userId }).lean();
+    expect(order!.items[0].unitPrice).toBe(price);
+    expect(order!.subtotal).toBe(price * 2);
   });
 });
 

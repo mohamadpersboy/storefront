@@ -71,7 +71,6 @@ export async function POST(request: Request) {
       paymentMethod: parsed.data.paymentMethod,
       couponCode: discount?.code,
       notes: parsed.data.notes,
-      applyLiveOffers: true,
       actorId: guard.user.id,
     });
   } catch (error) {

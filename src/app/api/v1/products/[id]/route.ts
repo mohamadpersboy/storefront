@@ -3,6 +3,7 @@ import { Product } from "@/models/Product";
 import { Category } from "@/models/Category";
 import { Brand } from "@/models/Brand";
 import { PERMISSIONS } from "@/lib/constants/rbac";
+import { computeLivePrice, getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import { getPrepaidShippingError } from "@/lib/shipping/prepaid-guard";
 import { toItemShippingMethod } from "@/lib/shipping/quote";
 import { requireApiUser } from "@/lib/auth/api-guard";
@@ -25,6 +26,8 @@ export async function GET(
     return apiError("محصول یافت نشد", { status: 404 });
   }
 
+  const liveOffers = await getLiveOffersByVariant([String(product._id)]);
+
   return apiSuccess({
     id: String(product._id),
     title: product.title,
@@ -44,6 +47,7 @@ export async function GET(
       price: v.price,
       discountPercent: v.discountPercent,
       discountAmount: v.discountAmount,
+      finalPrice: computeLivePrice(v, liveOffers.get(liveOfferKey(product._id, v._id))),
       stock: v.stock,
       isActive: v.isActive,
     })),

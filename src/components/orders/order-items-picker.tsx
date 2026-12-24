@@ -39,9 +39,8 @@ interface ProductVariantDetail {
   unit: string;
   colorId: string | null;
   attributes: Array<{ name: string; value: string }>;
-  price: number;
-  discountPercent: number;
-  discountAmount: number;
+  /** قیمت همین لحظه با تخفیف یا شگفت‌انگیز؛ سرور حساب می‌کند. */
+  finalPrice: number;
   stock: number;
   isActive: boolean;
 }
@@ -111,15 +110,6 @@ export function OrderItemsPicker({
     if (!selectedProduct || !variant) return;
     const qty = Math.max(1, Number(quantity) || 1);
 
-    const unitPrice = Math.max(
-      0,
-      Math.round(
-        variant.price -
-          (variant.price * variant.discountPercent) / 100 -
-          variant.discountAmount,
-      ),
-    );
-
     onChange([
       ...items,
       {
@@ -131,7 +121,7 @@ export function OrderItemsPicker({
         attributesText: (variant.attributes ?? [])
           .map((a) => `${a.name}: ${a.value}`)
           .join("، "),
-        unitPrice,
+        unitPrice: variant.finalPrice,
         shippingMethod,
         quantity: qty,
         availableStock: variant.stock,
@@ -259,19 +249,11 @@ export function OrderItemsPicker({
                     options={variants
                       .filter((v) => v.isActive)
                       .map((v) => {
-                        const finalPrice = Math.max(
-                          0,
-                          Math.round(
-                            v.price -
-                              (v.price * v.discountPercent) / 100 -
-                              v.discountAmount,
-                          ),
-                        );
                         const attrsText = v.attributes
                           .map((a) => a.value)
                           .join("، ");
                         const colorText = v.colorId ? colorNames[v.colorId] : "";
-                        const label = [v.unit, colorText, attrsText, formatToman(finalPrice)]
+                        const label = [v.unit, colorText, attrsText, formatToman(v.finalPrice)]
                           .filter(Boolean)
                           .join(" · ");
                         return {
