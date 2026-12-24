@@ -29,7 +29,11 @@ export const ibanRegex = /^IR\d{24}$/i;
  * `api/v1/wallet/withdrawals/route.ts`).
  */
 export const createWithdrawalRequestSchema = z.object({
-  amount: z.number().int().min(50_000, "حداقل مبلغ برداشت ۵۰,۰۰۰ تومان است"),
+  // حداقل ندارد (تصمیم مالک). سقف، موجودی کیف پول است و هنگام کسر اعمال می‌شود.
+  amount: z
+    .number({ error: "مبلغ تسویه را وارد کنید" })
+    .int("مبلغ باید عدد صحیح باشد")
+    .positive("مبلغ باید بیشتر از صفر باشد"),
 });
 
 export const reviewWithdrawalRequestSchema = z.object({

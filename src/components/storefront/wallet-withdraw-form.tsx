@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Info, Landmark } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { formatTomanGlyph } from "@/lib/utils/format";
+import { digitsOnly, formatTomanGlyph } from "@/lib/utils/format";
 
 export type WithdrawDestination = {
   ownerName: string;
@@ -46,6 +46,14 @@ export function WalletWithdrawForm({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (amount === "" || amount === 0) {
+      setFormError("مبلغ تسویه را وارد کنید");
+      return;
+    }
+    if (amount > balance) {
+      setFormError(`مبلغ از موجودی قابل تسویه بیشتر است. حداکثر: ${formatTomanGlyph(balance)}`);
+      return;
+    }
     setSubmitting(true);
     setFormError(null);
 
@@ -64,6 +72,8 @@ export function WalletWithdrawForm({
 
       router.push("/account/wallet");
       router.refresh();
+    } catch {
+      setFormError("ارتباط با سرور برقرار نشد. اول تاریخچه کیف پول را ببینید، بعد دوباره تلاش کنید.");
     } finally {
       setSubmitting(false);
     }
@@ -105,13 +115,13 @@ export function WalletWithdrawForm({
           inputMode="numeric"
           value={amount === "" ? "" : String(amount)}
           onChange={(e) => {
-            const digits = e.target.value.replace(/[^\d]/g, "");
+            const digits = digitsOnly(e.target.value);
             setAmount(digits === "" ? "" : Number(digits));
           }}
         />
       </div>
 
-      {formError && <p className="text-xs text-danger">{formError}</p>}
+      {formError && <p role="alert" className="text-xs text-danger">{formError}</p>}
 
       <Button type="submit" disabled={submitting} className="w-full">
         <ArrowLeftRight className="size-4" strokeWidth={1.75} aria-hidden="true" />

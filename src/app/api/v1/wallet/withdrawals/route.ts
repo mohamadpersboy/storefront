@@ -27,10 +27,8 @@ export async function POST(request: Request) {
   const json = await request.json().catch(() => null);
   const parsed = createWithdrawalRequestSchema.safeParse(json);
   if (!parsed.success) {
-    return apiError("اطلاعات ارسالی معتبر نیست", {
-      status: 422,
-      errors: parsed.error.flatten().fieldErrors,
-    });
+    const errors = parsed.error.flatten().fieldErrors;
+    return apiError(errors.amount?.[0] ?? "اطلاعات ارسالی معتبر نیست", { status: 422, errors });
   }
 
   await connectToDatabase();

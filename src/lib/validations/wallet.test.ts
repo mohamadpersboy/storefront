@@ -82,14 +82,19 @@ describe("createWithdrawalRequestSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects an amount below the minimum", () => {
-    const result = createWithdrawalRequestSchema.safeParse({ amount: 1000 });
-    expect(result.success).toBe(false);
+  it.each([1, 1000])("حداقل مبلغ ندارد: %i", (amount) => {
+    expect(createWithdrawalRequestSchema.safeParse({ amount }).success).toBe(true);
   });
 
-  it("rejects a missing amount", () => {
-    const result = createWithdrawalRequestSchema.safeParse({});
-    expect(result.success).toBe(false);
+  it.each([
+    [0, "بیشتر از صفر"],
+    [-5, "بیشتر از صفر"],
+    [10.5, "عدد صحیح"],
+    ["", "را وارد کنید"],
+    [undefined, "را وارد کنید"],
+  ])("مبلغ نامعتبر %s با دلیل روشن رد می‌شود", (amount, reason) => {
+    const result = createWithdrawalRequestSchema.safeParse({ amount });
+    expect(result.error?.flatten().fieldErrors.amount?.[0]).toContain(reason);
   });
 });
 

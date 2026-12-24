@@ -167,4 +167,16 @@ describe("POST /wallet/withdrawals — ثبت ناقص", () => {
     const logged = JSON.stringify((console.error as any).mock.calls);
     expect(logged).not.toMatch(/6037\d{12}/);
   });
+
+  it("6: مبلغ کم هم ثبت می‌شود؛ حداقل ندارد (FIX-008)", async () => {
+    expect((await post(1000)).status).toBe(201);
+    expect(bal()).toBe(99_000);
+  });
+
+  it("7: دلیل دقیق رد مبلغ در پیام می‌آید (FIX-008)", async () => {
+    const res = await post(0);
+    expect(res.status).toBe(422);
+    expect((await res.json()).message).toBe("مبلغ باید بیشتر از صفر باشد");
+    expect(requests).toHaveLength(0);
+  });
 });
