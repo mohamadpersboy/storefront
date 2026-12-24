@@ -5,15 +5,12 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Share2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { ProductFavoriteButton } from "@/components/storefront/product-favorite-button";
-import { ProductPriceChartButton } from "@/components/storefront/product-price-chart-button";
-import type { WeeklyPricePoint } from "@/lib/storefront/get-price-history";
 
 type ProductTopBarProps = {
   /** برای Share (عنوان صفحه هنوز در این فاز رندر نمی‌شود — ماژول جداست). */
   shareTitle: string;
   productId: string;
   initialIsFavorite: boolean;
-  priceHistory: WeeklyPricePoint[];
 };
 
 const COPIED_FEEDBACK_MS = 1500;
@@ -21,7 +18,7 @@ const COPIED_FEEDBACK_MS = 1500;
 /**
  * Top Bar صفحه جزئیات محصول.
  *
- * پنج اکشن دارد:
+ * سه اکشن دارد:
  *
  * ۱. بازگشت — هم‌الگو با `PageHeader` (`router.back()`، نه یک
  *    مقصد ثابت، چون کاربر ممکن است از مسیرهای مختلف رسیده باشد).
@@ -30,19 +27,10 @@ const COPIED_FEEDBACK_MS = 1500;
  *    بازخورد کوتاه بصری.
  * ۳. افزودن/حذف از علاقه‌مندی‌ها (`ProductFavoriteButton`) — به
  *    درخواست صریح کارفرما.
- * ۴. نمودار قیمت (`ProductPriceChartButton`) — به درخواست صریح
- *    کارفرما؛ پاپ‌آپ تغییرات ۸ هفته اخیر قیمت.
  *
- * بند «Do NOT design or implement: ... Wishlist» در `page.tsx` مربوط
- * به فاز اولیه صفحه جزئیات محصول بود؛ این دو دکمه با دستور صریح
- * بعدی کارفرما اضافه شدند و آن محدودیت فاز اول را override می‌کنند.
+ * نمودار قیمت عمداً نیست: تاریخچه واقعی قیمت ذخیره نمی‌شود (FIX-001).
  */
-export function ProductTopBar({
-  shareTitle,
-  productId,
-  initialIsFavorite,
-  priceHistory,
-}: ProductTopBarProps) {
+export function ProductTopBar({ shareTitle, productId, initialIsFavorite }: ProductTopBarProps) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
 
@@ -87,7 +75,6 @@ export function ProductTopBar({
         </button>
 
         <div className="flex items-center gap-2">
-          <ProductPriceChartButton history={priceHistory} />
           <ProductFavoriteButton productId={productId} initialIsFavorite={initialIsFavorite} />
           <button
             type="button"

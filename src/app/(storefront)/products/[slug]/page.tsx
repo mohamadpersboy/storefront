@@ -3,7 +3,6 @@ import { Sparkles, PackagePlus } from "lucide-react";
 import { getProductDetailBySlug } from "@/lib/storefront/get-product-detail";
 import { getIsProductFavorited } from "@/lib/storefront/get-is-favorite";
 import { getCartAdditionsForProduct } from "@/lib/storefront/get-product-cart-additions";
-import { getMockWeeklyPriceHistory } from "@/lib/storefront/get-price-history";
 import {
   getSimilarProductCards,
   getFrequentlyBoughtTogetherCards,
@@ -31,7 +30,7 @@ type ProductDetailPageProps = {
  * صفحه جزئیات محصول.
  *
  * فازهای قبلی: Top Bar + Gallery (Phase 1)، عنوان + قیمت (Phase 2)،
- * دکمه‌های علاقه‌مندی/نمودار قیمت در Top Bar، پنل خرید + توضیحات +
+ * دکمه علاقه‌مندی در Top Bar، پنل خرید + توضیحات +
  * جدول ویژگی‌های محصول (دستورهای صریح بعدی).
  *
  * این فاز (طبق دستور دقیق بعدی کارفرما):
@@ -85,8 +84,7 @@ type ProductDetailPageProps = {
  * خودِ همین صفحه است (نگاه کنید `ProductPurchasePanel`).
  *
  * وضعیت اولیه علاقه‌مندی این‌جا (Server Component) با `getCurrentUser`
- * خوانده می‌شود تا دکمه از همان اولین Render درست باشد؛ تاریخچه قیمت
- * فعلاً MOCK است (نگاه کنید `getMockWeeklyPriceHistory`).
+ * خوانده می‌شود تا دکمه از همان اولین Render درست باشد.
  *
  * به همین ترتیب، ردیف‌های «از این محصول به سبد اضافه شد»
  * (`ProductCartAdditionsSummary` داخل `ProductPurchasePanel`) هم از
@@ -109,9 +107,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   const userId = user ? String(user._id) : null;
   const isFavorite = await getIsProductFavorited(userId, product.id);
   const initialCartAdditions = await getCartAdditionsForProduct(userId, product.id);
-  const priceHistory = product.price
-    ? getMockWeeklyPriceHistory(product.id, product.price.finalPrice)
-    : [];
 
   // این دو ردیف صرفاً تکمیلی‌اند — یک خطای گذرا در هرکدام (مثلاً
   // Race شرح‌داده‌شده در `getSimilarProductCards`) نباید کل صفحه
@@ -151,7 +146,6 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         shareTitle={product.title}
         productId={product.id}
         initialIsFavorite={isFavorite}
-        priceHistory={priceHistory}
       />
       {product.amazingOffer && <ProductAmazingOfferBanner offer={product.amazingOffer} />}
       <ProductImageGallery images={product.images} productTitle={product.title} />

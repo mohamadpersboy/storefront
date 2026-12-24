@@ -49,7 +49,7 @@ type ProductCartAdditionsSummaryProps = {
  * کتابخانه انیمیشن جدید — از تکنیک استاندارد CSS
  * `grid-template-rows: 0fr → 1fr` استفاده شده (هم‌الگو با تکنیک
  * «Mount، بعد یک فریم بعد Visible=true» که در Bottom Sheet
- * `ProductPriceChartButton` هم هست): چون این بخش داخل جریان عادی
+ * `StorefrontSheet` هم هست): چون این بخش داخل جریان عادی
  * صفحه است، رشد ارتفاعش خودش کارت توضیحات را با همان Transition به
  * پایین هل می‌دهد — بدون نیاز به هیچ محاسبه ارتفاع دستی. (این
  * انیمیشن فقط برای Add/Remove *در همین بازدید* اتفاق می‌افتد؛ اگر

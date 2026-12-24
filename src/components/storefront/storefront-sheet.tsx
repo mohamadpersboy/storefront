@@ -42,8 +42,7 @@ const DESKTOP_QUERY = "(min-width: 640px) and (max-width: 1023.98px)";
 /**
  * پوسته مشترک Storefront: موبایل = Bottom Sheet (اسلاید از پایین،
  * Drag-to-dismiss روی Handle/هدر)، دسکتاپ = Modal وسط. منطق Drag از
- * `bottom-sheet-math.ts` می‌آید (همان آستانه‌های نمودار قیمت)؛
- * `ProductPriceChartButton` عمداً دست‌نخورده است.
+ * `bottom-sheet-math.ts` می‌آید.
  * Portal به `document.body` — هیچ Containing Block اجدادی (Backdrop
  * Filter/Transform) آن را محدود نمی‌کند. فقط وقتی `open` است رندر
  * می‌شود، پس SSR/Hydration مشکلی ندارد.

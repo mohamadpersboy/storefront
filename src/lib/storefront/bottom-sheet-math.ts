@@ -1,6 +1,6 @@
 /**
  * توابع خالص برای ژست Drag-to-Dismiss پاپ‌آپ‌های Bottom-Sheet (مثل
- * `ProductPriceChartButton`) — جدا از خود Component نگه داشته شده‌اند
+ * `StorefrontSheet`) — جدا از خود Component نگه داشته شده‌اند
  * تا بدون DOM/JSDOM قابل تست باشند (طبق قانون پروژه: «Tests are
  * pure-function unit tests only»).
  */

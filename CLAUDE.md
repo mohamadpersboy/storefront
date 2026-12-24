@@ -586,7 +586,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
   خطا → `null` و کارت پنهان می‌شود (صفحه نمی‌افتد). `product-reviews-summary-card.tsx` بین
   «ویژگی‌های محصول» و «محصولات مشابه»؛ هدر فقط متنی. بدون Review: «هنوز نظری ثبت نشده» / «بدون امتیاز»،
   شمارنده‌ها ۰ و بدون دکمه. فرمت‌ها: `lib/storefront/review-summary-format.ts`.
-- **Sheet:** `storefront-sheet.tsx` (کامپوننت جدید؛ `ProductPriceChartButton` دست‌نخورده) —
+- **Sheet:** `storefront-sheet.tsx` (کامپوننت جدید) —
   موبایل Bottom Sheet با Drag روی هدر (`bottom-sheet-math.ts`)، دسکتاپ Modal (`max-w-lg`، Drag غیرفعال)،
   `max-h-[85vh]`، Scroll Lock شمارنده‌ای (`lib/storefront/scroll-lock.ts`، Sheet+Lightbox هم‌زمان امن)،
   `role="dialog"`/`aria-modal`، Escape، Focus به دیالوگ و بازگشت به دکمه «خواندن نظرات».
@@ -1408,8 +1408,7 @@ Progress-based بالا):**
 - تست‌ها: TypeScript ✅، ESLint ✅، Vitest (۴۹ تست در
   `product-gallery-math`)، Build ✅.
 
-**Top Bar — دو دکمه اضافه‌شده با دستور صریح بعدی کارفرما (علاقه‌مندی
-+ نمودار قیمت)، کنار دکمه اشتراک‌گذاری:**
+**Top Bar — دکمه علاقه‌مندی، کنار دکمه اشتراک‌گذاری:**
 
 - **`ProductFavoriteButton`** (`src/components/storefront/product-favorite-button.tsx`):
   دکمه قلب Toggle، Optimistic UI. مدل جدید `Favorite` (`user`+`product`،
@@ -1424,44 +1423,21 @@ Progress-based بالا):**
   `getCurrentUser` خوانده می‌شود — بدون Round-trip اضافه از Client.
   رنگ حالت Favorite‌شده: `--sf-cherry` (هم‌رنگ Badge تخفیف، نه رنگ
   تازه).
-- **`ProductPriceChartButton`** (`src/components/storefront/product-price-chart-button.tsx`):
-  دکمه نمودار، پاپ‌آپ تمام‌عرض/Bottom-Sheet (Backdrop + Escape +
-  کلیک بیرون برای بستن) با `recharts` `AreaChart` — هم‌الگوی بصری با
-  `SalesTrendChart` داشبورد (گرادیان زیر خط، همان شکل Grid/Tooltip)،
-  فقط با رنگ `--sf-accent` و فرمت قیمت/تومان هم‌الگو با
-  `ProductInfoHeader` (`formatNumber`+`TOMAN_GLYPH`).
-  **داده Mock است** — `getMockWeeklyPriceHistory` در
-  `src/lib/storefront/get-price-history.ts` (۸ تست): هیچ مدل
-  Backend‌ای برای تاریخچه واقعی قیمت وجود ندارد (نیازمند یک
-  Snapshot هفتگی/Cron که یک **تصمیم معماری جداست** و نیاز به تأیید
-  صریح کارفرما دارد، طبق بند ۱۳ سند Storefront: «از Mock Data فقط
-  جایی استفاده کن که هنوز API واقعی آماده نیست»). نوسان Mock
-  بر اساس Seed پایدار `productId` است (نه واقعاً تصادفی هر Reload)؛
-  هفته آخر همیشه دقیقاً برابر `finalPrice` واقعی محصول است. شکل
-  داده (`{weekLabel, price}`) عمداً با آنچه یک API واقعی برمی‌گرداند
-  هماهنگ نگه داشته شده تا بعداً بدون Rewrite UI جایگزین شود.
-- **باگ رفع‌شده (طبق اسکرین‌شات کارفرما — نمودار داخل خودِ نوار Top
-  Bar نمایش داده می‌شد، نه به‌عنوان پاپ‌آپ روی کل صفحه):** علتش
-  `backdrop-blur-xl` روی خودِ `ProductTopBar` بود — طبق مشخصات CSS،
-  هر عنصر با `backdrop-filter` (درست مثل `filter`/`transform`) یک
-  Containing Block تازه برای فرزندان `position: fixed` می‌سازد؛ چون
-  این پاپ‌آپ از داخل همان Top Bar رندر می‌شد، `fixed inset-0`‌اش
-  نسبت به خودِ نوار Top Bar (نه کل Viewport) محاسبه می‌شد. رفع شد با
-  `createPortal` به `document.body`. برای این‌که Render اول سمت
-  Client دقیقاً هم‌شکل Server بماند (بدون Hydration Mismatch)، وجود
-  `document` با `useSyncExternalStore` (نه `useEffect`+`setState`
-  دستی که قانون Purity ESLint پروژه رد می‌کند) بررسی می‌شود؛ پاپ‌آپ
-  فقط از اولین Render *بعد* از Hydration ساخته می‌شود.
+- **نمودار قیمت حذف شد (FIX-001، 2026-12-24):** عددهایش ساختگی بود.
+  تاریخچه واقعی قیمت ذخیره نمی‌شود و ساختن آن تصمیم جداست.
+  `no-fake-data-guard.test.ts` ورود داده ساختگی به Storefront را رد می‌کند.
+- **نکته:** پاپ‌آپ داخل عنصر دارای `backdrop-filter` (مثل Top Bar) باید
+  Portal شود، وگرنه `fixed` نسبت به همان نوار محاسبه می‌شود.
 - بند «Do NOT design or implement: ... Wishlist» در Docstring
   `page.tsx` مربوط به فاز اولیه صفحه جزئیات محصول بود؛ کارفرما صریحاً
-  دستور بعدی داد این دو دکمه اضافه شوند — override همان محدودیت فاز
+  دستور بعدی داد این دکمه اضافه شود — override همان محدودیت فاز
   اول، نه نقض قانون «بدون تأیید من به ماژول بعدی نرو» (چون خودِ
   تأیید/دستور صریح بود).
 - صفحه کامل `/favorites` (لیست علاقه‌مندی‌ها که Bottom Nav به آن لینک
   می‌دهد) هنوز ساخته نشده — فقط Toggle/وضعیت تکی روی همین صفحه
   محصول کار می‌کند. این هم یک ماژول جداست، هنوز تأییدنشده.
 - تست‌ها: TypeScript ✅، ESLint ✅، Vitest (۴۲۲ تست کل پروژه — ۵ تست
-  `favorites` Validation + ۶ تست `get-price-history` + ۴۹ تست
+  `favorites` Validation + ۴۹ تست
   `product-gallery-math`)، Build ✅.
 
 **Product Details — Phase 2 (عنوان + قیمت) انجام شد:**
@@ -1484,19 +1460,9 @@ Progress-based بالا):**
 - تست‌ها: TypeScript ✅، ESLint ✅، Vitest (۳۷۳ تست، ۴ تست جدید)،
   Build ✅.
 
-**Price Chart Popup — انیمیشن + Drag-to-Dismiss + رفع تداخل برچسب (به درخواست صریح کارفرما):**
-
-- ورود پاپ‌آپ با اسلاید از پایین + خروج با اسلاید به پایین (چه با
-  دکمه بستن/Backdrop، چه با درگ رو‌به‌پایین بیشتر از آستانه) —
-  `translateY(100%)` ↔ `translateY(0)`؛ یک Handle Bar بالای پاپ‌آپ،
-  کل نوار عنوان ناحیه درگ است. توابع خالص جدید در
-  `bottom-sheet-math.ts`: `clampDragOffsetPx`،
-  `shouldDismissBottomSheet` (آستانه = حداکثر ۳۰٪ ارتفاع خودِ
-  Sheet یا ۸۰px، هرکدام بزرگ‌تر بود — برای Sheetهای کوتاه).
-- باگ رفع‌شده: برچسب‌های هفته پایین نمودار با برچسب قیمت `0م`
-  تداخل داشتند — `tickMargin={12}` روی XAxis اضافه شد.
-- تست‌ها: TypeScript ✅، ESLint ✅، Vitest (۸ تست جدید
-  `bottom-sheet-math`)، Build ✅.
+**Bottom Sheet (`bottom-sheet-math.ts`، مصرف‌کننده: `StorefrontSheet`):**
+`clampDragOffsetPx` و `shouldDismissBottomSheet` (آستانه = بزرگ‌ترِ ۳۰٪
+ارتفاع Sheet یا ۸۰px).
 
 **Product Details — بقیه صفحه (قیمت/موجودی + Variant + تعداد + توضیحات + افزودن به سبد)، مطابق رفرنس کارفرما با تغییرات مرتبط با فرش:**
 
@@ -1554,7 +1520,7 @@ Progress-based بالا):**
   `name`)، `description`، `variants` کامل (نه فقط نماینده — هرکدام
   با `colorName`/`colorHex` از Populate `variants.colorId`،
   `attributes`، `finalPrice` محاسبه‌شده)، `defaultVariantId`. `price`
-  نماینده قبلی برای Render اول/نمودار قیمت نگه داشته شد.
+  نماینده قبلی برای Render اول نگه داشته شد.
 - **`StorefrontChrome`** (کامپوننت Client جدید، جایگزین رندر مستقیم
   `MobileBottomBar` در `layout.tsx`): تصمیم نمایش/عدم‌نمایش نوار
   پایین سراسری بر اساس مسیر — در `/products/*` مخفی می‌شود (و فضای
@@ -1887,7 +1853,7 @@ TypeScript ✅، ESLint ✅، Vitest (۴۸۶ تست — ۷ تست تازه بر�
    - **انیمیشن ورود:** این بخش دیگر یک‌باره ظاهر نمی‌شود — با
      تکنیک CSS `grid-template-rows: 0fr → 1fr` (بدون کتابخانه
      جدید، هم‌الگو با تکنیک Mount/Visible بعدی در Bottom Sheet
-     `ProductPriceChartButton`) رشد می‌کند و کارت توضیحات را با
+     `StorefrontSheet`) رشد می‌کند و کارت توضیحات را با
      همان Transition به پایین هل می‌دهد.
 
 فایل‌های تغییریافته: `product-amazing-offer-banner.tsx`،
@@ -3837,7 +3803,7 @@ src/
                     ProductVariantDetails/ProductQuantityStepper/
                     ProductAddToCartBar/ProductDescriptionCard
                     (Product Details)
-                  + ProductFavoriteButton/ProductPriceChartButton (Top Bar)
+                  + ProductFavoriteButton (Top Bar)
   config/env.ts
   fonts/index.ts
   lib/
@@ -3859,10 +3825,10 @@ src/
     products/   resolve-categories.ts (resolveProductCategories — جایگزین امن populate("category")
                 در برابر category خراب در DB؛ نگاه کنید Known Issues)
     storefront/ homepage-products.ts, get-product-detail.ts,
-                get-is-favorite.ts, get-price-history.ts (Mock),
+                get-is-favorite.ts,
                 product-gallery-math.ts (منطق خالص گالری محصول)،
                 product-purchase-math.ts (Variant/Quantity/Total)،
-                bottom-sheet-math.ts (Drag-to-Dismiss پاپ‌آپ قیمت)
+                bottom-sheet-math.ts (Drag-to-Dismiss، برای StorefrontSheet)
     import/     parse-excel.ts, validate-province-city-rows.ts (تابع خالص),
                 import-provinces-cities.ts
     neshan/     config.ts (NEXT_PUBLIC_NESHAN_API_KEY + آدرس‌های پایه API)
@@ -5138,8 +5104,8 @@ Commitِ قبلی، یا تست قبل از فعال‌کردن `enabled` در �
   Details → Top Bar، بخش ۲)
 - [x] صفحه کامل `/favorites` (لیست علاقه‌مندی‌های کاربر) — ساخته شد
   (بخش ۳، بعد از بخش Favorite)
-- [ ] مدل واقعی تاریخچه هفتگی قیمت (Snapshot + Cron) — نمودار قیمت
-  صفحه محصول فعلاً از داده Mock استفاده می‌کند (بخش ۲)؛ این یک
+- [ ] مدل واقعی تاریخچه هفتگی قیمت (Snapshot + Cron) — نمودار
+  ساختگی صفحه محصول حذف شد (FIX-001)؛ ساختن نمودار واقعی یک
   تصمیم معماری جداست و نیاز به تأیید صریح کارفرما دارد
 
 ## 16. Do Not Change (بدون دلیل قوی)
