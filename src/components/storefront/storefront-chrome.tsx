@@ -10,7 +10,8 @@ import { cn } from "@/lib/utils/cn";
  * مسیرهایی که `MobileBottomBar` سراسری در آن‌ها نمایش داده نمی‌شود
  * — چون خودشان یک نوار پایین چسبان اختصاصی دارند (صفحه محصول:
  * `ProductAddToCartBar`؛ صفحه سبد خرید: دکمه «ثبت نهایی سفارش» در
- * `CartPageClient`). اگر صفحه دیگری هم بعداً به این الگو نیاز
+ * `CartPageClient`، که وقتی سبد خالی است خودش `MobileBottomBar` را
+ * نشان می‌دهد). اگر صفحه دیگری هم بعداً به این الگو نیاز
  * داشت، همین‌جا اضافه شود.
  */
 const HIDDEN_BOTTOM_BAR_PREFIXES = ["/products/", "/cart"];

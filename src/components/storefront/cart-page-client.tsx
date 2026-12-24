@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH, formatTomanGlyph } from "@/lib/utils/format";
 import { computeWalletSplitPreview } from "@/lib/cart/wallet-split-preview";
 import { CartItemRow, type CartItemData } from "@/components/storefront/cart-item-row";
+import { MobileBottomBar } from "@/components/storefront/mobile-bottom-bar";
 import { EmptyState } from "@/components/storefront/empty-state";
 import {
   formatShipping,
@@ -292,26 +293,31 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
   }
 
   if (cart.items.length === 0) {
-    // سفارش ثبت شده ولی شروع پرداخت خطا داده: سبد خالی است، اما خطا باید دیده شود.
-    if (checkoutError) {
-      return (
-        <EmptyState
-          icon={ShoppingCart}
-          title="سفارش ثبت شد، اما پرداخت شروع نشد"
-          description={checkoutError}
-          actionLabel="مشاهده سفارش‌ها"
-          actionHref="/orders"
-        />
-      );
-    }
+    // سبد خالی نوار «ثبت نهایی سفارش» ندارد، پس نوار پایین سراسری همین‌جا نشان داده می‌شود.
     return (
-      <EmptyState
-        illustration="cart"
-        title="سبد خرید شما خالی است"
-        description="قالی موردعلاقه‌تان را به سبد اضافه کنید."
-        actionLabel="مشاهده محصولات"
-        actionHref="/"
-      />
+      <>
+        <div className="pb-[76px] tab:pb-0">
+          {checkoutError ? (
+            // سفارش ثبت شده ولی شروع پرداخت خطا داده: سبد خالی است، اما خطا باید دیده شود.
+            <EmptyState
+              icon={ShoppingCart}
+              title="سفارش ثبت شد، اما پرداخت شروع نشد"
+              description={checkoutError}
+              actionLabel="مشاهده سفارش‌ها"
+              actionHref="/orders"
+            />
+          ) : (
+            <EmptyState
+              illustration="cart"
+              title="سبد خرید شما خالی است"
+              description="قالی موردعلاقه‌تان را به سبد اضافه کنید."
+              actionLabel="مشاهده محصولات"
+              actionHref="/"
+            />
+          )}
+        </div>
+        <MobileBottomBar />
+      </>
     );
   }
 
