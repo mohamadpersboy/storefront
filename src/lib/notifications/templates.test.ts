@@ -37,6 +37,11 @@ describe("notification templates", () => {
     },
   );
 
+  it("cancelled text names the refunded amount only when money came back", () => {
+    expect(orderStatusText("cancelled", 1001, 250000)?.content).toContain("کیف پول شما برگشت");
+    expect(orderStatusText("cancelled", 1001)?.content).not.toContain("کیف پول");
+  });
+
   it("coupon snapshot text includes code, percent, cap, minimum and expiry", () => {
     const { title, content } = publicCouponText(coupon);
     expect(title).toContain("۲۰");

@@ -87,6 +87,12 @@ const paymentMethodLabels: Record<string, string> = {
   split: "پرداخت ترکیبی",
 };
 
+const STATUS_CHANGE_HINTS: Partial<Record<OrderStatus, string>> = {
+  cancelled:
+    " موجودی کالا برمی‌گردد و مبلغ پرداخت‌شده آنلاین یا از کیف پول، به کیف پول مشتری اضافه می‌شود. وجه نقد، کارتخوان، کارت‌به‌کارت و چک را باید خودتان برگردانید.",
+  returned: " موجودی کالا برمی‌گردد، ولی پول خودکار برنمی‌گردد؛ آن را از کیف پول مشتری ثبت کنید.",
+};
+
 function formatDateTime(iso: string) {
   return new Intl.DateTimeFormat("fa-IR", {
     dateStyle: "short",
@@ -350,6 +356,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
         orderId={order.id}
         paymentMethod={order.paymentMethod}
         prepaymentAmount={order.prepaymentAmount}
+        closed={order.status === "cancelled" || order.status === "returned"}
         initialPayments={order.payments}
       />
 
@@ -361,7 +368,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
       />
 
       <Card>
-        <CardHeader title="تاریخچه وضعیت" description="پیامک اطلاع‌رسانی هم در هر تغییر برای مشتری ارسال می‌شود" />
+        <CardHeader title="تاریخچه وضعیت" description="برای هر تغییر، اعلان داخل سایت برای مشتری ساخته می‌شود" />
         <CardContent className="p-0">
           <ul className="divide-y divide-border">
             {[...order.statusHistory].reverse().map((entry, i) => (
@@ -397,7 +404,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
         title="تغییر وضعیت سفارش"
         description={
           pendingStatus
-            ? `آیا از تغییر وضعیت سفارش به «${orderStatusLabels[pendingStatus]}» مطمئن هستید؟`
+            ? `آیا از تغییر وضعیت سفارش به «${orderStatusLabels[pendingStatus]}» مطمئن هستید؟${STATUS_CHANGE_HINTS[pendingStatus] ?? ""}`
             : ""
         }
         confirmLabel="تأیید تغییر"

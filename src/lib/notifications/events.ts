@@ -49,8 +49,10 @@ export async function notifyOrderStatusChanged(p: {
   orderNumber: number;
   customerId: Id;
   status: OrderStatus;
+  /** مبلغی که با لغو سفارش به کیف پول برگشته است. */
+  refundedAmount?: number;
 }): Promise<void> {
-  const text = orderStatusText(p.status, p.orderNumber);
+  const text = orderStatusText(p.status, p.orderNumber, p.refundedAmount);
   if (!text) return;
   const orderId = String(p.orderId);
   await safeCreateNotification({

@@ -14,6 +14,8 @@ export const REVIEW_UNAVAILABLE_MESSAGE =
   "ثبت نظر برای این محصول امکان‌پذیر نیست.";
 export const REVIEW_BUYERS_ONLY_MESSAGE =
   "ثبت نظر فقط برای خریداران این محصول امکان‌پذیر است.";
+export const REVIEW_IMAGES_BUYERS_ONLY_MESSAGE =
+  "افزودن عکس وقتی فعال می‌شود که سفارش این محصول با همین حساب «تحویل شده» باشد.";
 export const REVIEW_DELETE_CONFIRM_MESSAGE = "آیا از حذف نظر خود مطمئن هستید؟";
 
 export function mapReviewSubmitError(status: number): ReviewFormError {

@@ -1,5 +1,6 @@
 import { CheckCircle2, XCircle, PackageSearch, Truck, RotateCcw } from "lucide-react";
 import type { OrderStatus } from "@/lib/constants/order-status";
+import { formatToman } from "@/lib/utils/format";
 import { orderStatusLabels } from "@/components/orders/order-status-badge";
 
 const BANNER_STYLES: Record<OrderStatus, { className: string; icon: typeof CheckCircle2 }> = {
@@ -31,11 +32,8 @@ const DEFAULT_DESCRIPTIONS: Record<OrderStatus, string> = {
 };
 
 /**
- * بنر وضعیت بالای صفحه جزئیات سفارش — رفرنس کارفرما (رفوند کیف
- * پول/کد پیگیری بانک) عیناً پیاده نشد چون این پروژه اصلاً چنین
- * فیلدهایی را ذخیره نمی‌کند (`Order` مدل هیچ فیلد Refund ندارد؛
- * لغو سفارش فقط موجودی را برمی‌گرداند، نگاه کنید
- * `api/v1/orders/[id]/status/route.ts`) — به‌جایش، اگر ادمین هنگام
+ * بنر وضعیت بالای صفحه جزئیات سفارش. در لغو، مبلغ برگشتی به کیف
+ * پول هم نمایش داده می‌شود (`refund-cancelled-order.ts`). اگر ادمین هنگام
  * تغییر وضعیت یادداشتی نوشته باشد (مثلاً توضیح لغو یا شماره
  * پیگیری پستی که دستی وارد کرده)، همان یادداشت این‌جا نمایش داده
  * می‌شود؛ در غیر این صورت یک توضیح پیش‌فرض مناسب همان وضعیت.
@@ -43,9 +41,11 @@ const DEFAULT_DESCRIPTIONS: Record<OrderStatus, string> = {
 export function OrderStatusBanner({
   status,
   note,
+  refundedAmount = 0,
 }: {
   status: OrderStatus;
   note: string;
+  refundedAmount?: number;
 }) {
   const { className, icon: Icon } = BANNER_STYLES[status];
 
@@ -55,6 +55,9 @@ export function OrderStatusBanner({
       <div>
         <p className="text-sm font-bold">{orderStatusLabels[status] ?? "نامشخص"}</p>
         <p className="mt-0.5 text-xs opacity-80">{note || DEFAULT_DESCRIPTIONS[status]}</p>
+        {refundedAmount > 0 ? (
+          <p className="mt-1 text-xs font-medium">{formatToman(refundedAmount)} به کیف پول شما برگشت.</p>
+        ) : null}
       </div>
     </div>
   );

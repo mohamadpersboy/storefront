@@ -71,6 +71,8 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
 
   const [userQuery, setUserQuery] = useState("");
   const [userResults, setUserResults] = useState<AllowedUser[]>([]);
+  /** عبارتی که جستجویش تمام شده و نتیجه‌ای نداشته است. */
+  const [emptyQuery, setEmptyQuery] = useState<string | null>(null);
 
   const [notifyUsers, setNotifyUsers] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -86,6 +88,7 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
         .then((res) => res.json())
         .then((body) => {
           if (body.success) {
+            setEmptyQuery(body.data.length === 0 ? userQuery : null);
             setUserResults(
               body.data.map((c: { id: string; fullName: string | null; phoneNumber: string }) => ({
                 id: c.id,
@@ -341,6 +344,13 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
                   </ul>
                 ) : null}
               </div>
+
+              {userQuery.trim() && emptyQuery === userQuery ? (
+                <p role="status" className="text-xs text-danger">
+                  مشتری‌ای با این نام یا شماره پیدا نشد. فقط کسی که قبلاً با همین شماره وارد سایت شده و نقشش
+                  «مشتری» است نمایش داده می‌شود.
+                </p>
+              ) : null}
 
               {allowedUsers.length > 0 ? (
                 <ul className="flex flex-col gap-1.5">

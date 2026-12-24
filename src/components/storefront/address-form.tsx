@@ -271,6 +271,7 @@ export function AddressForm({
         <ProvinceCitySelect
           provinceName={values.province}
           cityName={values.city}
+          errors={errors}
           onChange={({ provinceName, cityName }) => {
             update("province", provinceName);
             update("city", cityName);

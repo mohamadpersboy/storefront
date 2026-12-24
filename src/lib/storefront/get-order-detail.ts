@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { Payment } from "@/models/Payment";
 import { Order, type IOrderDiscount, type PaymentMethod } from "@/models/Order";
 import { Product } from "@/models/Product";
 import { Color } from "@/models/Color";
@@ -52,6 +53,8 @@ export type OrderDetail = {
   paymentMethod: PaymentMethod;
   prepaymentAmount: number;
   remainingAmount: number;
+  /** مبلغی که با لغو سفارش به کیف پول برگشته (۰ = هیچ). */
+  refundedAmount: number;
   statusHistory: OrderDetailStatusEntry[];
 };
 
@@ -124,6 +127,17 @@ export async function getOrderDetailForCustomer(
 
   if (!order || String(order.customer) !== userId) return null;
 
+  const refunded =
+    order.status === "cancelled"
+      ? await Payment.find({ order: orderId, provider: { $ne: "manual" }, status: { $in: ["refunded", "cancelled"] } })
+          .select("amount walletAmount status")
+          .lean()
+      : [];
+  const refundedAmount = refunded.reduce(
+    (sum, p) => sum + (p.status === "refunded" ? p.amount : 0) + (p.walletAmount ?? 0),
+    0,
+  );
+
   // تصویر/لینک هر قلم از خودِ محصول *فعلی* می‌آید (نه از Snapshot
   // سفارش که اصلاً تصویر ذخیره نمی‌کند) — پس هم عکس هم لینک باید
   // زنده Fetch شوند. فقط محصولِ `status: "published"` واجد شرایط
@@ -175,6 +189,7 @@ export async function getOrderDetailForCustomer(
     paymentMethod: order.paymentMethod,
     prepaymentAmount: order.prepaymentAmount,
     remainingAmount: order.remainingAmount,
+    refundedAmount,
     statusHistory: order.statusHistory.map((entry) => ({
       status: entry.status,
       changedAt: entry.changedAt.toISOString(),

@@ -1,11 +1,11 @@
 import { connectToDatabase } from "@/lib/db/connect";
-import { Order } from "@/models/Order";
-import { Product } from "@/models/Product";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { updateOrderStatusSchema } from "@/lib/validations/orders";
-import { canTransitionOrderStatus, type OrderStatus } from "@/lib/constants/order-status";
+import type { OrderStatus } from "@/lib/constants/order-status";
+import { changeOrderStatus } from "@/lib/orders/change-order-status";
+import { formatToman } from "@/lib/utils/format";
 import { logActivity } from "@/lib/audit/log-activity";
 import { notifyOrderStatusChanged } from "@/lib/notifications/events";
 
@@ -32,45 +32,16 @@ export async function PATCH(
   const note = parsed.data.note ?? "";
 
   await connectToDatabase();
-  const order = await Order.findById(id);
-
-  if (!order) {
-    return apiError("سفارش یافت نشد", { status: 404 });
-  }
-
-  if (!canTransitionOrderStatus(order.status, nextStatus)) {
-    return apiError(
-      `تغییر وضعیت از «${order.status}» به «${nextStatus}» مجاز نیست`,
-      { status: 400 },
-    );
-  }
-
-  // Restore stock when an order is cancelled or returned.
-  if (nextStatus === "cancelled" || nextStatus === "returned") {
-    for (const item of order.items) {
-      await Product.updateOne(
-        { _id: item.product, "variants._id": item.variantId },
-        { $inc: { "variants.$.stock": item.quantity } },
-      );
-    }
-  }
-
-  const previousStatus = order.status;
-  order.status = nextStatus;
-  order.statusHistory.push({
-    status: nextStatus,
-    changedAt: new Date(),
-    changedBy: actor._id,
-    note,
-  });
-  await order.save();
+  const result = await changeOrderStatus({ orderId: id, nextStatus, note, actorId: String(actor._id) });
+  if (!result.ok) return apiError(result.message, { status: result.status });
+  const { order, previousStatus, refundedAmount } = result;
 
   await logActivity({
     actor,
     action: "order.status_changed",
     targetType: "Order",
     targetId: order.id,
-    description: `وضعیت سفارش #${order.orderNumber} از «${previousStatus}» به «${nextStatus}» تغییر یافت`,
+    description: `وضعیت سفارش #${order.orderNumber} از «${previousStatus}» به «${nextStatus}» تغییر یافت${refundedAmount > 0 ? ` و ${formatToman(refundedAmount)} به کیف پول مشتری برگشت` : ""}`,
   });
 
   // یادداشت: قبلاً اینجا پیامک وضعیت به‌صورت خودکار ارسال می‌شد.
@@ -84,10 +55,16 @@ export async function PATCH(
     orderNumber: order.orderNumber,
     customerId: order.customer,
     status: nextStatus,
+    refundedAmount,
   });
 
   return apiSuccess(
-    { id: order.id, status: order.status },
-    { message: "وضعیت سفارش با موفقیت تغییر کرد" },
+    { id: order.id, status: order.status, refundedAmount },
+    {
+      message:
+        refundedAmount > 0
+          ? `سفارش لغو شد و ${formatToman(refundedAmount)} به کیف پول مشتری برگشت`
+          : "وضعیت سفارش با موفقیت تغییر کرد",
+    },
   );
 }

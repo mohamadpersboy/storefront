@@ -13,6 +13,7 @@ import {
   isWalletOperationApplied,
   WalletAdjustmentError,
 } from "@/lib/wallet/wallet-service";
+import { refundCancelledOrder } from "@/lib/orders/refund-cancelled-order";
 import { paymentWalletDebitKey, paymentRefundKey } from "@/lib/payment/payment-keys";
 
 /**
@@ -102,8 +103,12 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
     },
     { returnDocument: "before" },
   )
-    .select("paymentInitiationToken paymentInitiationPaymentId")
-    .lean<{ paymentInitiationToken?: string | null; paymentInitiationPaymentId?: unknown } | null>();
+    .select("paymentInitiationToken paymentInitiationPaymentId status")
+    .lean<{
+      paymentInitiationToken?: string | null;
+      paymentInitiationPaymentId?: unknown;
+      status?: string;
+    } | null>();
 
   if (!previous) {
     throw new PaymentInitiationError("شروع پرداخت این سفارش در حال انجام است؛ چند لحظه بعد دوباره تلاش کنید", 409);
@@ -136,6 +141,10 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
           });
         }
       }
+    }
+
+    if (previous.status === "cancelled" || previous.status === "returned") {
+      throw new PaymentInitiationError("این سفارش لغو یا مرجوع شده و قابل پرداخت نیست", 409);
     }
 
     // پس از Claim دوباره می‌خوانیم: وضعیت قبل از Claim معتبر نیست.
@@ -216,6 +225,19 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
       }
     }
 
+    // سفارش ممکن است بین Claim و ثبت Payment لغو شده باشد؛ پول کسرشده باید برگردد.
+    const rejectIfCancelledMeanwhile = async () => {
+      const latest = await Order.findById(order._id).select("status").lean<{ status?: string } | null>();
+      if (latest?.status !== "cancelled" || !customerId) return;
+      await refundCancelledOrder({
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        customerId,
+        performedBy: initiatedByUserId,
+      });
+      throw new PaymentInitiationError("این سفارش هم‌زمان لغو شد و قابل پرداخت نیست", 409);
+    };
+
     const refundWalletPortion = async (why: string) => {
       if (walletPortion > 0 && customerId) {
         await adjustWalletBalance({
@@ -249,6 +271,7 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
         await refundWalletPortion("ثبت پرداخت ناموفق بود،").catch(() => undefined);
         throw error;
       }
+      await rejectIfCancelledMeanwhile();
 
       return {
         paymentId: payment.id,
@@ -308,6 +331,7 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
       await refundWalletPortion("ثبت پرداخت ناموفق بود،").catch(() => undefined);
       throw error;
     }
+    await rejectIfCancelledMeanwhile();
 
     return {
       paymentId: payment.id,

@@ -6,6 +6,7 @@ import { Order } from "@/models/Order";
 import { getGateway, type OnlineGatewayId } from "@/lib/payment/gateways";
 import { isDigitalReceiptUsed } from "@/lib/payment/digital-receipt";
 import { adjustWalletBalance } from "@/lib/wallet/wallet-service";
+import { refundCancelledOrder } from "@/lib/orders/refund-cancelled-order";
 import { runInTransaction } from "@/lib/db/transaction";
 import { notifyPaymentResult } from "@/lib/notifications/events";
 
@@ -92,6 +93,34 @@ async function isOrderAlreadyCovered(payment: PaymentRow, order: OrderRow | null
     .lean<{ amount: number; walletAmount?: number }[]>();
   const paid = others.reduce((s, p) => s + p.amount + (p.walletAmount ?? 0), 0);
   return paid >= order.prepaymentAmount;
+}
+
+/** پرداختی که بعد از لغو سفارش تأیید شده، به کیف پول مشتری برمی‌گردد (تکرارپذیر). */
+async function refundIfOrderCancelled(payment: PaymentRow): Promise<void> {
+  // وضعیت سفارش باید «بعد از» نهایی شدن پرداخت خوانده شود، نه از خواندن اول تابع.
+  const order = await Order.findById(payment.order)
+    .select("orderNumber customer status")
+    .lean<{ orderNumber: number; customer: unknown; status?: string } | null>();
+  if (order?.status !== "cancelled" || !order.customer) return;
+  try {
+    await refundCancelledOrder({
+      orderId: payment.order,
+      orderNumber: order.orderNumber,
+      customerId: String(order.customer),
+      performedBy: String(order.customer),
+    });
+  } catch (error) {
+    console.error("[payment] refund for cancelled order failed:", String(payment._id), (error as Error)?.name);
+    await Payment.updateOne(
+      { _id: payment._id, status: "paid" },
+      {
+        $set: {
+          needsManualReview: true,
+          reconciliationNote: "manual_review_required: paid_after_order_cancelled",
+        },
+      },
+    );
+  }
 }
 
 /**
@@ -212,6 +241,7 @@ export async function processGatewayCallback(params: {
       .lean();
 
     if (finalized) {
+      await refundIfOrderCancelled(payment);
       await notifySafely(payment, order, true);
       return toResult("success", payment, order);
     }

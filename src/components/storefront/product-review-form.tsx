@@ -18,7 +18,7 @@ import {
   type ReviewFormImage,
   type ReviewPayload,
 } from "@/lib/storefront/review-form";
-import { mapReviewSubmitError } from "@/lib/storefront/review-form-messages";
+import { mapReviewSubmitError, REVIEW_IMAGES_BUYERS_ONLY_MESSAGE } from "@/lib/storefront/review-form-messages";
 import { toPersianDigits } from "@/lib/utils/format";
 
 /**
@@ -197,7 +197,9 @@ export function ProductReviewForm({
             </p>
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        <p className="text-xs text-gray-500">{REVIEW_IMAGES_BUYERS_ONLY_MESSAGE}</p>
+      )}
 
       {formError ? (
         <p role="alert" className="text-sm text-red-600">

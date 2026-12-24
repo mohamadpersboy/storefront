@@ -11,6 +11,7 @@ import type { PaymentStatus } from "@/models/Payment";
 export interface PaymentPanelData {
   id: string;
   amount: number;
+  walletAmount: number;
   status: PaymentStatus;
   refId: number | null;
   createdAt: string;
@@ -27,11 +28,14 @@ export function PaymentPanel({
   orderId,
   paymentMethod,
   prepaymentAmount,
+  closed,
   initialPayments,
 }: {
   orderId: string;
   paymentMethod: "online" | "cash" | "split";
   prepaymentAmount: number;
+  /** سفارش لغو یا مرجوع شده: لینک پرداخت ساخته نمی‌شود. */
+  closed: boolean;
   initialPayments: PaymentPanelData[];
 }) {
   const [payments] = useState(initialPayments);
@@ -42,7 +46,7 @@ export function PaymentPanel({
 
   const paidTotal = payments
     .filter((p) => p.status === "paid")
-    .reduce((sum, p) => sum + p.amount, 0);
+    .reduce((sum, p) => sum + p.amount + p.walletAmount, 0);
   const remaining = prepaymentAmount - paidTotal;
 
   async function createPaymentLink() {
@@ -91,7 +95,9 @@ export function PaymentPanel({
         description={`سهم آنلاین این سفارش ${formatToman(prepaymentAmount)} است`}
       />
       <CardContent className="flex flex-col gap-4">
-        {remaining > 0 ? (
+        {closed ? (
+          <p className="text-sm text-muted">این سفارش لغو یا مرجوع شده و قابل پرداخت نیست.</p>
+        ) : remaining > 0 ? (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-foreground/80">
               مانده قابل پرداخت آنلاین:{" "}
@@ -130,8 +136,13 @@ export function PaymentPanel({
               <li key={p.id} className="flex items-center justify-between py-2.5 text-sm">
                 <div className="flex flex-col gap-0.5">
                   <span className="tabular-nums font-medium text-foreground">
-                    {formatToman(p.amount)}
+                    {formatToman(p.amount + p.walletAmount)}
                   </span>
+                  {p.walletAmount > 0 ? (
+                    <span className="text-xs text-muted">
+                      {formatToman(p.walletAmount)} از کیف پول
+                    </span>
+                  ) : null}
                   <span className="text-xs text-muted">
                     {formatDateTime(p.createdAt)}
                     {p.refId ? ` · کد پیگیری ${toPersianDigits(p.refId)}` : ""}

@@ -85,10 +85,12 @@ const ORDER_STATUS_TITLES: Partial<Record<OrderStatus, string>> = {
 export function orderStatusText(
   status: OrderStatus,
   orderNumber: number,
+  refundedAmount = 0,
 ): NotificationText | null {
   const title = ORDER_STATUS_TITLES[status];
   if (!title) return null;
-  return { title, content: `وضعیت سفارش شماره ${num(orderNumber)} تغییر کرد.` };
+  const refund = refundedAmount > 0 ? ` ${formatToman(refundedAmount)} به کیف پول شما برگشت.` : "";
+  return { title, content: `وضعیت سفارش شماره ${num(orderNumber)} تغییر کرد.${refund}` };
 }
 
 export function paymentSuccessText(orderNumber: number): NotificationText {

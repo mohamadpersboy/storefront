@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toEnglishDigits } from "@/lib/utils/format";
 import { isValidIranianNationalId } from "@/lib/utils/national-id";
 import { ACTIVE_PHASE1_STATUSES, CHECK_STATUSES, type CheckStatus } from "@/lib/constants/check-status";
 
@@ -86,7 +87,7 @@ export const transferCheckSchema = z.object({
 export const checksListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(10),
-  search: z.string().trim().max(100).optional(),
+  search: z.string().trim().max(100).transform(toEnglishDigits).optional(),
   status: z.enum(CHECK_STATUSES as [CheckStatus, ...CheckStatus[]]).optional(),
   bankId: z.string().regex(objectIdRegex).optional(),
 });

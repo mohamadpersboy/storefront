@@ -75,7 +75,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
       <PageHeader title={`سفارش #${toPersianDigits(order.orderNumber)}`} />
 
       <div className="space-y-5 px-4 py-4 tab:px-6">
-        <OrderStatusBanner status={order.status} note={latestNote} />
+        <OrderStatusBanner status={order.status} note={latestNote} refundedAmount={order.refundedAmount} />
 
         <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-5">
           <p className="mb-4 text-sm font-bold text-[var(--sf-ink)]">اطلاعات سفارش</p>

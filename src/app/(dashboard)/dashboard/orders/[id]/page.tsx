@@ -30,7 +30,7 @@ export default async function OrderDetailPage({
 
   const payments = await Payment.find({ order: order._id })
     .sort({ createdAt: -1 })
-    .select("amount status refId createdAt paidAt")
+    .select("amount walletAmount status refId createdAt paidAt")
     .lean();
 
   return (
@@ -91,6 +91,7 @@ export default async function OrderDetailPage({
           payments: payments.map((p) => ({
             id: String(p._id),
             amount: p.amount,
+            walletAmount: p.walletAmount ?? 0,
             status: p.status,
             refId: p.refId,
             createdAt: p.createdAt.toISOString(),

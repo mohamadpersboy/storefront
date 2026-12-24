@@ -12,6 +12,7 @@ interface Props {
   provinceName: string;
   cityName: string;
   onChange: (values: { provinceName: string; cityName: string }) => void;
+  errors?: Record<string, string[]>;
 }
 
 /**
@@ -25,7 +26,7 @@ interface Props {
  * ورودی + فهرست دریافتی محاسبه می‌شود تا نیازی به یک Effect برای
  * هم‌گام‌سازی State نباشد (رفتار توصیه‌شده React برای مقادیر مشتق‌شده).
  */
-export function ProvinceCitySelect({ provinceName, cityName, onChange }: Props) {
+export function ProvinceCitySelect({ provinceName, cityName, onChange, errors }: Props) {
   const [provinces, setProvinces] = useState<LocationOption[] | null>(null);
   const [cities, setCities] = useState<LocationOption[] | null>(null);
 
@@ -86,6 +87,7 @@ export function ProvinceCitySelect({ provinceName, cityName, onChange }: Props) 
             هنوز هیچ استانی Import نشده — از تنظیمات، استان‌ها و شهرها را وارد کنید
           </p>
         ) : null}
+        {errors?.province ? <p className="mt-1 text-xs text-danger">{errors.province[0]}</p> : null}
       </div>
       <div>
         <label className="mb-1.5 block text-xs font-medium text-foreground/80">شهر</label>
@@ -105,6 +107,7 @@ export function ProvinceCitySelect({ provinceName, cityName, onChange }: Props) 
             </option>
           ))}
         </select>
+        {errors?.city ? <p className="mt-1 text-xs text-danger">{errors.city[0]}</p> : null}
       </div>
     </>
   );
