@@ -60,6 +60,12 @@ services:
     networks:
       - default
       - db
+    # Iranian resolver first, so SMS and payment hosts still resolve when international links are cut.
+    # Tried in order; container names (mongo) are still answered by Docker itself.
+    dns:
+      - 178.22.122.100
+      - 1.1.1.1
+      - 185.51.200.2
     depends_on:
       app-cache-init:
         condition: service_completed_successfully

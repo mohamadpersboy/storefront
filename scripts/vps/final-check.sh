@@ -48,11 +48,12 @@ const servers = { site: null, "1.1.1.1": 1, "8.8.8.8": 1, "178.22.122.100": 1, "
   for (const [name, direct] of Object.entries(servers)) {
     const r = new dns.Resolver({ timeout: 3000, tries: 1 });
     if (direct) r.setServers([name]);
-    const out = await Promise.all(hosts.map((h) => r.resolve4(h).then(() => `${h}=ok`, (e) => `${h}=${e.code}`)));
+    const out = await Promise.all(hosts.map((h) => r.resolve4(h).then((ips) => `${h}=${ips.sort().join(",")}`, (e) => `${h}=${e.code}`)));
     console.log(`INFO  ${name}: ${out.join("  ")}`);
   }
 })();
 JS
+echo "INFO  app resolvers: $(docker inspect -f '{{join .HostConfig.Dns " "}}' "$APP")"
 echo "INFO  host resolvers: $(awk '/^(DNS|FallbackDNS)=/{print}' /etc/systemd/resolved.conf /etc/systemd/resolved.conf.d/*.conf 2>/dev/null | tr '\n' ' ') $(grep -h '^nameserver' /run/systemd/resolve/resolv.conf /etc/resolv.conf 2>/dev/null | sort -u | tr '\n' ' ')"
 
 echo "== timers"

@@ -32,6 +32,10 @@ import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
 done={"condition":"service_completed_successfully"}
 assert d["services"]["app"]["depends_on"]=={"app-cache-init":done,"app-media-init":done}
 PY
+t "05b app resolves names through an Iranian DNS server first, with a foreign fallback" py <<'PY'
+import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"))
+assert d["services"]["app"]["dns"]==["178.22.122.100","1.1.1.1","185.51.200.2"]
+PY
 t "06 init service has no published ports and no env_file/secrets" py <<'PY'
 import yaml;d=yaml.safe_load(open("docker-compose.prod.yml"));s=d["services"]["app-cache-init"]
 assert not s.get("ports") and not s.get("env_file") and not s.get("environment")
