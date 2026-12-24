@@ -30,7 +30,7 @@ const settingsSections = [
     href: "/dashboard/settings/shipping",
     icon: Truck,
     title: "ارسال",
-    description: "آستانه ارسال رایگان (نمایش در بنر صفحه اصلی)",
+    description: "ارسال رایگان و مبلغ ثابت پیش‌کرایه",
   },
   {
     href: "/dashboard/settings/colors",

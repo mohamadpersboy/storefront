@@ -4,6 +4,7 @@ import type { PaginateModel } from "mongoose";
 import "mongoose-paginate-v2";
 import type { OrderStatus } from "@/lib/constants/order-status";
 import { ORDER_STATUSES } from "@/lib/constants/order-status";
+import { ORDER_SHIPPING_METHODS, type OrderShippingMethod } from "@/lib/shipping/quote";
 
 export type PaymentMethod = "online" | "cash" | "split";
 
@@ -68,6 +69,8 @@ export interface IOrder {
   shippingAddress: IShippingAddress;
   subtotal: number; // sum of lineTotals before shipping
   shippingCost: number;
+  /** روش ارسال هنگام ثبت سفارش؛ سفارش‌های قبل از FIX-004 مقدار ندارند. */
+  shippingMethod?: OrderShippingMethod | null;
   discount: IOrderDiscount | null;
   totalAmount: number; // subtotal + shippingCost - (discount?.amount ?? 0), never negative
   paymentMethod: PaymentMethod;
@@ -178,6 +181,7 @@ const OrderSchema = new Schema<IOrder>(
     shippingAddress: { type: ShippingAddressSchema, required: true },
     subtotal: { type: Number, required: true, min: 0 },
     shippingCost: { type: Number, default: 0, min: 0 },
+    shippingMethod: { type: String, enum: [...ORDER_SHIPPING_METHODS, null], default: null },
     discount: { type: OrderDiscountSchema, default: null },
     totalAmount: { type: Number, required: true, min: 0 },
     paymentMethod: {

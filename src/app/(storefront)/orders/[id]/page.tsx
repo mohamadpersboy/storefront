@@ -1,3 +1,4 @@
+import { formatShipping } from "@/lib/shipping/quote";
 import { redirect, notFound } from "next/navigation";
 import { Calendar, CreditCard, MapPin } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -70,6 +71,9 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
   // صفحه نشان داده می‌شود.
   const latestNote = order.statusHistory.at(-1)?.note ?? "";
 
+  // سفارش قدیمی روش ارسال ندارد؛ هزینه صفر آن مثل قبل «رایگان» دیده می‌شود.
+  const shippingMethod = order.shippingMethod ?? (order.shippingCost === 0 ? "free" : null);
+
   return (
     <div>
       <PageHeader title={`سفارش #${toPersianDigits(order.orderNumber)}`} />
@@ -133,9 +137,13 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
               </div>
             ) : null}
             <div className="flex items-center justify-between text-[var(--sf-ink)]/60">
-              <span>هزینه ارسال</span>
-              <span className={order.shippingCost === 0 ? "font-bold text-[var(--color-success)]" : undefined}>
-                {order.shippingCost === 0 ? "رایگان" : formatTomanGlyph(order.shippingCost)}
+              <span className="shrink-0">ارسال</span>
+              <span
+                className={
+                  shippingMethod === "free" ? "font-bold text-[var(--color-success)]" : "text-left"
+                }
+              >
+                {formatShipping(shippingMethod, order.shippingCost, formatTomanGlyph)}
               </span>
             </div>
             <div className="flex items-center justify-between border-t border-dashed border-black/10 pt-1.5 text-sm font-bold text-[var(--sf-ink)]">

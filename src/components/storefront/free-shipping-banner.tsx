@@ -36,7 +36,7 @@ export function FreeShippingBanner({ threshold }: FreeShippingBannerProps) {
         </div>
         <div className="flex-1">
           <p className="text-xs font-bold text-white tab:text-sm">
-            ارسال رایگان برای خریدهای بالای {threshold.toLocaleString("fa-IR")} تومان
+            ارسال رایگان برای خرید از {threshold.toLocaleString("fa-IR")} تومان به بالا
           </p>
           <p className="mt-0.5 text-[11px] text-white/80">تحویل سریع به سراسر کشور</p>
         </div>

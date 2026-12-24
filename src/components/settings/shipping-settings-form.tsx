@@ -5,10 +5,12 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { digitsOnly, formatToman } from "@/lib/utils/format";
 
 interface Settings {
   freeShippingEnabled: boolean;
   freeShippingThreshold: number;
+  prepaidShippingCost: number | null;
 }
 
 export function ShippingSettingsForm() {
@@ -32,6 +34,7 @@ export function ShippingSettingsForm() {
     if (!settings) return;
     setSaving(true);
     setError(null);
+    setSavedAt(null);
     try {
       const res = await fetch("/api/v1/shipping-settings", {
         method: "PATCH",
@@ -40,7 +43,9 @@ export function ShippingSettingsForm() {
       });
       const body = await res.json();
       if (!res.ok || !body.success) {
-        setError(body.message ?? "خطا در ذخیره تنظیمات");
+        setError(
+          body.errors?.prepaidShippingCost?.[0] ?? body.message ?? "خطا در ذخیره تنظیمات",
+        );
         return;
       }
       setSavedAt(Date.now());
@@ -67,7 +72,7 @@ export function ShippingSettingsForm() {
       <Card>
         <CardHeader
           title="ارسال رایگان"
-          description="اگر فعال باشد، بنر «ارسال رایگان برای خریدهای بالای مبلغ مشخص» در صفحه اصلی Storefront نمایش داده می‌شود"
+          description="اگر مبلغ کالاها بعد از تخفیف به این حد برسد، ارسال سفارش رایگان می‌شود، حتی با کالای پس‌کرایه. بنر آن هم در صفحه اصلی فروشگاه نمایش داده می‌شود."
         />
         <CardContent className="flex flex-col gap-3">
           <label className="flex w-fit items-center gap-2 text-sm text-foreground">
@@ -102,11 +107,38 @@ export function ShippingSettingsForm() {
         </CardContent>
       </Card>
 
-      <p className="text-xs text-muted">
-        نکته: این فقط یک پیام تبلیغاتی در صفحه اصلی است — محاسبه واقعی
-        هزینه ارسال در Checkout هنوز مستقل و دستی است (بند Known Issues:
-        موتور محاسبه خودکار هزینه ارسال هنوز ساخته نشده).
-      </p>
+      <Card>
+        <CardHeader
+          title="پیش‌کرایه"
+          description="این مبلغ یک بار برای کل سفارشی گرفته می‌شود که همه کالاهایش پیش‌کرایه باشند. روش ارسال هر کالا در فرم محصول انتخاب می‌شود."
+        />
+        <CardContent>
+          <div className="flex flex-col gap-1.5 sm:w-64">
+            <label htmlFor="prepaid-shipping-cost" className="text-xs text-muted">
+              مبلغ ثابت پیش‌کرایه (تومان)
+            </label>
+            <Input
+              id="prepaid-shipping-cost"
+              dir="ltr"
+              inputMode="numeric"
+              placeholder="تعیین نشده"
+              value={settings.prepaidShippingCost ?? ""}
+              onChange={(e) => {
+                const digits = digitsOnly(e.target.value);
+                setSettings({
+                  ...settings,
+                  prepaidShippingCost: digits ? Number(digits) : null,
+                });
+              }}
+            />
+            <p className="text-xs text-muted">
+              {settings.prepaidShippingCost
+                ? formatToman(settings.prepaidShippingCost)
+                : "تا این مبلغ تعیین نشود، محصول پیش‌کرایه ذخیره نمی‌شود."}
+            </p>
+          </div>
+        </CardContent>
+      </Card>
 
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {savedAt ? <p className="text-sm text-green-700">تنظیمات ذخیره شد.</p> : null}

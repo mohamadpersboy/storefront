@@ -22,7 +22,6 @@ describe("checkoutSchema", () => {
     const result = checkoutSchema.safeParse(baseBody());
     expect(result.success).toBe(true);
     if (result.success) {
-      expect(result.data.shippingCost).toBe(0);
       expect(result.data.useWallet).toBe(false);
       expect(result.data.notes).toBe("");
     }
@@ -45,8 +44,13 @@ describe("checkoutSchema", () => {
     expect(result.success).toBe(false);
   });
 
-  it("rejects a negative shippingCost", () => {
-    const result = checkoutSchema.safeParse(baseBody({ shippingCost: -1000 }));
+  it("هزینه ارسال مرورگر را دور می‌اندازد", () => {
+    const result = checkoutSchema.parse(baseBody({ shippingCost: 5 }));
+    expect(result).not.toHaveProperty("shippingCost");
+  });
+
+  it("روش ارسال نامعتبر را رد می‌کند", () => {
+    const result = checkoutSchema.safeParse(baseBody({ expectedShippingMethod: "drone" }));
     expect(result.success).toBe(false);
   });
 

@@ -270,7 +270,8 @@ Atomic کسر می‌شود؛ رد کردن آن را برمی‌گرداند.
   "shippingAddress": { "recipientName", "phoneNumber", "province", "city", "addressLine", "plaque", "floor?", "unit?", "postalCode", "latitude?", "longitude?" },
   "paymentMethod": "online" | "cash" | "split",
   "prepaymentPercent": 50,
-  "shippingCost": 50000,
+  "expectedTotal": 1250000,
+  "expectedShippingMethod": "free" | "prepaid" | "postpaid",
   "useWallet": true,
   "notes": ""
 }
@@ -295,7 +296,8 @@ Atomic کسر می‌شود؛ رد کردن آن را برمی‌گرداند.
 }
 ```
 
-⚠️ بدون موتور محاسبه خودکار هزینه ارسال — `shippingCost` مستقیماً از Client گرفته می‌شود.
+هزینه ارسال فقط روی سرور حساب می‌شود (`src/lib/shipping/quote.ts`)؛ `shippingCost` ارسالی مرورگر نادیده گرفته می‌شود.
+`expectedTotal` و `expectedShippingMethod` همان `grandTotal` و `shipping.method` پاسخ `GET /api/v1/cart` هستند. اگر با محاسبه لحظه ثبت فرق کنند یا نباشند، پاسخ `409` است و سفارشی ساخته نمی‌شود.
 
 ---
 

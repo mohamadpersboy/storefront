@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { toItemShippingMethod, type ItemShippingMethod } from "@/lib/shipping/quote";
 import { connectToDatabase } from "@/lib/db/connect";
 import { Product } from "@/models/Product";
 // این Import ظاهراً بلااستفاده است، اما ضروری است: `.populate({path:
@@ -56,6 +57,8 @@ export type ProductDetailData = {
   description: string | null;
   /** ویژگی‌های فنی *عمومی محصول* (`Product.technicalSpecifications`، فیلدهای `key`/`value`). */
   technicalSpecifications: { key: string; value: string }[];
+  /** پیش‌کرایه یا پس‌کرایه؛ محصول قدیمی بدون این فیلد = پس‌کرایه. */
+  shippingMethod: ItemShippingMethod;
   /**
    * ملاحظات فنی آزاد (`Product.technicalDescription`) — جدا از
    * `description` بالا و جدا از جدول `technicalSpecifications`؛ فقط
@@ -85,7 +88,7 @@ export type ProductDetailData = {
 
 /** فیلدهای لازم برای این فاز. */
 const PRODUCT_DETAIL_FIELDS =
-  "slug title seo images variants description technicalSpecifications technicalDescription category brand";
+  "slug title seo images variants description technicalSpecifications technicalDescription category brand shippingMethod";
 
 type LeanParentCategoryRef = { _id: unknown; name: string; slug: string } | null;
 type LeanCategoryRef =
@@ -215,6 +218,7 @@ export const getProductDetailBySlug = cache(async (
       value: spec.value,
     })),
     technicalDescription: product.technicalDescription?.trim() || null,
+    shippingMethod: toItemShippingMethod(product.shippingMethod),
     variants,
     defaultVariantId: representativeVariant ? String(representativeVariant._id) : null,
     price,

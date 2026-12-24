@@ -30,6 +30,13 @@ export async function POST(request: Request) {
     });
   }
 
+  const { expectedTotal, expectedShippingMethod } = parsed.data;
+  if (expectedTotal === undefined || expectedShippingMethod === undefined) {
+    return apiError("صفحه سبد خرید قدیمی است. صفحه را تازه کنید و دوباره ثبت کنید.", {
+      status: 409,
+    });
+  }
+
   await connectToDatabase();
 
   const cart = await getOrCreateCart(guard.user.id);
@@ -59,7 +66,7 @@ export async function POST(request: Request) {
       customerId: guard.user.id,
       items,
       shippingAddress: parsed.data.shippingAddress,
-      shippingCost: parsed.data.shippingCost,
+      expected: { totalAmount: expectedTotal, shippingMethod: expectedShippingMethod },
       paymentMethod: parsed.data.paymentMethod,
       prepaymentPercent: parsed.data.prepaymentPercent,
       couponCode: discount?.code,

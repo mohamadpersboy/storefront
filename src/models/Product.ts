@@ -2,6 +2,7 @@ import mongoose, { Schema, type Model, type HydratedDocument, type Types } from 
 import mongoosePaginate from "mongoose-paginate-v2";
 import type { PaginateModel } from "mongoose";
 import "mongoose-paginate-v2";
+import { ITEM_SHIPPING_METHODS, type ItemShippingMethod } from "@/lib/shipping/quote";
 
 export type ProductStatus = "draft" | "published" | "archived";
 
@@ -73,6 +74,11 @@ export interface IProduct {
    * backfill»).
    */
   sortOrder: number;
+  /**
+   * روش ارسال: پیش‌کرایه یا پس‌کرایه. محصولات قدیمی این فیلد را ندارند؛
+   * همیشه با `toItemShippingMethod` خوانده شود.
+   */
+  shippingMethod?: ItemShippingMethod;
   seo: ISeo;
   deletedAt: Date | null;
   createdAt: Date;
@@ -170,6 +176,7 @@ const ProductSchema = new Schema<IProduct>(
       index: true,
     },
     sortOrder: { type: Number, default: 0, index: true },
+    shippingMethod: { type: String, enum: ITEM_SHIPPING_METHODS, default: "postpaid" },
     seo: {
       title: { type: String, trim: true },
       description: { type: String, trim: true },

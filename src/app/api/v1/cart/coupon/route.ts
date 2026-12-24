@@ -47,10 +47,10 @@ export async function POST(request: Request) {
     return apiError(result.reason ?? "این کد تخفیف قابل استفاده نیست", { status: 422 });
   }
 
-  const { productMap, discount } = await recalculateCart(cart);
+  const totals = await recalculateCart(cart);
   await cart.save();
 
-  return apiSuccess(serializeCart(cart, productMap, discount), {
+  return apiSuccess(serializeCart(cart, totals), {
     message: "کد تخفیف اعمال شد",
   });
 }
@@ -63,10 +63,10 @@ export async function DELETE() {
   const cart = await getOrCreateCart(guard.user.id);
   cart.appliedCoupon = null;
 
-  const { productMap, discount } = await recalculateCart(cart);
+  const totals = await recalculateCart(cart);
   await cart.save();
 
-  return apiSuccess(serializeCart(cart, productMap, discount), {
+  return apiSuccess(serializeCart(cart, totals), {
     message: "کد تخفیف حذف شد",
   });
 }

@@ -5,6 +5,7 @@ import { Plus, Search, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
+import { toItemShippingMethod, type ItemShippingMethod } from "@/lib/shipping/quote";
 import { formatToman, toPersianDigits } from "@/lib/utils/format";
 import {
   Table,
@@ -25,6 +26,7 @@ export interface OrderLineItem {
   unitPrice: number;
   quantity: number;
   availableStock: number;
+  shippingMethod: ItemShippingMethod;
 }
 
 interface SearchedProduct {
@@ -57,6 +59,7 @@ export function OrderItemsPicker({
   const [variants, setVariants] = useState<ProductVariantDetail[]>([]);
   const [colorNames, setColorNames] = useState<Record<string, string>>({});
   const [selectedVariantId, setSelectedVariantId] = useState("");
+  const [shippingMethod, setShippingMethod] = useState<ItemShippingMethod>("postpaid");
   const [quantity, setQuantity] = useState("1");
 
   useEffect(() => {
@@ -96,7 +99,10 @@ export function OrderItemsPicker({
     fetch(`/api/v1/products/${product.id}`)
       .then((res) => res.json())
       .then((body) => {
-        if (body.success) setVariants(body.data.variants);
+        if (body.success) {
+          setVariants(body.data.variants);
+          setShippingMethod(toItemShippingMethod(body.data.shippingMethod));
+        }
       });
   }
 
@@ -126,6 +132,7 @@ export function OrderItemsPicker({
           .map((a) => `${a.name}: ${a.value}`)
           .join("، "),
         unitPrice,
+        shippingMethod,
         quantity: qty,
         availableStock: variant.stock,
       },

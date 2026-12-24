@@ -14,10 +14,10 @@ export async function GET() {
 
   await connectToDatabase();
   const cart = await getOrCreateCart(guard.user.id);
-  const { productMap, discount } = await recalculateCart(cart);
+  const totals = await recalculateCart(cart);
   await cart.save();
 
-  return apiSuccess(serializeCart(cart, productMap, discount));
+  return apiSuccess(serializeCart(cart, totals));
 }
 
 /** حذف کامل سبد خرید (بند ۷ سند Audit). */

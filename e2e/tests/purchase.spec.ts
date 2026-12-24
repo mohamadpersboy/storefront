@@ -81,6 +81,9 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
   let totalAmount = 0;
   let authority = "";
   await test.step("checkout with online payment (real order, mocked gateway request)", async () => {
+    // The customer confirms the total and shipping method the server showed in the cart.
+    const cart = await page.evaluate(async () => (await (await fetch("/api/v1/cart")).json()).data);
+    expect(cart.shipping.method).toBe("postpaid");
     const res = await postJson(page, "/api/v1/checkout", {
       shippingAddress: {
         recipientName: "Test User",
@@ -92,12 +95,14 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
         postalCode: "1234567890",
       },
       paymentMethod: "online",
-      shippingCost: 0,
+      expectedTotal: cart.grandTotal,
+      expectedShippingMethod: cart.shipping.method,
     });
     expect(res.status, JSON.stringify(res.json)).toBe(201);
     const data = (res.json as { data: { order: { orderNumber: number; totalAmount: number }; payment: { paymentUrl: string } } }).data;
     orderNumber = data.order.orderNumber;
     totalAmount = data.order.totalAmount;
+    expect(totalAmount).toBe(cart.grandTotal);
     expect(data.payment.paymentUrl).toContain("/pg/StartPay/");
     authority = data.payment.paymentUrl.split("/").pop() as string;
     expect(authority).toMatch(/^[A-Za-z0-9]{10,64}$/);

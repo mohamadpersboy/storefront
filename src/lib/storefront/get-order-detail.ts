@@ -1,3 +1,4 @@
+import type { OrderShippingMethod } from "@/lib/shipping/quote";
 import mongoose from "mongoose";
 import { Payment } from "@/models/Payment";
 import { Order, type IOrderDiscount, type PaymentMethod } from "@/models/Order";
@@ -48,6 +49,7 @@ export type OrderDetail = {
   };
   subtotal: number;
   shippingCost: number;
+  shippingMethod: OrderShippingMethod | null;
   discount: IOrderDiscount | null;
   totalAmount: number;
   paymentMethod: PaymentMethod;
@@ -93,6 +95,7 @@ type LeanOrderDetail = {
   shippingAddress: OrderDetail["shippingAddress"];
   subtotal: number;
   shippingCost: number;
+  shippingMethod?: OrderShippingMethod | null;
   discount: IOrderDiscount | null;
   totalAmount: number;
   paymentMethod: PaymentMethod;
@@ -121,7 +124,7 @@ export async function getOrderDetailForCustomer(
 
   const order = (await Order.findById(orderId)
     .select(
-      "orderNumber customer status createdAt items.product items.title items.unit items.colorName items.unitPrice items.quantity items.lineTotal shippingAddress subtotal shippingCost discount totalAmount paymentMethod prepaymentAmount remainingAmount statusHistory.status statusHistory.changedAt statusHistory.note",
+      "orderNumber customer status createdAt items.product items.title items.unit items.colorName items.unitPrice items.quantity items.lineTotal shippingAddress subtotal shippingCost shippingMethod discount totalAmount paymentMethod prepaymentAmount remainingAmount statusHistory.status statusHistory.changedAt statusHistory.note",
     )
     .lean()) as unknown as LeanOrderDetail | null;
 
@@ -184,6 +187,7 @@ export async function getOrderDetailForCustomer(
     shippingAddress: order.shippingAddress,
     subtotal: order.subtotal,
     shippingCost: order.shippingCost,
+    shippingMethod: order.shippingMethod ?? null,
     discount: order.discount,
     totalAmount: order.totalAmount,
     paymentMethod: order.paymentMethod,

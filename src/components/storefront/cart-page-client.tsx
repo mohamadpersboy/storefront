@@ -12,12 +12,19 @@ import {
   Check,
   ShoppingCart,
   Loader2,
+  Truck,
+  Info,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
-import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
+import { formatNumber, TOMAN_GLYPH, formatTomanGlyph } from "@/lib/utils/format";
 import { computeWalletSplitPreview } from "@/lib/cart/wallet-split-preview";
 import { CartItemRow, type CartItemData } from "@/components/storefront/cart-item-row";
 import { EmptyState } from "@/components/storefront/empty-state";
+import {
+  formatShipping,
+  MIXED_SHIPPING_NOTICE,
+  type ShippingQuote,
+} from "@/lib/shipping/quote";
 import { formatAddressLine } from "@/lib/utils/address";
 
 type CartState = {
@@ -26,6 +33,8 @@ type CartState = {
   cartTotal: number;
   appliedCoupon: { code: string; discountPercentage: number } | null;
   discountAmount: number;
+  paymentReward: { amount: number; discountPercentage: number } | null;
+  shipping: ShippingQuote | null;
   grandTotal: number;
   itemCount: number;
 };
@@ -54,6 +63,39 @@ type CartPageClientProps = {
 
 /** شکل استاندارد پاسخ همه Route های این پروژه (`apiSuccess`/`apiError`). */
 type ApiEnvelope<T> = { success: boolean; data?: T; message?: string };
+
+/** روش ارسال کل سفارش، توضیح سبد ترکیبی و مبلغ مانده تا ارسال رایگان. */
+function CartShippingCard({ shipping }: { shipping: ShippingQuote }) {
+  return (
+    <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-4">
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
+          <Truck className="size-5 -scale-x-100" strokeWidth={1.75} aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-bold text-[var(--sf-ink)]">روش ارسال</p>
+          <p className="mt-1 text-[11px] leading-5 text-[var(--sf-ink)]/60">
+            {formatShipping(shipping.method, shipping.cost, formatTomanGlyph)}
+          </p>
+        </div>
+      </div>
+      {shipping.isMixed ? (
+        <p
+          role="note"
+          className="mt-3 flex items-start gap-2 rounded-[var(--radius-md)] border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs font-medium leading-6 text-amber-900"
+        >
+          <Info className="mt-1 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+          {MIXED_SHIPPING_NOTICE}
+        </p>
+      ) : null}
+      {shipping.remainingToFree !== null ? (
+        <p className="mt-3 rounded-[var(--radius-md)] bg-[var(--color-success)]/10 px-3 py-2.5 text-xs font-medium leading-6 text-[var(--color-success)]">
+          {formatTomanGlyph(shipping.remainingToFree)} تا ارسال رایگان مانده است.
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 async function parseJson<T>(response: Response): Promise<ApiEnvelope<T>> {
   return (await response.json().catch(() => ({ success: false }))) as ApiEnvelope<T>;
@@ -156,6 +198,14 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
   // آدرس‌های ثبت‌شده پیش از الزامی شدن پلاک؛ سرور هم آن‌ها را رد می‌کند.
   const missingPlaque = Boolean(initialAddress && !initialAddress.plaque.trim());
 
+  /** سبد را با قیمت و روش ارسال همین لحظه از سرور می‌گیرد. */
+  async function refreshCart() {
+    const res = await fetch("/api/v1/cart").catch(() => null);
+    if (!res?.ok) return;
+    const body = await parseJson<CartState>(res);
+    if (body.success && body.data) setCart(body.data);
+  }
+
   async function handleCheckout() {
     if (!initialAddress) {
       setCheckoutError("لطفاً یک آدرس تحویل انتخاب کنید");
@@ -192,7 +242,9 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
           },
           paymentMethod: "online",
           useWallet,
-          shippingCost: 0,
+          // همان چیزی که مشتری روی صفحه می‌بیند؛ سرور فقط مقایسه می‌کند.
+          expectedTotal: cart.grandTotal,
+          expectedShippingMethod: cart.shipping?.method,
         }),
       });
 
@@ -206,6 +258,8 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
       const body = await parseJson<CheckoutData>(res);
 
       if (!res.ok || !body.success || !body.data) {
+        // قیمت، موجودی یا روش ارسال عوض شده: سفارشی ثبت نشده، سبد تازه شود.
+        if (res.status === 409) await refreshCart();
         setCheckoutError(body.message ?? "ثبت سفارش ممکن نشد");
         return;
       }
@@ -228,7 +282,7 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
       // خرید سمت Backend همین الان خالی شده (checkout همیشه بعد از
       // ساخت سفارش سبد را پاک می‌کند)، پس این‌جا هم باید هم‌راستا
       // خالی نشان داده شود.
-      setCart((prev) => ({ ...prev, items: [], cartTotal: 0, discountAmount: 0, grandTotal: 0, itemCount: 0, appliedCoupon: null }));
+      setCart((prev) => ({ ...prev, items: [], cartTotal: 0, discountAmount: 0, paymentReward: null, shipping: null, grandTotal: 0, itemCount: 0, appliedCoupon: null }));
       setCheckoutError(
         paymentError ?? "سفارش شما ثبت شد اما شروع پرداخت با خطا مواجه شد؛ لطفاً بعداً دوباره تلاش کنید.",
       );
@@ -314,6 +368,9 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
             />
           ))}
         </div>
+
+        {/* روش ارسال */}
+        {cart.shipping ? <CartShippingCard shipping={cart.shipping} /> : null}
 
         {/* کد تخفیف */}
         <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-4">
@@ -434,10 +491,27 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
                 <span>−{formatNumber(cart.discountAmount)} {TOMAN_GLYPH}</span>
               </div>
             )}
-            <div className="flex items-center justify-between text-[var(--sf-ink)]/60">
-              <span>هزینه ارسال</span>
-              <span className="font-bold text-[var(--color-success)]">رایگان</span>
-            </div>
+            {cart.paymentReward && cart.paymentReward.amount > 0 ? (
+              <div className="flex items-center justify-between text-[var(--color-success)]">
+                <span>پاداش پرداخت آنلاین</span>
+                <span>−{formatNumber(cart.paymentReward.amount)} {TOMAN_GLYPH}</span>
+              </div>
+            ) : null}
+            {cart.shipping ? (
+              <div className="flex items-center justify-between gap-3 text-[var(--sf-ink)]/60">
+                <span className="shrink-0">ارسال</span>
+                <span
+                  className={cn(
+                    "text-left",
+                    cart.shipping.method === "free"
+                      ? "font-bold text-[var(--color-success)]"
+                      : "text-[var(--sf-ink)]",
+                  )}
+                >
+                  {formatShipping(cart.shipping.method, cart.shipping.cost, formatTomanGlyph)}
+                </span>
+              </div>
+            ) : null}
             {useWallet && splitPreview.walletPortion > 0 && (
               <div className="flex items-center justify-between text-[var(--color-success)]">
                 <span>پرداخت از کیف پول</span>

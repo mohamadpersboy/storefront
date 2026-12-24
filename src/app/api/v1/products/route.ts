@@ -6,6 +6,7 @@ import { Category } from "@/models/Category";
 import { Brand } from "@/models/Brand";
 import { resolveProductCategories } from "@/lib/products/resolve-categories";
 import { PERMISSIONS } from "@/lib/constants/rbac";
+import { getPrepaidShippingError } from "@/lib/shipping/prepaid-guard";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { computeFinalPrice } from "@/lib/utils/pricing";
@@ -168,6 +169,13 @@ export async function POST(request: Request) {
       status: 400,
       errors: { brand: ["برند انتخاب‌شده معتبر نیست"] },
     });
+  }
+
+  if (parsed.data.shippingMethod === "prepaid") {
+    const message = await getPrepaidShippingError();
+    if (message) {
+      return apiError(message, { status: 422, errors: { shippingMethod: [message] } });
+    }
   }
 
   try {

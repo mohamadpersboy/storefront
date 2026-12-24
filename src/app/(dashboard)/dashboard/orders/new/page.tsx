@@ -1,8 +1,17 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
+import { connectToDatabase } from "@/lib/db/connect";
+import { getDiscountSettings } from "@/models/DiscountSettings";
+import { getShippingRules } from "@/models/ShippingSettings";
 import { OrderForm } from "@/components/orders/order-form";
 
-export default function NewOrderPage() {
+export default async function NewOrderPage() {
+  await connectToDatabase();
+  const [shippingRules, reward] = await Promise.all([
+    getShippingRules(),
+    getDiscountSettings(),
+  ]);
+
   return (
     <div className="flex flex-col gap-4">
       <Link
@@ -12,7 +21,15 @@ export default function NewOrderPage() {
         <ChevronRight className="size-4" />
         بازگشت به لیست سفارش‌ها
       </Link>
-      <OrderForm />
+      <OrderForm
+        shippingRules={shippingRules}
+        rewardSettings={{
+          onlinePaymentRewardEnabled: reward.onlinePaymentRewardEnabled,
+          onlinePaymentRewardPercentage: reward.onlinePaymentRewardPercentage,
+          mixedPaymentRewardEnabled: reward.mixedPaymentRewardEnabled,
+          mixedPaymentRewardPercentage: reward.mixedPaymentRewardPercentage,
+        }}
+      />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Combobox } from "@/components/ui/combobox";
+import type { ItemShippingMethod } from "@/lib/shipping/quote";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -61,7 +62,13 @@ export interface ProductFormInitial {
   seo: { title?: string; description?: string };
   /** اولویت نمایش در Storefront — عدد کوچک‌تر یعنی زودتر نمایش داده می‌شود. */
   sortOrder: number;
+  shippingMethod: ItemShippingMethod;
 }
+
+const shippingMethodOptions: Array<{ value: ItemShippingMethod; label: string }> = [
+  { value: "postpaid", label: "پس‌کرایه (پرداخت هنگام تحویل)" },
+  { value: "prepaid", label: "پیش‌کرایه (مبلغ ثابت برای کل سفارش)" },
+];
 
 const statusOptions: Array<{ value: ProductStatus; label: string }> = [
   { value: "draft", label: "پیش‌نویس" },
@@ -103,6 +110,9 @@ export function ProductForm({
   );
   const [status, setStatus] = useState<ProductStatus>(initial?.status ?? "draft");
   const [sortOrder, setSortOrder] = useState(initial?.sortOrder ?? 0);
+  const [shippingMethod, setShippingMethod] = useState<ItemShippingMethod>(
+    initial?.shippingMethod ?? "postpaid",
+  );
   const [seoTitle, setSeoTitle] = useState(initial?.seo?.title ?? "");
   const [seoDescription, setSeoDescription] = useState(
     initial?.seo?.description ?? "",
@@ -206,6 +216,7 @@ export function ProductForm({
         })),
         status,
         sortOrder,
+        shippingMethod,
         seo: { title: seoTitle || undefined, description: seoDescription || undefined },
       };
 
@@ -336,6 +347,20 @@ export function ProductForm({
                 label: opt.label,
               }))}
             />
+          </div>
+
+          <div>
+            <label className="mb-1.5 block text-xs font-medium text-foreground/80">
+              روش ارسال
+            </label>
+            <Combobox
+              value={shippingMethod}
+              onChange={(v) => setShippingMethod(v as ItemShippingMethod)}
+              options={shippingMethodOptions}
+            />
+            <p className="mt-1 text-xs text-muted">
+              مبلغ ثابت پیش‌کرایه در «تنظیمات ← ارسال» تعیین می‌شود.
+            </p>
           </div>
 
           <div>

@@ -1,4 +1,5 @@
 import { connectToDatabase } from "@/lib/db/connect";
+import { Product } from "@/models/Product";
 import { getShippingSettings } from "@/models/ShippingSettings";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
@@ -16,6 +17,7 @@ export async function GET() {
   return apiSuccess({
     freeShippingEnabled: settings.freeShippingEnabled,
     freeShippingThreshold: settings.freeShippingThreshold,
+    prepaidShippingCost: settings.prepaidShippingCost ?? null,
   });
 }
 
@@ -34,6 +36,14 @@ export async function PATCH(request: Request) {
   }
 
   await connectToDatabase();
+  if (
+    parsed.data.prepaidShippingCost === null &&
+    (await Product.exists({ shippingMethod: "prepaid" }))
+  ) {
+    const message =
+      "تا وقتی محصول پیش‌کرایه دارید، مبلغ ثابت پیش‌کرایه نمی‌تواند خالی باشد. اول روش ارسال آن محصول‌ها را پس‌کرایه کنید.";
+    return apiError(message, { status: 422, errors: { prepaidShippingCost: [message] } });
+  }
   const settings = await getShippingSettings();
   Object.assign(settings, parsed.data);
   await settings.save();
@@ -42,10 +52,14 @@ export async function PATCH(request: Request) {
     actor,
     action: "shipping_settings.updated",
     targetType: "ShippingSettings",
-    description: `تنظیمات ارسال رایگان ویرایش شد (${
-      parsed.data.freeShippingEnabled
-        ? `فعال، آستانه ${parsed.data.freeShippingThreshold.toLocaleString("fa-IR")} تومان`
+    description: `تنظیمات ارسال ویرایش شد (ارسال رایگان: ${
+      settings.freeShippingEnabled
+        ? `فعال از ${settings.freeShippingThreshold.toLocaleString("fa-IR")} تومان`
         : "غیرفعال"
+    }، مبلغ ثابت پیش‌کرایه: ${
+      settings.prepaidShippingCost
+        ? `${settings.prepaidShippingCost.toLocaleString("fa-IR")} تومان`
+        : "تعیین نشده"
     })`,
   });
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ITEM_SHIPPING_METHODS } from "@/lib/shipping/quote";
 import { isMediaAssetForFolder } from "@/lib/media/validation";
 
 const objectIdRegex = /^[0-9a-fA-F]{24}$/;
@@ -60,6 +61,11 @@ export const createProductSchema = z.object({
   status: z.enum(["draft", "published", "archived"]).default("draft"),
   /** اولویت نمایش در ردیف‌های Storefront — عدد کوچک‌تر یعنی زودتر نمایش داده می‌شود. */
   sortOrder: z.number().int().default(0),
+  /**
+   * عمداً بدون `default`: در ویرایش، نبودن این فیلد نباید انتخاب قبلی را
+   * به پس‌کرایه برگرداند. پیش‌فرض محصول تازه در خود مدل است.
+   */
+  shippingMethod: z.enum(ITEM_SHIPPING_METHODS).optional(),
   seo: z
     .object({
       title: z.string().trim().optional(),

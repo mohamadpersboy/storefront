@@ -26,6 +26,17 @@ describe("updateShippingSettingsSchema", () => {
     expect(result.success).toBe(false);
   });
 
+  it("مبلغ پیش‌کرایه: عدد مثبت و null مجاز، صفر و منفی و اعشاری رد", () => {
+    const parse = (prepaidShippingCost: unknown) =>
+      updateShippingSettingsSchema.safeParse({
+        freeShippingEnabled: false,
+        freeShippingThreshold: 0,
+        prepaidShippingCost,
+      }).success;
+    expect([parse(200000), parse(null), parse(undefined)]).toEqual([true, true, true]);
+    expect([parse(0), parse(-5), parse(1.5)]).toEqual([false, false, false]);
+  });
+
   it("rejects a missing freeShippingEnabled", () => {
     const result = updateShippingSettingsSchema.safeParse({
       freeShippingThreshold: 500000,

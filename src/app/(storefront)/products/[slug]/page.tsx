@@ -18,6 +18,8 @@ import { ProductAmazingOfferBanner } from "@/components/storefront/product-amazi
 import { ProductImageGallery } from "@/components/storefront/product-image-gallery";
 import { ProductInfoHeader } from "@/components/storefront/product-info-header";
 import { ProductPurchasePanel } from "@/components/storefront/product-purchase-panel";
+import { getShippingRules } from "@/models/ShippingSettings";
+import { ProductShippingInfo } from "@/components/storefront/product-shipping-info";
 import { ProductDescriptionCard } from "@/components/storefront/product-description-card";
 import { ProductTechnicalSpecsCard } from "@/components/storefront/product-technical-specs-card";
 import { ProductReviewsSummaryCard } from "@/components/storefront/product-reviews-summary-card";
@@ -126,7 +128,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   // را فقط پنهان می‌کند؛ Stats روی همین Render Server گرفته می‌شود.
   // وضعیت نظر کاربر فقط برای کاربر Login‌شده؛ خطا → null (ناحیه ثبت نظر
   // پنهان می‌شود ولی صفحه خراب نمی‌شود).
-  const [similarProductsResult, boughtTogetherProductsResult, reviewSummary, myReviewState] = await Promise.all([
+  const [similarProductsResult, boughtTogetherProductsResult, reviewSummary, myReviewState, shippingRules] = await Promise.all([
     Promise.allSettled([getSimilarProductCards(product.id, product.title)]).then(([r]) => r),
     Promise.allSettled([getFrequentlyBoughtTogetherCards(product.id)]).then(([r]) => r),
     getProductReviewSummary(product.id),
@@ -136,6 +138,10 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
           return null;
         })
       : Promise.resolve(null),
+    getShippingRules().catch((error) => {
+      console.error("getShippingRules failed:", error);
+      return null;
+    }),
   ]);
   const similarProducts =
     similarProductsResult.status === "fulfilled" ? similarProductsResult.value : [];
@@ -168,6 +174,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         defaultVariantId={product.defaultVariantId}
         initialCartAdditions={initialCartAdditions}
       />
+      <ProductShippingInfo method={product.shippingMethod} rules={shippingRules} />
       {product.description && <ProductDescriptionCard description={product.description} />}
       {product.technicalSpecifications.length > 0 && (
         <ProductTechnicalSpecsCard specs={product.technicalSpecifications} />

@@ -1,3 +1,4 @@
+import { toItemShippingMethod } from "@/lib/shipping/quote";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
@@ -55,6 +56,7 @@ export default async function EditProductPage({
           })),
           status: product.status,
           sortOrder: product.sortOrder ?? 0,
+          shippingMethod: toItemShippingMethod(product.shippingMethod),
           seo: product.seo ?? {},
         }}
       />

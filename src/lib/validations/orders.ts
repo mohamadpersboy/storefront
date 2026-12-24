@@ -44,7 +44,8 @@ export const createOrderSchema = z.object({
   customerId: z.string().regex(objectIdRegex, "مشتری معتبر نیست"),
   items: z.array(orderItemInputSchema).min(1, "سفارش باید حداقل یک قلم داشته باشد"),
   shippingAddress: shippingAddressSchema,
-  shippingCost: z.number().min(0).default(0),
+  /** خالی یعنی قانون ارسال؛ عدد یعنی مدیر هزینه را خودش تعیین کرده است. */
+  shippingCost: z.number().int().min(0).nullable().optional(),
   paymentMethod: z.enum(["online", "cash", "split"]),
   prepaymentPercent: z.number().min(0).max(100).optional(),
   couponCode: z.string().trim().max(30).optional(),

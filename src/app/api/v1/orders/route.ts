@@ -114,7 +114,7 @@ export async function POST(request: Request) {
       customerId,
       items,
       shippingAddress,
-      shippingCost,
+      manualShippingCost: shippingCost,
       paymentMethod,
       prepaymentPercent,
       couponCode,

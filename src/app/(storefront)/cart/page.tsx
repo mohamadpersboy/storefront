@@ -27,10 +27,8 @@ export const metadata = { title: "سبد خرید" };
  * تأییدشده توسط ادمین نیاز دارد) عمداً در این صفحه Self-Service
  * ساخته نشدند — تصمیم معماری‌ای که این Task آن‌ها را حل نمی‌کند.
  *
- * هزینه ارسال فعلاً واقعاً صفر است — سند Audit صراحتاً می‌گوید
- * موتور محاسبه خودکار هزینه ارسال هنوز وجود ندارد و مقدار فعلی
- * سیستم (`shippingCost` پیش‌فرض Checkout) صفر است؛ این صفحه همان
- * صفر واقعی را نشان می‌دهد، نه یک عدد ساختگی.
+ * روش و هزینه ارسال را سرور با `quoteShipping` حساب می‌کند. مبلغی که
+ * این‌جا دیده می‌شود هنگام ثبت سفارش دوباره با سرور مقایسه می‌شود.
  *
  * داده اولیه (Cart/آدرس پیش‌فرض/موجودی کیف پول) مستقیم از DB در
  * همین Server Component خوانده می‌شود (نه یک Fetch به API خودش) —
@@ -52,9 +50,9 @@ export default async function CartPage() {
     getOrCreateWallet(userId),
   ]);
 
-  const { productMap, discount } = await recalculateCart(cartDoc);
+  const totals = await recalculateCart(cartDoc);
   await cartDoc.save();
-  const cart = serializeCart(cartDoc, productMap, discount);
+  const cart = serializeCart(cartDoc, totals);
 
   const addressDoc = addresses[0] ?? null;
   const address = addressDoc
@@ -85,6 +83,8 @@ export default async function CartPage() {
           cartTotal: cart.cartTotal,
           appliedCoupon: cart.appliedCoupon,
           discountAmount: cart.discountAmount,
+          paymentReward: cart.paymentReward,
+          shipping: cart.shipping,
           grandTotal: cart.grandTotal,
           itemCount: cart.itemCount,
         }}

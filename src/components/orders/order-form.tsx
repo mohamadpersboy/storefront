@@ -16,6 +16,13 @@ import { AddressUnitFields } from "@/components/addresses/address-unit-fields";
 import { ProvinceCitySelect } from "@/components/addresses/province-city-select";
 import { NeshanMapPicker } from "@/components/maps/neshan-map-picker";
 import { formatToman, digitsOnly } from "@/lib/utils/format";
+import { computePaymentReward, type PaymentRewardSettings } from "@/lib/discounts/engine";
+import {
+  applyManualShippingCost,
+  formatShipping,
+  quoteShipping,
+  type ShippingRules,
+} from "@/lib/shipping/quote";
 import { computePrepayment, type PaymentMethod } from "@/lib/utils/pricing";
 
 interface AppliedCoupon {
@@ -36,7 +43,13 @@ const paymentOptions: Array<{ value: PaymentMethod; label: string }> = [
   { value: "split", label: "پرداخت ترکیبی (پیش‌پرداخت + باقی‌مانده)" },
 ];
 
-export function OrderForm() {
+export function OrderForm({
+  shippingRules,
+  rewardSettings,
+}: {
+  shippingRules: ShippingRules;
+  rewardSettings: PaymentRewardSettings;
+}) {
   const router = useRouter();
 
   const [customerPhone, setCustomerPhone] = useState("");
@@ -58,7 +71,8 @@ export function OrderForm() {
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
 
-  const [shippingCost, setShippingCost] = useState("0");
+  /** خالی یعنی هزینه طبق قانون ارسال؛ وگرنه مبلغی که مدیر وارد کرده است. */
+  const [manualShipping, setManualShipping] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [splitPercent, setSplitPercent] = useState("50");
   const [notes, setNotes] = useState("");
@@ -103,8 +117,20 @@ export function OrderForm() {
   }
 
   const subtotal = items.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);
-  const discountAmount = appliedCoupon?.discountAmount ?? 0;
-  const totalAmount = Math.max(0, subtotal + (Number(shippingCost) || 0) - discountAmount);
+  const reward = appliedCoupon
+    ? null
+    : computePaymentReward(paymentMethod, subtotal, rewardSettings);
+  const discountAmount = appliedCoupon?.discountAmount ?? reward?.amount ?? 0;
+  const manualShippingCost = manualShipping === "" ? null : Number(manualShipping);
+  const ruleShipping = quoteShipping({
+    itemMethods: items.map((i) => i.shippingMethod),
+    goodsAmount: Math.max(0, subtotal - discountAmount),
+    rules: shippingRules,
+  });
+  const shipping = applyManualShippingCost(ruleShipping, manualShippingCost);
+  // بدون کالا هنوز هزینه ارسالی وجود ندارد.
+  const totalAmount =
+    items.length === 0 ? 0 : Math.max(0, subtotal + shipping.cost - discountAmount);
   const prepayment = computePrepayment(
     paymentMethod,
     totalAmount,
@@ -190,7 +216,7 @@ export function OrderForm() {
               ? { latitude, longitude }
               : {}),
           },
-          shippingCost: Number(shippingCost) || 0,
+          shippingCost: manualShippingCost,
           paymentMethod,
           prepaymentPercent:
             paymentMethod === "split" ? Number(splitPercent) || 0 : undefined,
@@ -372,16 +398,25 @@ export function OrderForm() {
         <CardHeader title="ارسال و پرداخت" />
         <CardContent className="flex flex-col gap-4">
           <div>
-            <label className="mb-1.5 block text-xs font-medium text-foreground/80">
-              هزینه ارسال (تومان)
+            <label
+              htmlFor="manual-shipping-cost"
+              className="mb-1.5 block text-xs font-medium text-foreground/80"
+            >
+              تغییر هزینه ارسال (تومان، اختیاری)
             </label>
             <Input
-              type="number"
-              min={0}
+              id="manual-shipping-cost"
+              inputMode="numeric"
               dir="ltr"
-              value={shippingCost}
-              onChange={(e) => setShippingCost(e.target.value)}
+              value={manualShipping}
+              onChange={(e) => setManualShipping(digitsOnly(e.target.value))}
             />
+            <p className="mt-1.5 text-xs text-muted">
+              {items.length > 0
+                ? `طبق قانون ارسال: ${formatShipping(ruleShipping.method, ruleShipping.cost, formatToman)}. `
+                : ""}
+              اگر خالی بماند، همان قانون اعمال می‌شود. عدد صفر یعنی ارسال رایگان.
+            </p>
           </div>
 
           <div>
@@ -468,10 +503,20 @@ export function OrderForm() {
                 <span className="tabular-nums">−{formatToman(appliedCoupon.discountAmount)}</span>
               </div>
             ) : null}
-            <div className="flex justify-between text-muted">
-              <span>هزینه ارسال</span>
-              <span className="tabular-nums">{formatToman(Number(shippingCost) || 0)}</span>
-            </div>
+            {reward && reward.amount > 0 ? (
+              <div className="flex justify-between text-green-700">
+                <span>پاداش پرداخت</span>
+                <span className="tabular-nums">−{formatToman(reward.amount)}</span>
+              </div>
+            ) : null}
+            {items.length > 0 ? (
+              <div className="flex justify-between gap-3 text-muted">
+                <span>ارسال</span>
+                <span className="tabular-nums">
+                  {formatShipping(shipping.method, shipping.cost, formatToman)}
+                </span>
+              </div>
+            ) : null}
             <div className="flex justify-between font-medium text-foreground">
               <span>مبلغ کل</span>
               <span className="tabular-nums">{formatToman(totalAmount)}</span>
@@ -486,12 +531,6 @@ export function OrderForm() {
               <span>باقی‌مانده (در محل)</span>
               <span className="tabular-nums">{formatToman(prepayment.remainingAmount)}</span>
             </div>
-            {!appliedCoupon ? (
-              <p className="pt-1 text-xs text-muted">
-                در صورت فعال بودن پاداش خودکار پرداخت برای این روش، تخفیف پس از ثبت سفارش
-                به‌صورت خودکار در جمع کل اعمال می‌شود.
-              </p>
-            ) : null}
           </div>
         </CardContent>
       </Card>

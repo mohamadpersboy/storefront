@@ -59,6 +59,7 @@ export default async function OrderDetailPage({
           shippingAddress: order.shippingAddress,
           subtotal: order.subtotal,
           shippingCost: order.shippingCost,
+          shippingMethod: order.shippingMethod ?? null,
           discount: order.discount
             ? {
                 source: order.discount.source,

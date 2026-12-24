@@ -24,6 +24,7 @@ import {
   getAllowedNextStatuses,
   type OrderStatus,
 } from "@/lib/constants/order-status";
+import { formatShipping, type OrderShippingMethod } from "@/lib/shipping/quote";
 import { formatAddressLine } from "@/lib/utils/address";
 
 export interface OrderStatusHistoryItem {
@@ -61,6 +62,8 @@ export interface OrderDetailData {
   };
   subtotal: number;
   shippingCost: number;
+  /** سفارش قدیمی این فیلد را ندارد (`null`) و مثل قبل نمایش داده می‌شود. */
+  shippingMethod: OrderShippingMethod | null;
   discount: {
     source: "coupon" | "payment_reward";
     amount: number;
@@ -333,8 +336,8 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
               </div>
             ) : null}
             <div className="flex justify-between text-foreground/80">
-              <span>هزینه ارسال</span>
-              <span className="tabular-nums">{formatToman(order.shippingCost)}</span>
+              <span>ارسال</span>
+              <span className="tabular-nums">{formatShipping(order.shippingMethod, order.shippingCost, formatToman)}</span>
             </div>
             <div className="flex justify-between font-medium text-foreground">
               <span>مبلغ کل</span>

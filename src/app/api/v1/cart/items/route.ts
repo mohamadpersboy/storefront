@@ -79,8 +79,8 @@ export async function POST(request: Request) {
     } as unknown as ICartItem);
   }
 
-  const { productMap, discount } = await recalculateCart(cart);
+  const totals = await recalculateCart(cart);
   await cart.save();
 
-  return apiSuccess(serializeCart(cart, productMap, discount), { message: "به سبد خرید اضافه شد" });
+  return apiSuccess(serializeCart(cart, totals), { message: "به سبد خرید اضافه شد" });
 }

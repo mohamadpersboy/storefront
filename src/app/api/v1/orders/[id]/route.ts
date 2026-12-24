@@ -31,6 +31,7 @@ export async function GET(
     shippingAddress: order.shippingAddress,
     subtotal: order.subtotal,
     shippingCost: order.shippingCost,
+    shippingMethod: order.shippingMethod ?? null,
     totalAmount: order.totalAmount,
     paymentMethod: order.paymentMethod,
     prepaymentPercent: order.prepaymentPercent,

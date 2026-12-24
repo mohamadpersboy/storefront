@@ -6,7 +6,15 @@ import { CouponRedemption } from "@/models/CouponRedemption";
 import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import { recomputeCartItem } from "@/lib/cart/recompute-cart-item";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
-import { computeCouponDiscount } from "@/lib/discounts/engine";
+import { computeCouponDiscount, computePaymentReward } from "@/lib/discounts/engine";
+import { getDiscountSettings } from "@/models/DiscountSettings";
+import { getShippingRules } from "@/models/ShippingSettings";
+import {
+  quoteShipping,
+  toItemShippingMethod,
+  type ItemShippingMethod,
+  type ShippingQuote,
+} from "@/lib/shipping/quote";
 
 interface ProductForCart {
   _id: Types.ObjectId;
@@ -15,6 +23,7 @@ interface ProductForCart {
   status: string;
   deletedAt: Date | null;
   images: Array<{ url: string }>;
+  shippingMethod?: string | null;
   variants: Array<{
     _id: Types.ObjectId;
     unit: string;
@@ -153,6 +162,13 @@ async function refreshCartCoupon(
 export interface CartTotals {
   productMap: Map<string, ProductForCart>;
   discount: { amount: number; code: string; discountPercentage: number } | null;
+  /**
+   * تخفیف خودکار پرداخت آنلاین؛ فقط وقتی کد تخفیفی اعمال نشده باشد. در
+   * سفارش هم همین مبلغ کم می‌شود، پس سبد باید آن را نشان دهد.
+   */
+  paymentReward: { amount: number; discountPercentage: number } | null;
+  /** `null` فقط وقتی هیچ کالای در دسترسی در سبد نیست. */
+  shipping: ShippingQuote | null;
 }
 
 /**
@@ -173,7 +189,7 @@ export async function recalculateCart(
   const productIds = [...new Set(cart.items.map((item) => String(item.product)))];
 
   const products = (await Product.find({ _id: { $in: productIds } })
-    .select("title slug status deletedAt images variants")
+    .select("title slug status deletedAt images variants shippingMethod")
     .lean()) as unknown as ProductForCart[];
 
   const productMap = new Map(products.map((p) => [String(p._id), p]));
@@ -185,6 +201,7 @@ export async function recalculateCart(
   const amazingOfferMap = await getLiveOffersByVariant(productIds);
 
   let cartTotal = 0;
+  const itemMethods: ItemShippingMethod[] = [];
 
   for (const item of cart.items) {
     const product = productMap.get(String(item.product));
@@ -217,7 +234,10 @@ export async function recalculateCart(
     item.isAvailable = recomputed.isAvailable;
     item.unavailableReason = recomputed.unavailableReason;
 
-    if (recomputed.isAvailable) cartTotal += recomputed.itemTotal;
+    if (recomputed.isAvailable) {
+      cartTotal += recomputed.itemTotal;
+      itemMethods.push(toItemShippingMethod(product?.shippingMethod));
+    }
   }
 
   cart.cartTotal = cartTotal;
@@ -227,7 +247,29 @@ export async function recalculateCart(
   // نباشد).
   const discount = await refreshCartCoupon(cart);
 
-  return { productMap, discount };
+  // سبد فقط پرداخت آنلاین دارد (با یا بدون کیف پول)، پس همان پاداشی
+  // محاسبه می‌شود که `createOrder` برای سفارش آنلاین کم می‌کند.
+  const reward = discount
+    ? null
+    : computePaymentReward("online", cartTotal, await getDiscountSettings());
+  const paymentReward =
+    reward && reward.amount > 0
+      ? { amount: reward.amount, discountPercentage: reward.percentage }
+      : null;
+
+  const shipping =
+    itemMethods.length > 0
+      ? quoteShipping({
+          itemMethods,
+          goodsAmount: Math.max(
+            0,
+            cartTotal - (discount?.amount ?? 0) - (paymentReward?.amount ?? 0),
+          ),
+          rules: await getShippingRules(),
+        })
+      : null;
+
+  return { productMap, discount, paymentReward, shipping };
 }
 
 export interface ApplyCouponResult {
@@ -283,8 +325,7 @@ export async function applyCouponToCart(
 
 export function serializeCart(
   cart: CartDocument,
-  productMap: Map<string, ProductForCart>,
-  discount: { amount: number; code: string; discountPercentage: number } | null,
+  { productMap, discount, paymentReward, shipping }: CartTotals,
 ) {
   const discountAmount = discount?.amount ?? 0;
   return {
@@ -316,7 +357,12 @@ export function serializeCart(
     cartTotal: cart.cartTotal,
     appliedCoupon: discount ? { code: discount.code, discountPercentage: discount.discountPercentage } : null,
     discountAmount,
-    grandTotal: Math.max(0, cart.cartTotal - discountAmount),
+    paymentReward,
+    shipping,
+    grandTotal: Math.max(
+      0,
+      cart.cartTotal - discountAmount - (paymentReward?.amount ?? 0) + (shipping?.cost ?? 0),
+    ),
     itemCount: cart.items.reduce((sum, item) => sum + item.quantity, 0),
     updatedAt: cart.updatedAt,
   };

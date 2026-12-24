@@ -4,10 +4,18 @@ import { User, type UserDocument } from "@/models/User";
 import { Coupon, type CouponDocument } from "@/models/Coupon";
 import { CouponRedemption } from "@/models/CouponRedemption";
 import { getDiscountSettings } from "@/models/DiscountSettings";
+import { getShippingRules } from "@/models/ShippingSettings";
 import { getNextSequence } from "@/models/Counter";
 import { computeFinalPrice, computePrepayment, type PaymentMethod } from "@/lib/utils/pricing";
 import { computeAmazingOfferPrice } from "@/lib/utils/amazing-offer";
 import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
+import {
+  applyManualShippingCost,
+  quoteShipping,
+  toItemShippingMethod,
+  type ItemShippingMethod,
+  type OrderShippingMethod,
+} from "@/lib/shipping/quote";
 import { resolveOrderDiscount } from "@/lib/discounts/engine";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
 import { processReferralEventsAfterOrder } from "@/lib/referrals/process-referral-events";
@@ -23,6 +31,9 @@ import {
 import { reserveStock, releaseStock, StockReservationError } from "@/lib/orders/reserve-stock";
 
 const ORDER_NUMBER_OFFSET = 10_000;
+
+export const ORDER_AMOUNT_CHANGED_MESSAGE =
+  "مبلغ یا روش ارسال سفارش تغییر کرده است. مبلغ تازه را ببینید و دوباره ثبت کنید.";
 
 export class OrderCreationError extends Error {
   status: number;
@@ -48,7 +59,16 @@ export interface CreateOrderParams {
     latitude?: number;
     longitude?: number;
   };
-  shippingCost: number;
+  /**
+   * فقط سفارش دستی پنل: هزینه‌ای که مدیر به‌جای قانون ارسال وارد کرده
+   * است. خالی یعنی همان قانون (`src/lib/shipping/quote.ts`).
+   */
+  manualShippingCost?: number | null;
+  /**
+   * مبلغ نهایی و روش ارسالی که مشتری در سبد دیده است. اگر با محاسبه
+   * همین لحظه فرق کند، سفارش ثبت نمی‌شود (۴۰۹).
+   */
+  expected?: { totalAmount: number; shippingMethod: OrderShippingMethod };
   paymentMethod: PaymentMethod;
   prepaymentPercent?: number;
   couponCode?: string;
@@ -78,7 +98,8 @@ export async function createOrder(params: CreateOrderParams) {
     customerId,
     items,
     shippingAddress,
-    shippingCost,
+    manualShippingCost,
+    expected,
     paymentMethod,
     prepaymentPercent,
     couponCode,
@@ -99,6 +120,7 @@ export async function createOrder(params: CreateOrderParams) {
     ? await getLiveOffersByVariant([...new Set(items.map((i) => i.productId))])
     : null;
   const orderItems = [];
+  const itemShippingMethods: ItemShippingMethod[] = [];
   for (const item of items) {
     const product = await Product.findById(item.productId);
     if (!product) {
@@ -127,6 +149,7 @@ export async function createOrder(params: CreateOrderParams) {
         )
       : variantPrice;
 
+    itemShippingMethods.push(toItemShippingMethod(product.shippingMethod));
     orderItems.push({
       product: product._id,
       variantId: variant._id,
@@ -193,7 +216,23 @@ export async function createOrder(params: CreateOrderParams) {
     rewardSettings,
   });
 
-  const totalAmount = Math.max(0, subtotal + shippingCost - resolvedDiscount.amount);
+  const shipping = applyManualShippingCost(
+    quoteShipping({
+      itemMethods: itemShippingMethods,
+      goodsAmount: Math.max(0, subtotal - resolvedDiscount.amount),
+      rules: await getShippingRules(),
+    }),
+    manualShippingCost,
+  );
+
+  const totalAmount = Math.max(0, subtotal + shipping.cost - resolvedDiscount.amount);
+  if (
+    expected &&
+    (expected.totalAmount !== totalAmount || expected.shippingMethod !== shipping.method)
+  ) {
+    throw new OrderCreationError(ORDER_AMOUNT_CHANGED_MESSAGE, 409);
+  }
+
   const {
     prepaymentAmount,
     remainingAmount,
@@ -269,7 +308,8 @@ export async function createOrder(params: CreateOrderParams) {
       items: orderItems,
       shippingAddress,
       subtotal,
-      shippingCost,
+      shippingCost: shipping.cost,
+      shippingMethod: shipping.method,
       discount:
         resolvedDiscount.source !== null
           ? {
