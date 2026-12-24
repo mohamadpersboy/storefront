@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PRIVATE_PATH_PREFIXES } from "./src/lib/seo/site";
 
 // Docker Phase 1: خروجی Standalone فقط وقتی فعال می‌شود که Build داخل
 // Docker با DOCKER_BUILD=1 اجرا شود. Build فعلی Vercel (بدون این متغیر)
@@ -44,6 +45,11 @@ const nextConfig: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
         ],
       },
+      // بخش‌های خصوصی در گوگل نمی‌آیند (FIX-003).
+      ...PRIVATE_PATH_PREFIXES.map((prefix) => ({
+        source: `${prefix}/:path*`,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
       {
         // بدون این هدر، بعضی CDN/مرورگرها ممکن است sw.js را برای
         // مدتی Cache کنند و نسخه جدید Service Worker دیر اعمال شود.

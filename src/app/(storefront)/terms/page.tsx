@@ -4,6 +4,14 @@ import { rethrowIfIsrStrictDbError } from "@/lib/db/isr-strict";
 import { getTerms } from "@/models/Terms";
 import { PageHeader } from "@/components/storefront/page-header";
 import { EmptyState } from "@/components/storefront/empty-state";
+import { publicPageMetadata } from "@/lib/seo/site";
+
+export const metadata = publicPageMetadata({
+  title: "قوانین و مقررات",
+  description:
+    "قوانین و مقررات خرید، پرداخت، ارسال و بازگشت کالا در فروشگاه اینترنتی فرش سقطچی.",
+  path: "/terms",
+});
 
 export const revalidate = 60;
 

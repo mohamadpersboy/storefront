@@ -5,6 +5,14 @@ import { Faq } from "@/models/Faq";
 import { PageHeader } from "@/components/storefront/page-header";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { FaqAccordion } from "@/components/storefront/faq-accordion";
+import { publicPageMetadata } from "@/lib/seo/site";
+
+export const metadata = publicPageMetadata({
+  title: "سوالات متداول",
+  description:
+    "پاسخ پرسش‌های رایج درباره خرید فرش، پرداخت، ارسال و مرجوعی در فروشگاه فرش سقطچی.",
+  path: "/faq",
+});
 
 export const revalidate = 60;
 

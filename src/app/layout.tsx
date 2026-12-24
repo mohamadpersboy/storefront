@@ -1,9 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { iranYekanX } from "@/fonts";
 import { RegisterServiceWorker } from "@/components/pwa/register-service-worker";
+import { SITE_URL } from "@/lib/seo/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "فرش سقطچی | فروشگاه تخصصی فرش",
     template: "%s | فرش سقطچی",

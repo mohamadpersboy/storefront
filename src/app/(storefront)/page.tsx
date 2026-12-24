@@ -31,6 +31,19 @@ import {
   getPriorityCategorySections,
   type CategoryProductSection,
 } from "@/lib/storefront/homepage-products";
+import { publicPageMetadata } from "@/lib/seo/site";
+
+const HOME_TITLE = "فرش سقطچی | فروشگاه تخصصی فرش";
+
+export const metadata = {
+  ...publicPageMetadata({
+    title: HOME_TITLE,
+    description:
+      "فروشگاه اینترنتی تخصصی فرش ماشینی، موکت، تابلو فرش، پادری و محصولات مرتبط.",
+    path: "/",
+  }),
+  title: { absolute: HOME_TITLE },
+};
 
 /**
  * بنرها مستقیماً از DB خوانده می‌شوند (نه یک Fetch HTTP به

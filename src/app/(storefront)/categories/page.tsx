@@ -1,3 +1,4 @@
+import { publicPageMetadata } from "@/lib/seo/site";
 import { Search, SlidersHorizontal, LayoutGrid } from "lucide-react";
 import { PageHeader } from "@/components/storefront/page-header";
 import { CategoryProductsSection } from "@/components/storefront/category-products-section";
@@ -6,9 +7,11 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { rethrowIfIsrStrictDbError } from "@/lib/db/isr-strict";
 import { getAllRootCategorySections } from "@/lib/storefront/category-listing";
 
-export const metadata = {
-  title: "دسته‌بندی فرش‌ها | فرش سقطچی",
-};
+export const metadata = publicPageMetadata({
+  title: "دسته‌بندی فرش‌ها",
+  description: "همه دسته‌بندی‌های فروشگاه فرش سقطچی را ببینید و فرش، موکت، تابلو فرش و پادری مناسب خانه خود را انتخاب کنید.",
+  path: "/categories",
+});
 
 /**
  * دقیقاً هم‌الگو با `revalidate = 60` صفحه اصلی — این صفحه هم بدون

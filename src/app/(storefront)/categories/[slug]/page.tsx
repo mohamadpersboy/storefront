@@ -6,6 +6,7 @@ import { CategoryFilterBar } from "@/components/storefront/category-filter-bar";
 import { ProductGrid } from "@/components/storefront/product-grid";
 import { CategoryPagination } from "@/components/storefront/category-pagination";
 import { EmptyState } from "@/components/storefront/empty-state";
+import { publicPageMetadata } from "@/lib/seo/site";
 import { connectToDatabase } from "@/lib/db/connect";
 import {
   getCategoryWithSubcategories,
@@ -37,20 +38,29 @@ function toURLSearchParams(raw: RawSearchParams): URLSearchParams {
   return usp;
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
+export async function generateMetadata({ params, searchParams }: CategoryPageProps) {
   const { slug } = await params;
+  // فیلتر، مرتب‌سازی و جستجو همان صفحه‌اند؛ فقط شماره صفحه آدرس جدا دارد.
+  const { page } = parseCategoryProductsQuery(toURLSearchParams(await searchParams));
+  const path = `/categories/${encodeURIComponent(slug)}${page > 1 ? `?page=${page}` : ""}`;
+
   if (slug === ALL_PRODUCTS_SLUG) {
-    return { title: "همه محصولات | فرش سقطچی" };
+    return publicPageMetadata({
+      title: "همه محصولات",
+      description: "همه محصولات فروشگاه فرش سقطچی: فرش ماشینی، موکت، تابلو فرش و پادری با قیمت روز.",
+      path,
+    });
   }
 
   await connectToDatabase();
   const category = await getCategoryWithSubcategories(slug);
   if (!category) return {};
 
-  return {
-    title: `${category.name} | فرش سقطچی`,
+  return publicPageMetadata({
+    title: category.name,
     description: `خرید انواع ${category.name} از فروشگاه اینترنتی فرش سقطچی`,
-  };
+    path,
+  });
 }
 
 export default async function CategoryDetailPage({ params, searchParams }: CategoryPageProps) {

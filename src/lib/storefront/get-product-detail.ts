@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { connectToDatabase } from "@/lib/db/connect";
 import { Product } from "@/models/Product";
 // این Import ظاهراً بلااستفاده است، اما ضروری است: `.populate({path:
@@ -35,7 +36,10 @@ export type ProductDetailCategory = { name: string; slug: string };
 
 export type ProductDetailData = {
   id: string;
+  slug: string;
   title: string;
+  /** عنوان و توضیح اختصاصی گوگل از فرم محصول (`Product.seo`)؛ خالی = `null`. */
+  seo: { title: string | null; description: string | null };
   images: ProductGalleryImage[];
   /**
    * دسته‌بندی محصول به‌ترتیب سلسله‌مراتب — طبق دستور صریح کارفرما:
@@ -81,7 +85,7 @@ export type ProductDetailData = {
 
 /** فیلدهای لازم برای این فاز. */
 const PRODUCT_DETAIL_FIELDS =
-  "title images variants description technicalSpecifications technicalDescription category brand";
+  "slug title seo images variants description technicalSpecifications technicalDescription category brand";
 
 type LeanParentCategoryRef = { _id: unknown; name: string; slug: string } | null;
 type LeanCategoryRef =
@@ -114,9 +118,10 @@ function isPopulatedRef<T>(value: unknown): value is T {
  * `Product` و نه `Brand`/`Category` هیچ فیلد مکان/خاستگاهی ندارند —
  * پس این خط عمداً اضافه نشده.
  */
-export async function getProductDetailBySlug(
+// `cache`: صفحه و `generateMetadata` در یک درخواست فقط یک بار دیتابیس را می‌خوانند.
+export const getProductDetailBySlug = cache(async (
   slug: string,
-): Promise<ProductDetailData | null> {
+): Promise<ProductDetailData | null> => {
   await connectToDatabase();
 
   const product = await Product.findOne({ slug, status: "published" })
@@ -192,7 +197,12 @@ export async function getProductDetailBySlug(
 
   return {
     id: String(product._id),
+    slug: product.slug,
     title: product.title,
+    seo: {
+      title: product.seo?.title?.trim() || null,
+      description: product.seo?.description?.trim() || null,
+    },
     images: (product.images ?? []).map((image) => ({
       url: image.url,
       blurDataUrl: null,
@@ -212,4 +222,4 @@ export async function getProductDetailBySlug(
       ? { startAt: activeOffer.startAt.toISOString(), endAt: activeOffer.endAt.toISOString() }
       : null,
   };
-}
+});

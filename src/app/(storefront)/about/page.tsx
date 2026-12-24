@@ -5,6 +5,14 @@ import { rethrowIfIsrStrictDbError } from "@/lib/db/isr-strict";
 import { getAboutUs } from "@/models/AboutUs";
 import { PageHeader } from "@/components/storefront/page-header";
 import { EmptyState } from "@/components/storefront/empty-state";
+import { publicPageMetadata } from "@/lib/seo/site";
+
+export const metadata = publicPageMetadata({
+  title: "درباره ما",
+  description:
+    "آشنایی با فروشگاه اینترنتی فرش سقطچی؛ فروش تخصصی فرش ماشینی، موکت، تابلو فرش و پادری با ضمانت اصل بودن کالا.",
+  path: "/about",
+});
 
 // طبق همان تجربه بنرها/دسته‌بندی‌های صفحه اصلی: بدون این، Next.js این
 // صفحه را کاملاً Static می‌سازد و تغییرات Dashboard → تنظیمات →

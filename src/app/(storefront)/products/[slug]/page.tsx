@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Sparkles, PackagePlus } from "lucide-react";
 import { getProductDetailBySlug } from "@/lib/storefront/get-product-detail";
+import { buildProductMetadata } from "@/lib/seo/product-metadata";
 import { getIsProductFavorited } from "@/lib/storefront/get-is-favorite";
 import { getCartAdditionsForProduct } from "@/lib/storefront/get-product-cart-additions";
 import {
@@ -25,6 +27,12 @@ import { ProductTechnicalNotes } from "@/components/storefront/product-technical
 type ProductDetailPageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export async function generateMetadata({ params }: ProductDetailPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductDetailBySlug(slug);
+  return product ? buildProductMetadata(product) : {};
+}
 
 /**
  * صفحه جزئیات محصول.

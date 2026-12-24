@@ -18,6 +18,14 @@ import { PageHeader } from "@/components/storefront/page-header";
 import { EmptyState } from "@/components/storefront/empty-state";
 import { InstagramIcon } from "@/components/storefront/social-icons";
 import { buildSupportContactItems } from "@/lib/storefront/support-contact-items";
+import { publicPageMetadata } from "@/lib/seo/site";
+
+export const metadata = publicPageMetadata({
+  title: "تماس با ما",
+  description:
+    "راه‌های ارتباط با فروشگاه فرش سقطچی: تلفن، آدرس، ساعت کاری و شبکه‌های اجتماعی.",
+  path: "/contact",
+});
 
 export const revalidate = 60;
 
