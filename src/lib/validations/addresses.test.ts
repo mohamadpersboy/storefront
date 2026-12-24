@@ -10,7 +10,8 @@ const VALID_ADDRESS = {
   phoneNumber: "09121234567",
   province: "تهران",
   city: "تهران",
-  addressLine: "خیابان ولیعصر، کوچه یکم، پلاک ۵",
+  addressLine: "خیابان ولیعصر، کوچه یکم",
+  plaque: "5",
   postalCode: "1234567890",
 };
 
@@ -88,17 +89,22 @@ describe("updateAddressSchema", () => {
     expect(updateAddressSchema.parse({ isDefault: true })).toEqual({ isDefault: true });
   });
 
-  it("lets the user clear plaque/floor/unit", () => {
-    expect(updateAddressSchema.parse({ plaque: "", floor: "", unit: "" })).toEqual({
-      plaque: "",
-      floor: "",
-      unit: "",
-    });
+  it("lets the user clear floor/unit but not plaque", () => {
+    expect(updateAddressSchema.parse({ floor: "", unit: "" })).toEqual({ floor: "", unit: "" });
+    expect(updateAddressSchema.safeParse({ plaque: " " }).success).toBe(false);
   });
 });
 
 describe("plaque / floor / unit", () => {
-  it("are optional, accept text and store Persian digits as ASCII", () => {
+  it("floor and unit are optional, plaque is required", () => {
+    expect(createAddressSchema.safeParse(VALID_ADDRESS).success).toBe(true);
+    for (const plaque of [undefined, "", "  "]) {
+      const result = createAddressSchema.safeParse({ ...VALID_ADDRESS, plaque });
+      expect(result.error?.flatten().fieldErrors.plaque).toEqual(["پلاک الزامی است"]);
+    }
+  });
+
+  it("accept text and store Persian digits as ASCII", () => {
     const parsed = createAddressSchema.parse({
       ...VALID_ADDRESS,
       plaque: " ۱۲/۱ ",

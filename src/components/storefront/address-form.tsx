@@ -11,6 +11,7 @@ import { ProvinceCitySelect } from "@/components/addresses/province-city-select"
 import { NeshanMapPicker } from "@/components/maps/neshan-map-picker";
 import { cn } from "@/lib/utils/cn";
 import type { AddressType } from "@/models/Address";
+import { digitsOnly } from "@/lib/utils/format";
 
 export type AddressFormValues = {
   addressType: AddressType;
@@ -260,7 +261,7 @@ export function AddressForm({
             dir="ltr"
             maxLength={11}
             value={values.phoneNumber}
-            onChange={(e) => update("phoneNumber", e.target.value.replace(/[^\d]/g, ""))}
+            onChange={(e) => update("phoneNumber", digitsOnly(e.target.value))}
           />
           {errors.phoneNumber && (
             <p className="mt-1 text-xs text-danger">{errors.phoneNumber[0]}</p>
@@ -299,7 +300,7 @@ export function AddressForm({
           <Input
             dir="ltr"
             value={values.postalCode}
-            onChange={(e) => update("postalCode", e.target.value.replace(/[^\d]/g, ""))}
+            onChange={(e) => update("postalCode", digitsOnly(e.target.value))}
           />
           {errors.postalCode && (
             <p className="mt-1 text-xs text-danger">{errors.postalCode[0]}</p>

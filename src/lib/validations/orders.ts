@@ -16,9 +16,14 @@ const orderItemInputSchema = z.object({
   quantity: z.number().int().min(1, "تعداد باید حداقل ۱ باشد"),
 });
 
-/** پلاک/طبقه/واحد: اختیاری. `default` ندارد تا PATCH جزئی آدرس مقدار قبلی را پاک نکند. */
-const addressUnitField = (label: string) =>
-  z.string().trim().max(10, `${label} حداکثر ۱۰ نویسه است`).transform(toEnglishDigits).optional();
+/** پلاک الزامی؛ طبقه و واحد اختیاری. `default` ندارند تا PATCH جزئی آدرس مقدار قبلی را پاک نکند. */
+const addressUnitField = (label: string, min = 0) =>
+  z
+    .string({ message: `${label} الزامی است` })
+    .trim()
+    .min(min, `${label} الزامی است`)
+    .max(10, `${label} حداکثر ۱۰ نویسه است`)
+    .transform(toEnglishDigits);
 
 export const shippingAddressSchema = z.object({
   recipientName: z.string().trim().min(2, "نام گیرنده الزامی است"),
@@ -26,9 +31,9 @@ export const shippingAddressSchema = z.object({
   province: z.string().trim().min(2, "استان الزامی است"),
   city: z.string().trim().min(2, "شهر الزامی است"),
   addressLine: z.string().trim().min(5, "آدرس کامل الزامی است"),
-  plaque: addressUnitField("پلاک"),
-  floor: addressUnitField("طبقه"),
-  unit: addressUnitField("واحد"),
+  plaque: addressUnitField("پلاک", 1),
+  floor: addressUnitField("طبقه").optional(),
+  unit: addressUnitField("واحد").optional(),
   postalCode: z.string().trim().min(5, "کد پستی معتبر نیست"),
   // اختیاری — از Map Picker نشان پر می‌شود (بند ۵ سند Audit)
   latitude: z.number().min(-90).max(90).optional(),

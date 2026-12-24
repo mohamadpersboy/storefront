@@ -15,7 +15,7 @@ import {
 import { AddressUnitFields } from "@/components/addresses/address-unit-fields";
 import { ProvinceCitySelect } from "@/components/addresses/province-city-select";
 import { NeshanMapPicker } from "@/components/maps/neshan-map-picker";
-import { formatToman } from "@/lib/utils/format";
+import { formatToman, digitsOnly } from "@/lib/utils/format";
 import { computePrepayment, type PaymentMethod } from "@/lib/utils/pricing";
 
 interface AppliedCoupon {
@@ -161,8 +161,8 @@ export function OrderForm() {
       setError("حداقل یک قلم به سفارش اضافه کنید");
       return;
     }
-    if (!recipientName || !addressPhone || !province || !city || !addressLine || !postalCode) {
-      setError("همه فیلدهای آدرس ارسال الزامی است");
+    if (!recipientName || !addressPhone || !province || !city || !addressLine || !addressUnit.plaque.trim() || !postalCode) {
+      setError("فیلدهای آدرس ارسال الزامی است (فقط طبقه و واحد اختیاری‌اند)");
       return;
     }
 
@@ -243,7 +243,7 @@ export function OrderForm() {
                   dir="ltr"
                   value={customerPhone}
                   onChange={(e) =>
-                    setCustomerPhone(e.target.value.replace(/[^\d]/g, ""))
+                    setCustomerPhone(digitsOnly(e.target.value))
                   }
                   placeholder="09xxxxxxxxx"
                   maxLength={11}
@@ -326,7 +326,7 @@ export function OrderForm() {
               <Input
                 dir="ltr"
                 value={addressPhone}
-                onChange={(e) => setAddressPhone(e.target.value.replace(/[^\d]/g, ""))}
+                onChange={(e) => setAddressPhone(digitsOnly(e.target.value))}
                 maxLength={11}
               />
             </div>
@@ -361,7 +361,7 @@ export function OrderForm() {
               <Input
                 dir="ltr"
                 value={postalCode}
-                onChange={(e) => setPostalCode(e.target.value.replace(/[^\d]/g, ""))}
+                onChange={(e) => setPostalCode(digitsOnly(e.target.value))}
               />
             </div>
           </div>

@@ -102,7 +102,7 @@ Referrer مجاز ثبت شود.**
 ```ts
 {
   recipientName, phoneNumber, province, city, addressLine, postalCode,
-  plaque?, floor?, unit?: string,  // حداکثر ۱۰ نویسه؛ متن آزاد مثل «همکف»
+  plaque: string, floor?, unit?: string,  // پلاک الزامی (سفارش‌های قدیمی ندارند)؛ حداکثر ۱۰ نویسه؛ متن آزاد مثل «همکف»
   latitude?: number,   // از Map Picker
   longitude?: number,
 }
@@ -267,7 +267,7 @@ Atomic کسر می‌شود؛ رد کردن آن را برمی‌گرداند.
 بدنه:
 ```json
 {
-  "shippingAddress": { "recipientName", "phoneNumber", "province", "city", "addressLine", "plaque?", "floor?", "unit?", "postalCode", "latitude?", "longitude?" },
+  "shippingAddress": { "recipientName", "phoneNumber", "province", "city", "addressLine", "plaque", "floor?", "unit?", "postalCode", "latitude?", "longitude?" },
   "paymentMethod": "online" | "cash" | "split",
   "prepaymentPercent": 50,
   "shippingCost": 50000,

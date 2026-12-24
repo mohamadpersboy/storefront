@@ -7,7 +7,8 @@ function baseAddress(overrides: Partial<Record<string, unknown>> = {}) {
     phoneNumber: "09121234567",
     province: "تهران",
     city: "تهران",
-    addressLine: "خیابان ولیعصر، پلاک ۱۲۳",
+    addressLine: "خیابان ولیعصر",
+  plaque: "5",
     postalCode: "1234567890",
     ...overrides,
   };

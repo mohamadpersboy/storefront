@@ -153,9 +153,16 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
     }
   }
 
+  // آدرس‌های ثبت‌شده پیش از الزامی شدن پلاک؛ سرور هم آن‌ها را رد می‌کند.
+  const missingPlaque = Boolean(initialAddress && !initialAddress.plaque.trim());
+
   async function handleCheckout() {
     if (!initialAddress) {
       setCheckoutError("لطفاً یک آدرس تحویل انتخاب کنید");
+      return;
+    }
+    if (missingPlaque) {
+      setCheckoutError("پلاک آدرس تحویل ثبت نشده است؛ لطفاً آدرس را ویرایش کنید");
       return;
     }
     if (hasUnavailableItem) {
@@ -274,6 +281,14 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
                 <p className="mt-1 text-[11px] leading-5 text-[var(--sf-ink)]/50">
                   {initialAddress.province}، {initialAddress.city}، {formatAddressLine(initialAddress)}
                 </p>
+                {missingPlaque && (
+                  <Link
+                    href={`/account/addresses/${initialAddress.id}/edit`}
+                    className="mt-1.5 block text-[11px] font-bold leading-5 text-danger"
+                  >
+                    پلاک این آدرس ثبت نشده است. برای ادامه خرید، آن را وارد کنید.
+                  </Link>
+                )}
               </div>
             </div>
           ) : (
@@ -456,10 +471,10 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
         <button
           type="button"
           onClick={handleCheckout}
-          disabled={checkoutPending || hasUnavailableItem || !initialAddress}
+          disabled={checkoutPending || hasUnavailableItem || !initialAddress || missingPlaque}
           className={cn(
             "flex h-12 w-full items-center justify-between rounded-2xl px-5 text-sm font-bold text-white transition-colors",
-            checkoutPending || hasUnavailableItem || !initialAddress
+            checkoutPending || hasUnavailableItem || !initialAddress || missingPlaque
               ? "cursor-not-allowed bg-gray-300"
               : "bg-[var(--color-primary)] active:bg-[var(--color-primary-hover)]",
           )}
