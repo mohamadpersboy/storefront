@@ -1,63 +1,163 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Menu, X, LogOut, ChevronDown } from "lucide-react";
-import { dashboardNav } from "@/lib/constants/dashboard-nav";
+import {
+  dashboardNavBottom,
+  dashboardNavGroups,
+  dashboardNavTop,
+  findActiveNavGroupId,
+  isNavItemActive,
+  type DashboardNavItem,
+} from "@/lib/constants/dashboard-nav";
 import { cn } from "@/lib/utils/cn";
 import type { Role } from "@/lib/constants/rbac";
 import { ROLE_LABELS as roleLabels } from "@/lib/constants/role-labels";
 
 const DRAWER_TRANSITION_MS = 250;
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
-  const pathname = usePathname();
+function NavLink({
+  item,
+  pathname,
+  nested = false,
+  onNavigate,
+}: {
+  item: DashboardNavItem;
+  pathname: string;
+  nested?: boolean;
+  onNavigate?: () => void;
+}) {
+  const Icon = item.icon;
+  const isActive = isNavItemActive(item.href, pathname);
+  const spacing = nested ? "py-2" : "py-2.5";
+
+  if (!item.enabled) {
+    return (
+      <span
+        className={cn(
+          "flex cursor-not-allowed items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 text-sm text-muted-foreground/70",
+          spacing,
+        )}
+        title="این بخش هنوز آماده نشده است"
+      >
+        <span className="flex items-center gap-3">
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+          {item.label}
+        </span>
+        <span className="rounded-[var(--radius-sm)] bg-surface-subtle px-1.5 py-0.5 text-[10px]">
+          به‌زودی
+        </span>
+      </span>
+    );
+  }
 
   return (
-    <nav className="flex flex-col gap-1 px-3">
-      {dashboardNav.map((item) => {
-        const isActive =
-          item.href === "/dashboard"
-            ? pathname === item.href
-            : pathname.startsWith(item.href);
-        const Icon = item.icon;
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={isActive ? "page" : undefined}
+      className={cn(
+        "flex items-center gap-3 rounded-[var(--radius-md)] px-3 text-sm font-medium transition-colors",
+        spacing,
+        isActive
+          ? "bg-primary-soft text-primary"
+          : "text-foreground/80 hover:bg-surface-subtle hover:text-foreground",
+      )}
+    >
+      <Icon className="size-[18px]" strokeWidth={1.75} />
+      {item.label}
+    </Link>
+  );
+}
 
-        if (!item.enabled) {
+/**
+ * منوی گروه‌بندی‌شده: هر بار یک گروه باز است و با رفتن به هر صفحه،
+ * گروه همان صفحه باز می‌شود. وسط منو اسکرول دارد؛ «کاربران» و
+ * «تنظیمات» پایین و همیشه در دیدند. والد باید `flex flex-col` با
+ * ارتفاع محدود باشد.
+ */
+function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const pathname = usePathname();
+  const baseId = useId();
+  const activeGroupId = findActiveNavGroupId(pathname);
+  const [openGroupId, setOpenGroupId] = useState(activeGroupId);
+  const [lastPathname, setLastPathname] = useState(pathname);
+
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    if (activeGroupId) setOpenGroupId(activeGroupId);
+  }
+
+  return (
+    <nav aria-label="منوی پنل" className="flex min-h-0 flex-1 flex-col">
+      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain px-3 pb-3">
+        {dashboardNavTop.map((item) => (
+          <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+        ))}
+
+        {dashboardNavGroups.map((group) => {
+          const isOpen = openGroupId === group.id;
+          const containsCurrentPage = activeGroupId === group.id;
+          const panelId = `${baseId}-${group.id}`;
+          const Icon = group.icon;
+
           return (
-            <span
-              key={item.href}
-              className="flex cursor-not-allowed items-center justify-between gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm text-muted-foreground/70"
-              title="این بخش هنوز آماده نشده است"
-            >
-              <span className="flex items-center gap-3">
+            <div key={group.id} className="shrink-0">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpenGroupId(isOpen ? null : group.id)}
+                className={cn(
+                  "flex w-full items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm font-medium transition-colors hover:bg-surface-subtle",
+                  containsCurrentPage ? "text-primary" : "text-foreground/80 hover:text-foreground",
+                )}
+              >
                 <Icon className="size-[18px]" strokeWidth={1.75} />
-                {item.label}
-              </span>
-              <span className="rounded-[var(--radius-sm)] bg-surface-subtle px-1.5 py-0.5 text-[10px]">
-                به‌زودی
-              </span>
-            </span>
-          );
-        }
+                {group.label}
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    "mr-auto size-4 text-muted transition-transform duration-200 motion-reduce:transition-none",
+                    isOpen && "rotate-180",
+                  )}
+                />
+              </button>
 
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              "flex items-center gap-3 rounded-[var(--radius-md)] px-3 py-2.5 text-sm font-medium transition-colors",
-              isActive
-                ? "bg-primary-soft text-primary"
-                : "text-foreground/80 hover:bg-surface-subtle hover:text-foreground",
-            )}
-          >
-            <Icon className="size-[18px]" strokeWidth={1.75} />
-            {item.label}
-          </Link>
-        );
-      })}
+              <div
+                id={panelId}
+                inert={!isOpen}
+                className={cn(
+                  "grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none",
+                  isOpen ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+                )}
+              >
+                <div className="overflow-hidden">
+                  <div className="mr-5 mt-1 flex flex-col gap-0.5 border-r border-border pr-2">
+                    {group.items.map((item) => (
+                      <NavLink
+                        key={item.href}
+                        item={item}
+                        pathname={pathname}
+                        nested
+                        onNavigate={onNavigate}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex shrink-0 flex-col gap-1 border-t border-border px-3 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+        {dashboardNavBottom.map((item) => (
+          <NavLink key={item.href} item={item} pathname={pathname} onNavigate={onNavigate} />
+        ))}
+      </div>
     </nav>
   );
 }
@@ -161,7 +261,7 @@ export function DashboardShell({
   return (
     <div className="min-h-screen bg-surface-subtle">
       {/* Desktop sidebar */}
-      <aside className="fixed inset-y-0 right-0 hidden w-64 border-l border-border bg-surface lg:block">
+      <aside className="fixed inset-y-0 right-0 hidden w-64 flex-col border-l border-border bg-surface lg:flex">
         <BrandMark />
         <NavList />
       </aside>
@@ -179,7 +279,7 @@ export function DashboardShell({
           />
           <aside
             className={cn(
-              "absolute inset-y-0 right-0 w-72 bg-surface shadow-lg transition-transform duration-[250ms] ease-out",
+              "absolute inset-y-0 right-0 flex w-72 flex-col bg-surface shadow-lg transition-transform duration-[250ms] ease-out",
               mobileOpen ? "translate-x-0" : "translate-x-full",
             )}
           >
