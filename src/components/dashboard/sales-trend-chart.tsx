@@ -9,7 +9,14 @@ import {
   Tooltip,
   CartesianGrid,
 } from "recharts";
-import { formatToman } from "@/lib/utils/format";
+import { formatNumber, formatToman } from "@/lib/utils/format";
+
+/** برچسب کوتاه محور؛ فروش کمتر از یک میلیون نباید «۰» دیده شود. */
+function formatAxisAmount(value: number): string {
+  if (value >= 1_000_000) return `${formatNumber(value / 1_000_000)} م`;
+  if (value >= 1_000) return `${formatNumber(value / 1_000)} هزار`;
+  return formatNumber(value);
+}
 
 export function SalesTrendChart({
   data,
@@ -37,8 +44,9 @@ export function SalesTrendChart({
             tickLine={false}
             axisLine={false}
             tick={{ fontSize: 12, fill: "#71717a" }}
-            tickFormatter={(v: number) => `${Math.round(v / 1_000_000)}م`}
-            width={36}
+            tickFormatter={formatAxisAmount}
+            allowDecimals={false}
+            width={64}
           />
           <Tooltip
             formatter={(value) => [formatToman(Number(value)), "فروش"]}

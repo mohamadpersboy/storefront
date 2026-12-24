@@ -30,6 +30,13 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
+**رفع ایراد سایت، دور ۱ (2026-12-24). گزارش و فهرست ایرادها: مخزن `Carpet-reports`، پوشه `Site-Fixes`.**
+
+- **FIX-001:** نمودار ساختگی قیمت از صفحه محصول حذف شد.
+- **FIX-002:** صفحه اول پنل فقط از دیتابیس می‌خواند. **تعریف فروش (تصمیم مالک):** جمع `amount + walletAmount` پرداخت‌های `paid`؛ شارژ کیف پول و پول برگشت‌خورده فروش نیست. روز و ماه به وقت تهران و شمسی است. مبلغ کالای پرفروش، سهم آن از پول رسیده بدون هزینه ارسال است. **محدودیت:** پولی که مدیر دستی به کیف پول برمی‌گرداند (پرداخت دستی یا مرجوعی) به Payment وصل نیست و از فروش کم نمی‌شود. تست: `dashboard-overview.itest.ts`.
+
+---
+
 **دامنه منتقل شد: سایت اصلی روی `https://saghatchi.ir` است (2026-12-24، خروجی VPS از مالک).**
 
 - `DOMAIN=saghatchi.ir`، `EXTRA_NAMES=www.saghatchi.ir staging.saghatchi.ir`، `HSTS_MAX_AGE=300`، `NEXT_PUBLIC_APP_URL=https://saghatchi.ir` (فایل و Container). گواهی هر سه نام تا 2027-03-24. صفحه اصلی، `/login` و `/api/ready` = `200`؛ `www` و `staging` = `301` به آدرس اصلی. `final-check.sh saghatchi.ir`: صفر خطا. نسخه نصب‌شده: `7738de3` (بدون هشدار nginx، بررسی نهایی صفر خطا). پرداخت: `sandbox`.
@@ -2148,7 +2155,7 @@ ESLint ✅، Vitest (۴۸۹) ✅، Build ✅.
 - ✅ Authentication واقعی: OTP با sms.ir (متد Pattern/Verify)، Session
   با jose، اولین کاربر = Super Admin (Atomic)، RBAC کامل
 - ✅ Dashboard: Layout (Sidebar/Topbar/Drawer با انیمیشن)، صفحه
-  Overview با KPI/نمودار/جدول (بخشی Mock، «تعداد مشتریان» واقعی)
+  Overview با KPI/نمودار/جدول (همه واقعی از `src/lib/dashboard/overview.ts`)
 - ✅ Users Management: لیست با Pagination/جستجو/فیلتر واقعی، جزئیات
   کاربر، تغییر نقش و فعال/غیرفعال‌سازی با Authorization و محافظت‌های
   امنیتی کامل
@@ -3838,7 +3845,7 @@ src/
                 amazing-offers.ts, customers.ts, payments.ts, coupons.ts,
                 discount-settings.ts, social-links.ts, cart.ts, wallet.ts,
                 about-us.ts, contact-us.ts, faqs.ts
-    mock/       dashboard.ts (فقط همین باقی مانده Mock)
+    dashboard/  overview.ts (عددهای صفحه اول پنل), tehran-period.ts (روز و ماه شمسی به وقت تهران)
   models/       SocialLinks.ts, Province.ts, City.ts, Cart.ts, Wallet.ts,
                 WalletTransaction.ts, WalletTopup.ts, WithdrawalRequest.ts,
                 User.ts, Otp.ts, SystemFlag.ts, Category.ts, Product.ts,

@@ -1,6 +1,6 @@
-import { mockRecentOrders } from "@/lib/mock/dashboard";
+import type { RecentOrderRow } from "@/lib/dashboard/overview";
 import { formatToman, toPersianDigits } from "@/lib/utils/format";
-import { OrderStatusBadge } from "@/components/dashboard/order-status-badge";
+import { OrderStatusBadge } from "@/components/orders/order-status-badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ShoppingCart } from "lucide-react";
 import {
@@ -12,11 +12,7 @@ import {
   TableCell,
 } from "@/components/ui/table";
 
-export function RecentOrdersTable({
-  orders = mockRecentOrders,
-}: {
-  orders?: typeof mockRecentOrders;
-}) {
+export function RecentOrdersTable({ orders }: { orders: RecentOrderRow[] }) {
   if (orders.length === 0) {
     return (
       <EmptyState
@@ -39,9 +35,9 @@ export function RecentOrdersTable({
       </TableHeaderRow>
       <TableBody>
         {orders.map((order) => (
-          <TableRow key={order.id}>
+          <TableRow key={order.id} href={`/dashboard/orders/${order.id}`}>
             <TableCell mobileVariant="title" className="font-medium text-foreground">
-              #{toPersianDigits(order.id)}
+              #{toPersianDigits(order.orderNumber)}
             </TableCell>
             <TableCell label="مشتری" className="text-foreground/80">{order.customerName}</TableCell>
             <TableCell label="اقلام" className="tabular-nums text-foreground/80">

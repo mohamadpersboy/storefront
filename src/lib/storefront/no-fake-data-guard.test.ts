@@ -31,6 +31,10 @@ describe("storefront fake data guard (FIX-001)", () => {
     expect(offenders).toEqual([]);
   });
 
+  it("keeps dashboard mock data deleted (FIX-002)", () => {
+    expect(existsSync("src/lib/mock")).toBe(false);
+  });
+
   it("keeps the removed fake price chart files deleted", () => {
     expect(existsSync("src/lib/storefront/get-price-history.ts")).toBe(false);
     expect(existsSync("src/components/storefront/product-price-chart-button.tsx")).toBe(false);

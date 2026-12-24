@@ -1,11 +1,19 @@
-import { mockTopProducts } from "@/lib/mock/dashboard";
+import { Package } from "lucide-react";
+import { EmptyState } from "@/components/ui/empty-state";
+import type { TopProductRow } from "@/lib/dashboard/overview";
 import { formatToman, toPersianDigits } from "@/lib/utils/format";
 
-export function TopProductsList({
-  products = mockTopProducts,
-}: {
-  products?: typeof mockTopProducts;
-}) {
+export function TopProductsList({ products }: { products: TopProductRow[] }) {
+  if (products.length === 0) {
+    return (
+      <EmptyState
+        icon={Package}
+        title="این ماه فروشی ثبت نشده"
+        description="بعد از اولین پرداخت موفق، محصولات پرفروش اینجا می‌آیند."
+      />
+    );
+  }
+
   return (
     <ul className="flex flex-col divide-y divide-border">
       {products.map((product, index) => (
@@ -18,7 +26,7 @@ export function TopProductsList({
               {product.title}
             </p>
             <p className="mt-0.5 text-xs text-muted">
-              {toPersianDigits(product.sold)} فروش
+              {toPersianDigits(product.sold)} عدد
             </p>
           </div>
           <span className="shrink-0 text-sm font-medium tabular-nums text-foreground/80">

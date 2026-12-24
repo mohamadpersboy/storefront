@@ -1,22 +1,23 @@
+import { orderStatusLabels } from "@/components/orders/order-status-badge";
+import type { OrderStatus } from "@/lib/constants/order-status";
 import { toPersianDigits } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
 
-const toneBarClasses = {
-  neutral: "bg-zinc-400",
-  primary: "bg-primary",
-  success: "bg-green-500",
-  warning: "bg-amber-500",
-  danger: "bg-red-500",
+const barClasses: Record<OrderStatus, string> = {
+  pending: "bg-amber-500",
+  confirmed: "bg-primary",
+  processing: "bg-primary",
+  ready_to_ship: "bg-primary",
+  shipped: "bg-zinc-400",
+  delivered: "bg-green-500",
+  cancelled: "bg-red-500",
+  returned: "bg-red-500",
 };
 
 export function OrderStatusBreakdown({
   data,
 }: {
-  data: Array<{
-    status: string;
-    value: number;
-    tone: keyof typeof toneBarClasses;
-  }>;
+  data: Array<{ status: OrderStatus; value: number }>;
 }) {
   const total = data.reduce((sum, item) => sum + item.value, 0);
 
@@ -27,7 +28,7 @@ export function OrderStatusBreakdown({
         return (
           <div key={item.status}>
             <div className="mb-1.5 flex items-center justify-between text-xs">
-              <span className="text-foreground/80">{item.status}</span>
+              <span className="text-foreground/80">{orderStatusLabels[item.status]}</span>
               <span className="tabular-nums text-muted">
                 {toPersianDigits(item.value)}
               </span>
@@ -36,7 +37,7 @@ export function OrderStatusBreakdown({
               <div
                 className={cn(
                   "h-full rounded-full",
-                  toneBarClasses[item.tone],
+                  barClasses[item.status],
                 )}
                 style={{ width: `${percent}%` }}
               />
