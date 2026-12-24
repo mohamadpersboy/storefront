@@ -33,3 +33,15 @@ Fix offered by npm for all rows: patch/minor updates inside existing ranges (`np
 - Lockfile is pinned (`npm ci`). GitHub Dependabot security updates are enabled; review Dependabot PRs for these packages weekly.
 - TODO: retry `npm update` / `npm audit fix` on a normal workstation or newer npm; then plan major upgrades (`vitest`, `eslint`, `typescript-eslint`, `typescript`).
 - Re-review: before Phase 12 (final security scan) and at Cutover.
+
+## بازبینی 2026-12-24 (فاز ۱۲)
+
+`npm audit --omit=dev`: ۰ Critical، ۹ High، ۱ Moderate. `es-toolkit` (1.54.0) و `terser` (5.51.4) به‌روز شدند. بقیه نسخه اصلاحی سازگار ندارند:
+
+| بسته | مسیر | چرا فعلاً پذیرفته شده |
+|---|---|---|
+| `html-webpack-plugin`، `pretty-error`، `renderkid`، `css-select`، `css-what`، `domutils` 2.x، `htmlparser2` 6 | وابستگی اعلام‌شده `@neshan-maps-platform/leaflet` | ابزار Build همان بسته است؛ کد نقشه آن را import نمی‌کند |
+| `unzipper` (Zip Slip) | `exceljs` | فقط `stream/xlsx/workbook-reader.js` آن را استفاده می‌کند؛ ما `workbook.xlsx.load` را صدا می‌زنیم و فایل روی دیسک باز نمی‌شود |
+| `domutils` 4.0.2 | `sanitize-html` ← `htmlparser2` 12 | `sanitize-html` مستقیم import نمی‌کند؛ ورودی فقط HTML اعلان ادمین است |
+
+ابزارهای توسعه: ۲ Critical (از جمله `cross-spawn`)؛ در Image نیستند. `npm audit fix` هنوز با `edgesOut` شکست می‌خورد. Trivy در CI هر HIGH/CRITICAL دارای اصلاح را در Image نهایی رد می‌کند.

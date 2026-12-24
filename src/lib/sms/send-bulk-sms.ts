@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { SMS_TIMEOUT_MS } from "@/lib/sms/timeout";
 
 const SMS_IR_BULK_URL = "https://api.sms.ir/v1/send/bulk";
 
@@ -22,6 +23,7 @@ export async function sendBulkSms(phoneNumber: string, messageText: string): Pro
       mobiles: [phoneNumber],
       sendDateTime: null,
     }),
+    signal: AbortSignal.timeout(SMS_TIMEOUT_MS),
   });
 
   if (!response.ok) {

@@ -1,4 +1,5 @@
 import { env } from "@/config/env";
+import { SMS_TIMEOUT_MS } from "@/lib/sms/timeout";
 
 const SMS_IR_VERIFY_URL = "https://api.sms.ir/v1/send/verify";
 
@@ -28,6 +29,7 @@ export async function sendOtpSms(
       templateId: Number(env.SMS_IR_OTP_TEMPLATE_ID),
       parameters: [{ name: "Code", value: code }],
     }),
+    signal: AbortSignal.timeout(SMS_TIMEOUT_MS),
   });
 
   if (!response.ok) {
