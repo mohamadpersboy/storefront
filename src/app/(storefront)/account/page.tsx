@@ -12,7 +12,7 @@ import { getCurrentUser } from "@/lib/auth/current-user";
 import { connectToDatabase } from "@/lib/db/connect";
 import { Order } from "@/models/Order";
 import { Wallet } from "@/models/Wallet";
-import { CouponRedemption } from "@/models/CouponRedemption";
+import { countUsableCoupons } from "@/lib/storefront/get-user-coupons";
 import { WithdrawalRequest } from "@/models/WithdrawalRequest";
 import { Address } from "@/models/Address";
 import { CustomerBankAccount } from "@/models/CustomerBankAccount";
@@ -52,11 +52,8 @@ import { AccountLogoutButton } from "@/components/storefront/account-logout-butt
  * معنا ندارد یا صفر است (مثلاً درخواست برداشت در انتظار)، Badge اصلاً
  * پاس داده نمی‌شود.
  *
- * `/orders` و `/account/coupons` هر دو حالا صفحه واقعی دارند —
- * `/account/coupons` طبق همان عنوان/زیرعنوان/Badge که همین‌جا از
- * قبل ثبت شده بود («کدهای تخفیف من» / «کدهای تخفیف استفاده‌شده» /
- * `usedCouponsCount`)، تاریخچه کدهای *استفاده‌شده* است، نه فهرست
- * کدهای قابل‌استفاده — نگاه کنید `get-user-coupon-history.ts`.
+ * `/account/coupons` همه کدهای تخفیف قابل نمایش مشتری را نشان می‌دهد
+ * (`get-user-coupons.ts`)؛ Badge آن تعداد کدهای قابل استفاده است.
  * `/account/addresses`، `/account/bank-info`، و `/account/wallet`
  * (با شارژ/درخواست تسویه) هم ساخته شده‌اند — دیگر لینک بدون مقصدی
  * در این صفحه باقی نمانده.
@@ -73,7 +70,7 @@ export default async function AccountPage() {
   const [
     ordersCount,
     wallet,
-    usedCouponsCount,
+    usableCouponsCount,
     pendingWithdrawalsCount,
     addressesCount,
     bankAccount,
@@ -81,7 +78,7 @@ export default async function AccountPage() {
   ] = await Promise.all([
     Order.countDocuments({ customer: user._id }),
     Wallet.findOne({ user: user._id }).lean(),
-    CouponRedemption.countDocuments({ user: user._id }),
+    countUsableCoupons(String(user._id)),
     WithdrawalRequest.countDocuments({ user: user._id, status: "pending" }),
     Address.countDocuments({ user: user._id }),
     CustomerBankAccount.findOne({ user: user._id }).lean(),
@@ -152,8 +149,8 @@ export default async function AccountPage() {
               icon={Ticket}
               iconClassName="bg-amber-50 text-amber-600"
               title="کدهای تخفیف من"
-              subtitle="کدهای تخفیف استفاده‌شده"
-              badge={usedCouponsCount}
+              subtitle="کدهای فعال و استفاده‌شده"
+              badge={usableCouponsCount}
             />
             <AccountNavRow
               href="/account/addresses"

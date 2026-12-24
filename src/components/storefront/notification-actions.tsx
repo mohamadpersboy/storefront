@@ -133,7 +133,15 @@ async function copyText(text: string): Promise<boolean> {
  * Wrapper گرادینتی و لایهٔ سفید داخلی ساخته شده (Border مستقیم
  * گرادینت نمی‌گیرد، ولی `border-radius` را درست دنبال می‌کند).
  */
-export function CopyCodeButton({ code, disabled }: { code: string; disabled?: boolean }) {
+export function CopyCodeButton({
+  code,
+  disabled,
+  disabledLabel = "کد منقضی شده است",
+}: {
+  code: string;
+  disabled?: boolean;
+  disabledLabel?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -169,7 +177,7 @@ export function CopyCodeButton({ code, disabled }: { code: string; disabled?: bo
       className="flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-xl border-2 border-transparent px-4 text-sm font-bold disabled:cursor-not-allowed active:opacity-80"
     >
       {disabled ? (
-        <span className="text-gray-400">کد منقضی شده است</span>
+        <span className="text-gray-400">{disabledLabel}</span>
       ) : copied ? (
         <>
           <Check className="size-4 text-emerald-500" strokeWidth={2.25} aria-hidden="true" />

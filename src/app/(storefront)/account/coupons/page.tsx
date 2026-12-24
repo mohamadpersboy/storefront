@@ -3,11 +3,11 @@ import Link from "next/link";
 import { Ticket, ChevronRight, ChevronLeft } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { connectToDatabase } from "@/lib/db/connect";
-import { getUserCouponHistory } from "@/lib/storefront/get-user-coupon-history";
+import { getUserCoupons } from "@/lib/storefront/get-user-coupons";
 import { parsePageParam } from "@/lib/utils/pagination";
 import { toPersianDigits } from "@/lib/utils/format";
 import { PageHeader } from "@/components/storefront/page-header";
-import { CouponHistoryRow } from "@/components/storefront/coupon-history-row";
+import { CouponCard } from "@/components/storefront/coupon-card";
 import { EmptyState } from "@/components/storefront/empty-state";
 
 type CouponsPageProps = {
@@ -15,11 +15,9 @@ type CouponsPageProps = {
 };
 
 /**
- * صفحه «کدهای تخفیف من» — طبق عنوان/زیرعنوانی که از قبل در
- * `/account` ثبت شده بود («کدهای تخفیف استفاده‌شده»)، این یک لیست
- * کدهای *قابل‌استفاده* برای گرفتن نیست؛ تاریخچه کدهایی است که کاربر
- * واقعاً روی یک سفارش استفاده کرده. جزئیات تصمیم داده در
- * `get-user-coupon-history.ts`.
+ * صفحه «کدهای تخفیف من»: کدهای اختصاصی مشتری، کدهای عمومی اعلام‌شده و
+ * کدهای استفاده‌شده. قانون دیده شدن در `get-user-coupons.ts` است.
+ * اعلان کد تخفیف هم به همین صفحه می‌رسد.
  */
 export default async function CouponsPage({ searchParams }: CouponsPageProps) {
   const user = await getCurrentUser();
@@ -31,7 +29,8 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
   const page = parsePageParam(rawPage);
 
   await connectToDatabase();
-  const { items, page: currentPage, totalPages } = await getUserCouponHistory(String(user._id), page);
+  const now = new Date();
+  const { items, page: currentPage, totalPages } = await getUserCoupons(String(user._id), page, { now });
 
   return (
     <div>
@@ -41,14 +40,15 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
         {items.length === 0 ? (
           <EmptyState
             icon={Ticket}
-            title="هنوز از هیچ کد تخفیفی استفاده نکرده‌اید"
+            title="هنوز کد تخفیفی ندارید"
+            description="هر کد تازه‌ای که برای شما فعال شود، همین‌جا دیده می‌شود."
             actionLabel="مشاهده محصولات"
             actionHref="/"
           />
         ) : (
-          <div className="divide-y divide-black/5 overflow-hidden rounded-[var(--radius-lg)] border border-black/5 bg-white">
-            {items.map((entry) => (
-              <CouponHistoryRow key={entry.id} entry={entry} />
+          <div className="space-y-4">
+            {items.map((coupon) => (
+              <CouponCard key={coupon.id} coupon={coupon} now={now.getTime()} />
             ))}
           </div>
         )}
@@ -57,6 +57,7 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
           <div className="flex items-center justify-center gap-4 pt-2">
             <Link
               href={`/account/coupons?page=${currentPage + 1}`}
+              aria-label="صفحه بعد"
               aria-disabled={currentPage >= totalPages}
               className={`flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-500 ${
                 currentPage >= totalPages ? "pointer-events-none opacity-40" : "active:bg-gray-200"
@@ -72,6 +73,7 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
 
             <Link
               href={`/account/coupons?page=${currentPage - 1}`}
+              aria-label="صفحه قبل"
               aria-disabled={currentPage <= 1}
               className={`flex h-10 w-10 items-center justify-center rounded-full bg-gray-100 text-gray-500 ${
                 currentPage <= 1 ? "pointer-events-none opacity-40" : "active:bg-gray-200"

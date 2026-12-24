@@ -1,6 +1,6 @@
 /**
- * Skeleton صفحه «کدهای تخفیف من» — چند ردیف هم‌ساختار با
- * `CouponHistoryRow` (بند «Skeleton System» بخش ۶ CLAUDE.md).
+ * Skeleton صفحه «کدهای تخفیف من» — چند کارت هم‌ساختار با
+ * `CouponCard` (بند «Skeleton System» بخش ۶ CLAUDE.md).
  */
 export default function CouponsLoading() {
   return (
@@ -13,15 +13,15 @@ export default function CouponsLoading() {
       </div>
 
       <div className="px-4 py-4 tab:px-6">
-        <div className="divide-y divide-black/5 overflow-hidden rounded-[var(--radius-lg)] border border-black/5 bg-white">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div key={index} className="flex items-center gap-3 px-4 py-3.5">
-              <div className="size-10 shrink-0 animate-pulse rounded-[var(--radius-md)] bg-gray-200" />
-              <div className="flex-1 space-y-2">
-                <div className="h-3 w-24 animate-pulse rounded bg-gray-200" />
-                <div className="h-3 w-32 animate-pulse rounded bg-gray-200" />
+        <div className="space-y-4">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div key={index} className="overflow-hidden rounded-2xl bg-white">
+              <div className="h-[72px] animate-pulse bg-gray-200" />
+              <div className="space-y-4 p-5">
+                <div className="mx-auto h-5 w-32 animate-pulse rounded bg-gray-200" />
+                <div className="h-20 animate-pulse rounded bg-gray-100" />
+                <div className="h-[42px] animate-pulse rounded-xl bg-gray-100" />
               </div>
-              <div className="h-3 w-16 shrink-0 animate-pulse rounded bg-gray-200" />
             </div>
           ))}
         </div>
