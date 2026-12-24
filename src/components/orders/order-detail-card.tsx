@@ -76,6 +76,7 @@ export interface OrderDetailData {
   prepaymentPercent: number;
   prepaymentAmount: number;
   remainingAmount: number;
+  canReceive: boolean;
   paidAmount: number;
   status: OrderStatus;
   statusHistory: OrderStatusHistoryItem[];
@@ -343,12 +344,18 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
               <span>مبلغ کل</span>
               <span className="tabular-nums">{formatToman(order.totalAmount)}</span>
             </div>
+            {order.paymentMethod === "split" ? (
+              <div className="flex justify-between text-foreground/80">
+                <span>پیش‌پرداخت آنلاین</span>
+                <span className="tabular-nums">{formatToman(order.prepaymentAmount)}</span>
+              </div>
+            ) : null}
             <div className="mt-1.5 flex justify-between border-t border-border pt-1.5 text-primary">
-              <span>پیش‌پرداخت آنلاین</span>
-              <span className="tabular-nums">{formatToman(order.prepaymentAmount)}</span>
+              <span>پرداخت‌شده</span>
+              <span className="tabular-nums">{formatToman(order.paidAmount)}</span>
             </div>
             <div className="flex justify-between text-muted">
-              <span>باقی‌مانده (در محل)</span>
+              <span>باقی‌مانده</span>
               <span className="tabular-nums">{formatToman(order.remainingAmount)}</span>
             </div>
           </CardContent>
@@ -368,6 +375,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
         totalAmount={order.totalAmount}
         paidAmount={order.paidAmount}
         remainingAmount={order.remainingAmount}
+        canReceive={order.canReceive}
       />
 
       <Card>

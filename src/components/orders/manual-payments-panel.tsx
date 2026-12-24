@@ -83,11 +83,13 @@ export function ManualPaymentsPanel({
   totalAmount,
   paidAmount,
   remainingAmount,
+  canReceive,
 }: {
   orderId: string;
   totalAmount: number;
   paidAmount: number;
   remainingAmount: number;
+  canReceive: boolean;
 }) {
   const router = useRouter();
   const [payments, setPayments] = useState<ManualPaymentItem[]>([]);
@@ -123,17 +125,19 @@ export function ManualPaymentsPanel({
         title="اطلاعات پرداخت"
         description="ثبت دستی وجوه دریافت‌شده برای این سفارش (نقدی/کارتخوان/کارت‌به‌کارت/چک)"
         action={
-          <Button size="sm" onClick={() => setFormOpen(true)} className="shrink-0">
-            <Plus className="size-4" />
-            <span className="hidden sm:inline">ثبت دریافت وجه</span>
-            <span className="sm:hidden">دریافت</span>
-          </Button>
+          canReceive ? (
+            <Button size="sm" onClick={() => setFormOpen(true)} className="shrink-0">
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">ثبت دریافت وجه</span>
+              <span className="sm:hidden">دریافت</span>
+            </Button>
+          ) : null
         }
       />
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5 text-sm">
           <Row label="مبلغ کل سفارش" value={formatToman(totalAmount)} />
-          {(["cash", "pos", "card_transfer", "check"] as const).map((method) =>
+          {(["zarinpal", "sepehr", "cash", "pos", "card_transfer", "check"] as const).map((method) =>
             totalsByMethod[method] ? (
               <Row key={method} label={methodLabels[method]} value={formatToman(totalsByMethod[method])} />
             ) : null,

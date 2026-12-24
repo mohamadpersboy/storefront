@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { OrderDetailCard } from "@/components/orders/order-detail-card";
 import { connectToDatabase } from "@/lib/db/connect";
+import { computeOrderBalance } from "@/lib/payments/order-balance";
 import { Order } from "@/models/Order";
 import { Payment } from "@/models/Payment";
 
@@ -32,6 +33,7 @@ export default async function OrderDetailPage({
     .sort({ createdAt: -1 })
     .select("amount walletAmount status refId createdAt paidAt")
     .lean();
+  const balance = computeOrderBalance(order, payments);
 
   return (
     <div className="flex flex-col gap-4">
@@ -73,8 +75,9 @@ export default async function OrderDetailPage({
           paymentMethod: order.paymentMethod,
           prepaymentPercent: order.prepaymentPercent,
           prepaymentAmount: order.prepaymentAmount,
-          remainingAmount: order.remainingAmount,
-          paidAmount: order.paidAmount ?? 0,
+          remainingAmount: balance.remainingAmount,
+          paidAmount: balance.paidAmount,
+          canReceive: balance.canReceive,
           status: order.status,
           statusHistory: order.statusHistory.map((entry) => ({
             status: entry.status,

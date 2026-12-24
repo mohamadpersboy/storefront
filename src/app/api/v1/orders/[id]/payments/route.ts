@@ -13,6 +13,7 @@ import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { recordOrderPaymentSchema } from "@/lib/validations/order-payments";
 import { canAssignCheckToOrder, checkStatusLabel } from "@/lib/constants/check-status";
+import { computeOrderBalance, receiveRejectionReason } from "@/lib/payments/order-balance";
 import { recalculateOrderPaymentTotals } from "@/lib/payments/recalculate-order-payments";
 import { logActivity } from "@/lib/audit/log-activity";
 
@@ -118,6 +119,22 @@ export async function POST(
   }
 
   const data = parsed.data;
+
+  // پیش از هر نوشتن (از جمله ساخت چک جدید) بررسی می‌شود تا درخواست
+  // ردشده هیچ اثری نگذارد (FIX-006).
+  const paidPayments = await Payment.find({ order: order._id, status: "paid" })
+    .select("amount walletAmount status")
+    .lean();
+  const balance = computeOrderBalance(order, paidPayments);
+  const rejectAmount = (value: number) => {
+    const reason = receiveRejectionReason(balance, value);
+    return reason ? apiError(reason, { status: 409 }) : null;
+  };
+  const requestedAmount =
+    data.method === "check" ? (data.checkId ? 0 : (data.newCheck?.amount ?? 0)) : data.amount;
+  const rejected = rejectAmount(requestedAmount);
+  if (rejected) return rejected;
+
   let amount: number;
   let checkId: Types.ObjectId | null = null;
   let posTerminalId: Types.ObjectId | null = null;
@@ -173,6 +190,8 @@ export async function POST(
           status: 409,
         });
       }
+      const checkRejected = rejectAmount(check.amount);
+      if (checkRejected) return checkRejected;
     } else if (data.newCheck) {
       const bank = await Bank.findById(data.newCheck.bankId);
       if (!bank || !bank.isActive) {
