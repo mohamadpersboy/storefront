@@ -94,7 +94,7 @@ async function submit(body: Record<string, unknown> = {}) {
       method: "POST",
       body: JSON.stringify({
         shippingAddress: address,
-        paymentMethod: "cash",
+        paymentMethod: "online",
         expectedTotal: seen.grandTotal,
         expectedShippingMethod: seen.shipping?.method,
         ...body,
@@ -104,11 +104,17 @@ async function submit(body: Record<string, unknown> = {}) {
   return { status: response.status, body: await response.json() };
 }
 
+/** درگاه ساختگی: هر درخواست یک Authority تازه می‌گیرد و هیچ تماس واقعی نیست. */
+let authoritySeq = 0;
 beforeAll(async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({ data: { code: 100, authority: `A${Date.now()}${(authoritySeq += 1)}` } }),
+  );
   await connectToDatabase();
 });
 
 afterAll(async () => {
+  vi.restoreAllMocks();
   if (mongoose.connection.readyState === 1) {
     await Order.deleteMany({ customer: { $in: userIds } });
     await Payment.deleteMany({ initiatedBy: { $in: userIds } });
@@ -310,6 +316,20 @@ describe("Mongo واقعی: قانون هزینه ارسال (FIX-004)", () => {
       walletAmount: 1_200_000,
     });
   });
+
+  it.each(["cash", "split"])(
+    "سفارش «%s» از سبد مشتری ثبت نمی‌شود و سبد و موجودی می‌ماند (FIX-007)",
+    async (paymentMethod) => {
+      const product = await makeProduct(1_000_000);
+      await fillCart([{ product, quantity: 1 }]);
+      const { status, body } = await submit({ paymentMethod, prepaymentPercent: 0 });
+      expect(status).toBe(422);
+      expect(body.message).toContain("فقط پرداخت آنلاین");
+      expect(await orderOfCustomer()).toBeNull();
+      expect((await Product.findById(product._id).lean())!.variants[0].stock).toBe(50);
+      expect((await viewCart()).itemCount).toBe(1);
+    },
+  );
 
   it("هزینه‌ای که مرورگر می‌فرستد نادیده گرفته می‌شود", async () => {
     await fillCart([{ product: await makeProduct(1_000_000, "prepaid"), quantity: 1 }]);

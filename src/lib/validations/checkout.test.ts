@@ -27,21 +27,23 @@ describe("checkoutSchema", () => {
     }
   });
 
-  it("accepts useWallet: true and a prepaymentPercent for split payment method", () => {
-    const result = checkoutSchema.safeParse(
-      baseBody({ paymentMethod: "split", prepaymentPercent: 50, useWallet: true }),
+  it("پرداخت آنلاین با کیف پول را می‌پذیرد", () => {
+    expect(checkoutSchema.parse(baseBody({ useWallet: true })).useWallet).toBe(true);
+  });
+
+  it.each(["cash", "split", "crypto", undefined])(
+    "روش پرداخت «%s» را با پیام روشن رد می‌کند",
+    (paymentMethod) => {
+      const result = checkoutSchema.safeParse(baseBody({ paymentMethod }));
+      expect(result.success).toBe(false);
+      expect(result.error?.flatten().fieldErrors.paymentMethod?.[0]).toContain("فقط پرداخت آنلاین");
+    },
+  );
+
+  it("درصد بیعانه مرورگر را دور می‌اندازد", () => {
+    expect(checkoutSchema.parse(baseBody({ prepaymentPercent: 1 }))).not.toHaveProperty(
+      "prepaymentPercent",
     );
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects an invalid paymentMethod", () => {
-    const result = checkoutSchema.safeParse(baseBody({ paymentMethod: "crypto" }));
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a prepaymentPercent above 100", () => {
-    const result = checkoutSchema.safeParse(baseBody({ prepaymentPercent: 150 }));
-    expect(result.success).toBe(false);
   });
 
   it("هزینه ارسال مرورگر را دور می‌اندازد", () => {

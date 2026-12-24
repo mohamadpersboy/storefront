@@ -24,9 +24,10 @@ export async function POST(request: Request) {
   const json = await request.json().catch(() => null);
   const parsed = checkoutSchema.safeParse(json);
   if (!parsed.success) {
-    return apiError("اطلاعات ارسالی معتبر نیست", {
+    const errors = parsed.error.flatten().fieldErrors;
+    return apiError(errors.paymentMethod?.[0] ?? "اطلاعات ارسالی معتبر نیست", {
       status: 422,
-      errors: parsed.error.flatten().fieldErrors,
+      errors,
     });
   }
 
@@ -68,7 +69,6 @@ export async function POST(request: Request) {
       shippingAddress: parsed.data.shippingAddress,
       expected: { totalAmount: expectedTotal, shippingMethod: expectedShippingMethod },
       paymentMethod: parsed.data.paymentMethod,
-      prepaymentPercent: parsed.data.prepaymentPercent,
       couponCode: discount?.code,
       notes: parsed.data.notes,
       applyLiveOffers: true,
@@ -89,16 +89,6 @@ export async function POST(request: Request) {
   cart.cartTotal = 0;
   cart.appliedCoupon = null;
   await cart.save();
-
-  if (order.paymentMethod === "cash") {
-    return apiSuccess(
-      {
-        order: { id: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount },
-        payment: null,
-      },
-      { status: 201, message: "سفارش با موفقیت ثبت شد" },
-    );
-  }
 
   try {
     const payment = await initiateOrderPayment({

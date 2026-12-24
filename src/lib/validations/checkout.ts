@@ -4,8 +4,11 @@ import { shippingAddressSchema } from "@/lib/validations/orders";
 
 export const checkoutSchema = z.object({
   shippingAddress: shippingAddressSchema,
-  paymentMethod: z.enum(["online", "cash", "split"]),
-  prepaymentPercent: z.number().min(0).max(100).optional(),
+  // مشتری فقط آنلاین می‌پردازد (با یا بدون کیف پول). نقدی و بیعانه فقط در
+  // سفارش دستی پنل و با تصمیم مدیر ممکن است.
+  paymentMethod: z.literal("online", {
+    error: "از سبد خرید فقط پرداخت آنلاین ممکن است. صفحه را تازه کنید و دوباره ثبت کنید.",
+  }),
   // هزینه ارسال عمداً ورودی نیست؛ فقط سرور آن را حساب می‌کند. این دو
   // مقدار چیزی است که مشتری در سبد دیده و فقط با محاسبه سرور مقایسه
   // می‌شود. اختیاری‌اند تا صفحه قدیمیِ باز، پیام روشن بگیرد.
