@@ -6,6 +6,8 @@ import { CouponRedemption } from "@/models/CouponRedemption";
 import { getDiscountSettings } from "@/models/DiscountSettings";
 import { getNextSequence } from "@/models/Counter";
 import { computeFinalPrice, computePrepayment, type PaymentMethod } from "@/lib/utils/pricing";
+import { computeAmazingOfferPrice } from "@/lib/utils/amazing-offer";
+import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import { resolveOrderDiscount } from "@/lib/discounts/engine";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
 import { processReferralEventsAfterOrder } from "@/lib/referrals/process-referral-events";
@@ -51,6 +53,12 @@ export interface CreateOrderParams {
   prepaymentPercent?: number;
   couponCode?: string;
   notes?: string;
+  /**
+   * قیمت شگفت‌انگیز زنده هم مثل سبد حساب شود (کمترین قیمت از بین دو
+   * تخفیف). فقط خرید خود مشتری آن را روشن می‌کند؛ سفارش دستی پنل همان
+   * قیمتی را می‌گیرد که فرم به مدیر نشان داده است.
+   */
+  applyLiveOffers?: boolean;
   /** کاربری که این سفارش را ایجاد می‌کند — ادمین (Dashboard) یا خود مشتری (Checkout) */
   actorId: string;
 }
@@ -75,6 +83,7 @@ export async function createOrder(params: CreateOrderParams) {
     prepaymentPercent,
     couponCode,
     notes,
+    applyLiveOffers = false,
     actorId,
   } = params;
 
@@ -86,6 +95,9 @@ export async function createOrder(params: CreateOrderParams) {
   // Resolve every line item against the real, current product/variant
   // data — never trust a client-submitted price. This is also where
   // the price/attributes snapshot for the order is taken.
+  const liveOffers = applyLiveOffers
+    ? await getLiveOffersByVariant([...new Set(items.map((i) => i.productId))])
+    : null;
   const orderItems = [];
   for (const item of items) {
     const product = await Product.findById(item.productId);
@@ -106,7 +118,14 @@ export async function createOrder(params: CreateOrderParams) {
       );
     }
 
-    const unitPrice = computeFinalPrice(variant.price, variant.discountPercent, variant.discountAmount);
+    const variantPrice = computeFinalPrice(variant.price, variant.discountPercent, variant.discountAmount);
+    const offer = liveOffers?.get(liveOfferKey(product._id, variant._id));
+    const unitPrice = offer
+      ? Math.min(
+          variantPrice,
+          computeAmazingOfferPrice(variant.price, offer.discountType, offer.discountValue),
+        )
+      : variantPrice;
 
     orderItems.push({
       product: product._id,

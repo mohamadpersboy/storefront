@@ -64,6 +64,7 @@ export async function POST(request: Request) {
       prepaymentPercent: parsed.data.prepaymentPercent,
       couponCode: discount?.code,
       notes: parsed.data.notes,
+      applyLiveOffers: true,
       actorId: guard.user.id,
     });
   } catch (error) {

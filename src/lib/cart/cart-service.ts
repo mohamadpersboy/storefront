@@ -3,7 +3,7 @@ import { Cart, type CartDocument } from "@/models/Cart";
 import { Product } from "@/models/Product";
 import { Coupon } from "@/models/Coupon";
 import { CouponRedemption } from "@/models/CouponRedemption";
-import { AmazingOffer } from "@/models/AmazingOffer";
+import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import { recomputeCartItem } from "@/lib/cart/recompute-cart-item";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
 import { computeCouponDiscount } from "@/lib/discounts/engine";
@@ -182,21 +182,7 @@ export async function recalculateCart(
   // Variant وجود داشته باشد، طبق تصمیم کارفرما «بیشترین تخفیف بین
   // شگفت‌انگیز و تخفیف عادی Variant اعمال شود» — نه هر دو با هم. یک
   // Query برای همه محصولات Cart (نه یکی به ازای هر Item).
-  const now = new Date();
-  const amazingOffers = await AmazingOffer.find({
-    productId: { $in: productIds },
-    isActive: true,
-    startAt: { $lte: now },
-    endAt: { $gte: now },
-  })
-    .select("productId variantId discountType discountValue")
-    .lean();
-  const amazingOfferMap = new Map(
-    amazingOffers.map((o) => [
-      `${String(o.productId)}:${String(o.variantId)}`,
-      { discountType: o.discountType, discountValue: o.discountValue },
-    ]),
-  );
+  const amazingOfferMap = await getLiveOffersByVariant(productIds);
 
   let cartTotal = 0;
 
@@ -204,7 +190,7 @@ export async function recalculateCart(
     const product = productMap.get(String(item.product));
     const variant = product?.variants.find((v) => String(v._id) === String(item.variantId));
     const productIsAvailable = product ? product.status === "published" && !product.deletedAt : false;
-    const amazingOffer = amazingOfferMap.get(`${String(item.product)}:${String(item.variantId)}`) ?? null;
+    const amazingOffer = amazingOfferMap.get(liveOfferKey(item.product, item.variantId)) ?? null;
 
     const recomputed = recomputeCartItem(
       item.quantity,
