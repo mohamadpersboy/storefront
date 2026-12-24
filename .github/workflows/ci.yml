@@ -171,6 +171,8 @@ jobs:
         run: sudo bash scripts/ci/media-nginx-test.sh
       - name: Edge scripts tests (IMAGE_TAG, edge.env defaults, read-only preflight)
         run: bash scripts/ci/edge-scripts-test.sh
+      - name: Domain cutover script tests
+        run: bash scripts/ci/cutover-test.sh
       - name: Monitor and renewal logic tests
         run: bash scripts/ci/monitor-test.sh
       - name: Edge compose tests (real nginx and certbot images)

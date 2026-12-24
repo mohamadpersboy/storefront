@@ -76,7 +76,7 @@ t "10 unknown Host on HTTP is closed (444)" bash -c "! $C -o /dev/null http://12
 t "11 HTTP /healthz open for container healthcheck" bash -c "[ \$($C -o /dev/null -w '%{http_code}' http://127.0.0.1:$HP/healthz) = 200 ]"
 t "12 HTTPS proxy reaches the app" bash -c "$C -k $HS https://$DOM:$SP/hello | grep -q '\"count\"'"
 t "13 HTTP/2 negotiated" bash -c "[ \"\$($C -k --http2 $HS -o /dev/null -w '%{http_version}' https://$DOM:$SP/)\" = 2 ]"
-t "14 www host also served" bash -c "[ \$($C -k $HS -o /dev/null -w '%{http_code}' https://www.$DOM:$SP/) = 200 ]"
+t "14 www redirects to the main name and keeps path+query" bash -c "$C -k -D - -o /dev/null $HS 'https://www.$DOM:$SP/a/b?x=1' | tr -d '\r' | grep -qi '^location: https://$DOM/a/b?x=1$'"
 t "15 unknown SNI refused" bash -c "! $C -k --resolve other.example:$SP:127.0.0.1 https://other.example:$SP/"
 HDR="$($C -k -D - -o /dev/null $HS https://$DOM:$SP/ | tr -d '\r')"
 for h in "X-Content-Type-Options: nosniff" "X-Frame-Options: SAMEORIGIN" "Referrer-Policy: strict-origin-when-cross-origin" "Permissions-Policy: camera=()" "Strict-Transport-Security: max-age=300"; do
