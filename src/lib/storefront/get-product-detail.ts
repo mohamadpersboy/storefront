@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { toItemShippingMethod, type ItemShippingMethod } from "@/lib/shipping/quote";
 import { connectToDatabase } from "@/lib/db/connect";
-import { Product } from "@/models/Product";
+import { Product, type IProductVariant } from "@/models/Product";
 // این Import ظاهراً بلااستفاده است، اما ضروری است: `.populate({path:
 // "brand"})` پایین‌تر به این نیاز دارد که Mongoose مدل "Brand" را از
 // قبل ثبت کرده باشد. `Category`/`Color` تصادفاً از مسیر
@@ -14,7 +14,7 @@ import { Product } from "@/models/Product";
 // "Brand"` می‌شود — دقیقاً همان خطای Production گزارش‌شده روی صفحه
 // جزئیات محصول.
 import "@/models/Brand";
-import { computeFinalPrice } from "@/lib/utils/pricing";
+import { computeLivePrice, getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import {
   getActiveAmazingOffersByProductId,
   pickRepresentativeVariant,
@@ -146,16 +146,21 @@ export const getProductDetailBySlug = cache(async (
   const offerByProductId = await getActiveAmazingOffersByProductId([product._id]);
   const activeOffer = offerByProductId.get(String(product._id));
 
-  const representativeVariant = pickRepresentativeVariant(product.variants ?? []);
+  // همان قیمتی که سبد و سفارش می‌گیرند (`live-offers.ts`).
+  const liveOffers = await getLiveOffersByVariant([String(product._id)]);
+  const livePrice = (variant: IProductVariant) =>
+    computeLivePrice(variant, liveOffers.get(liveOfferKey(product._id, variant._id)));
+
+  // کارت محصول و بنر، شگفت‌انگیزِ همین اندازه را تبلیغ می‌کنند؛ پس صفحه با همان باز می‌شود.
+  const offerVariant = activeOffer
+    ? (product.variants ?? []).find(
+        (variant) =>
+          String(variant._id) === String(activeOffer.variantId) && variant.isActive && variant.stock > 0,
+      )
+    : undefined;
+  const representativeVariant = offerVariant ?? pickRepresentativeVariant(product.variants ?? []);
   const price = representativeVariant
-    ? {
-        basePrice: representativeVariant.price,
-        finalPrice: computeFinalPrice(
-          representativeVariant.price,
-          representativeVariant.discountPercent,
-          representativeVariant.discountAmount,
-        ),
-      }
+    ? { basePrice: representativeVariant.price, finalPrice: livePrice(representativeVariant) }
     : null;
 
   const variants: ProductDetailVariant[] = (product.variants ?? []).map((variant) => {
@@ -173,7 +178,7 @@ export const getProductDetailBySlug = cache(async (
         value: attribute.value,
       })),
       price: variant.price,
-      finalPrice: computeFinalPrice(variant.price, variant.discountPercent, variant.discountAmount),
+      finalPrice: livePrice(variant),
       stock: variant.stock,
       isActive: variant.isActive,
     };
