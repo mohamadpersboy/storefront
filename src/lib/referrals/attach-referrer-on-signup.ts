@@ -3,48 +3,46 @@ import { Referral } from "@/models/Referral";
 import { getReferralSettings } from "@/models/ReferralSettings";
 import { notifyReferralSignup } from "@/lib/notifications/events";
 
+export type AttachReferrerResult = "attached" | "already" | "invalid" | "disabled" | "full";
+
 /**
- * فقط برای کاربری که همین لحظه (اولین‌بار) در `POST
- * /api/v1/auth/otp/verify` ساخته شده صدا زده می‌شود. کاملاً
- * Best-effort — یک کد رفرال نامعتبر یا هر خطای دیگر اینجا هرگز نباید
- * جلوی ورود موفق کاربر را بگیرد (Caller این را در `try/catch` صدا
- * می‌زند).
+ * ثبت معرف برای کاربری که همین حالا ثبت‌نام کرده: یا هنگام ساخت حساب (کد از
+ * لینک دعوت)، یا در مرحلهٔ خوش‌آمد (`complete-signup.ts`، کد دستی).
  *
- * قوانین:
- * - کد رفرال نامعتبر/متعلق به خودِ همین کاربر → بی‌صدا نادیده گرفته
- *   می‌شود (نه خطا به کاربر جدید).
- * - اگر سیستم رفرال در تنظیمات غیرفعال باشد، هیچ اتصالی ثبت نمی‌شود.
- * - سقف «حداکثر تعداد دعوت هر نفر» همینجا، در لحظهٔ ثبت‌نام، اعمال
- *   می‌شود — نه در لحظهٔ صدور پاداش؛ یعنی این سقف روی *تعداد
- *   دعوت‌های ثبت‌شده* است، نه فقط تعداد پاداش‌های دریافتی.
+ * - کد نامعتبر یا متعلق به خود کاربر `invalid` است.
+ * - سیستم رفرال خاموش `disabled` است.
+ * - سقف «حداکثر تعداد دعوت هر نفر» همین‌جا اعمال می‌شود (`full`).
+ * - هر کاربر فقط یک معرف دارد. Index یکتای `invitee` برندهٔ دو درخواست
+ *   هم‌زمان را تعیین می‌کند، پس `Referral` قبل از `referredBy` ساخته می‌شود.
  */
 export async function attachReferrerOnSignup(
   newUser: UserDocument,
-  referralCodeInput?: string,
-): Promise<void> {
-  if (!referralCodeInput) return;
+  referralCodeInput: string,
+): Promise<AttachReferrerResult> {
+  if (newUser.referredBy) return "already";
+
+  const settings = await getReferralSettings();
+  if (!settings.enabled) return "disabled";
 
   const code = referralCodeInput.trim().toUpperCase();
   const referrer = await User.findOne({ referralCode: code });
-  if (!referrer) return;
-  if (String(referrer._id) === String(newUser._id)) return; // نباید عملاً رخ دهد؛ محافظه‌کارانه
-
-  const settings = await getReferralSettings();
-  if (!settings.enabled) return;
+  if (!referrer || String(referrer._id) === String(newUser._id)) return "invalid";
 
   if (settings.maxReferralsPerUser !== null) {
     const totalReferred = await Referral.countDocuments({ referrer: referrer._id });
-    if (totalReferred >= settings.maxReferralsPerUser) return;
+    if (totalReferred >= settings.maxReferralsPerUser) return "full";
   }
 
+  let referral;
+  try {
+    referral = await Referral.create({ referrer: referrer._id, invitee: newUser._id, code });
+  } catch (error) {
+    if ((error as { code?: number }).code === 11000) return "already";
+    throw error;
+  }
   newUser.referredBy = referrer._id;
   await newUser.save();
 
-  const referral = await Referral.create({
-    referrer: referrer._id,
-    invitee: newUser._id,
-    code,
-  });
-
   await notifyReferralSignup({ referralId: referral._id, referrerId: referrer._id });
+  return "attached";
 }

@@ -57,6 +57,8 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
     const code = await waitForOtp(PHONE);
     await page.locator('input[placeholder="------"]').fill(code);
     await page.locator('button[type="submit"]').click();
+    await expect(page.getByRole("heading", { name: "خوش آمدید" })).toBeVisible();
+    await page.getByRole("button", { name: "فعلاً نه" }).click();
     await page.waitForURL("**/account");
     await expect(page.getByRole("heading", { name: "حساب من" })).toBeVisible();
   });

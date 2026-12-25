@@ -5,6 +5,7 @@ import { claimFirstAdminSlot } from "@/models/SystemFlag";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { otpVerifySchema } from "@/lib/validations/auth";
 import { consumeOtp, OtpVerificationError } from "@/lib/auth/otp-flow";
+import { getReferralSettings } from "@/models/ReferralSettings";
 import { attachReferrerOnSignup } from "@/lib/referrals/attach-referrer-on-signup";
 import {
   createSessionToken,
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest) {
 
   const now = new Date();
   let user = await User.findOne({ phoneNumber });
+  // فقط برای مشتری تازه پر می‌شود؛ فرم ورود با آن مرحلهٔ خوش‌آمد را نشان می‌دهد.
+  let welcome: { referralEnabled: boolean; referralApplied: boolean } | null = null;
 
   if (!user) {
     // «اولین کاربر = Super Admin» فقط وقتی که هیچ کاربری وجود ندارد. تکیه صرف بر
@@ -48,8 +51,13 @@ export async function POST(request: NextRequest) {
       role: isFirstAdmin ? ROLES.SUPER_ADMIN : ROLES.CUSTOMER,
     });
 
+    if (!isFirstAdmin) welcome = { referralEnabled: false, referralApplied: false };
     try {
-      await attachReferrerOnSignup(user, referralCode);
+      const referral = referralCode ? await attachReferrerOnSignup(user, referralCode) : null;
+      if (welcome) {
+        welcome.referralApplied = referral === "attached";
+        welcome.referralEnabled = (await getReferralSettings()).enabled;
+      }
     } catch (error) {
       // Best-effort — یک مشکل در اتصال رفرال هرگز نباید ثبت‌نام/ورود
       // یک کاربر تازه را Fail کند.
@@ -78,6 +86,7 @@ export async function POST(request: NextRequest) {
         fullName: user.fullName ?? null,
         role: user.role,
       },
+      welcome,
     },
     { message: "ورود با موفقیت انجام شد" },
   );

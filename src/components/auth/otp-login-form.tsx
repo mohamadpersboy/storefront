@@ -2,12 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { LoginHeader } from "@/components/auth/login-header";
+import { WelcomeForm, type WelcomeInfo } from "@/components/auth/welcome-form";
+import {
+  clearPendingReferralCode,
+  normalizeReferralCode,
+  readPendingReferralCode,
+  savePendingReferralCode,
+} from "@/lib/referrals/pending-code";
 import { toPersianDigits } from "@/lib/utils/format";
 import { OTP_CODE_REGEX, OTP_LENGTH } from "@/lib/auth/otp-constants";
 
-type Step = "phone" | "otp";
+type Step = "phone" | "otp" | "welcome";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -15,7 +24,7 @@ export function OtpLoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirect") ?? "/dashboard";
-  const referralCode = searchParams.get("ref");
+  const linkCode = normalizeReferralCode(searchParams.get("ref") ?? "");
 
   const [step, setStep] = useState<Step>("phone");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -23,6 +32,7 @@ export function OtpLoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [cooldown, setCooldown] = useState(0);
+  const [welcome, setWelcome] = useState<{ info: WelcomeInfo; code: string | null } | null>(null);
   const otpInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -30,6 +40,10 @@ export function OtpLoginForm() {
     const timer = setInterval(() => setCooldown((c) => c - 1), 1000);
     return () => clearInterval(timer);
   }, [cooldown]);
+
+  useEffect(() => {
+    if (linkCode) savePendingReferralCode(linkCode);
+  }, [linkCode]);
 
   useEffect(() => {
     if (step === "otp") otpInputRef.current?.focus();
@@ -67,6 +81,11 @@ export function OtpLoginForm() {
     }
   }
 
+  function finish() {
+    router.push(redirectTo);
+    router.refresh();
+  }
+
   async function verifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -76,6 +95,7 @@ export function OtpLoginForm() {
       return;
     }
 
+    const referralCode = linkCode || readPendingReferralCode();
     setLoading(true);
     try {
       const res = await fetch("/api/v1/auth/otp/verify", {
@@ -94,8 +114,13 @@ export function OtpLoginForm() {
         return;
       }
 
-      router.push(redirectTo);
-      router.refresh();
+      clearPendingReferralCode();
+      if (body.data.welcome) {
+        setWelcome({ info: body.data.welcome, code: referralCode });
+        setStep("welcome");
+        return;
+      }
+      finish();
     } catch {
       setError("ارتباط با سرور برقرار نشد");
     } finally {
@@ -103,9 +128,25 @@ export function OtpLoginForm() {
     }
   }
 
+  if (step === "welcome" && welcome) {
+    return (
+      <>
+        <LoginHeader title="خوش آمدید" description="حساب شما ساخته شد. تکمیل این فرم اختیاری است." />
+        <WelcomeForm info={welcome.info} linkCode={welcome.code} onDone={finish} />
+      </>
+    );
+  }
+
   if (step === "phone") {
     return (
       <form onSubmit={requestOtp} className="flex flex-col gap-4">
+        <LoginHeader />
+        {linkCode ? (
+          <p className="-mt-2 flex items-center justify-center gap-1.5 rounded-[var(--radius-md)] bg-primary/5 px-3 py-2 text-xs font-medium text-primary">
+            <Gift className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            با کد دعوت <bdi className="font-bold">{linkCode}</bdi> ثبت‌نام می‌کنید
+          </p>
+        ) : null}
         <div>
           <label
             htmlFor="phoneNumber"
@@ -135,6 +176,7 @@ export function OtpLoginForm() {
 
   return (
     <form onSubmit={verifyOtp} className="flex flex-col gap-4">
+      <LoginHeader />
       <div>
         <p className="mb-1.5 text-xs text-muted">
           کد ارسال‌شده به {toPersianDigits(phoneNumber)} را وارد کنید

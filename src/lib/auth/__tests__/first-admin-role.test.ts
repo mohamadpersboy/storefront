@@ -15,6 +15,7 @@ vi.mock("@/lib/auth/otp-flow", () => ({
   OtpVerificationError: class extends Error {},
 }));
 vi.mock("@/lib/referrals/attach-referrer-on-signup", () => ({ attachReferrerOnSignup: async () => undefined }));
+vi.mock("@/models/ReferralSettings", () => ({ getReferralSettings: async () => ({ enabled: true }) }));
 vi.mock("@/lib/auth/session", () => ({
   createSessionToken: async () => "t",
   sessionCookieOptions: { name: "s", httpOnly: true, path: "/" },
@@ -57,7 +58,9 @@ beforeEach(() => {
 
 describe("نقش کاربر جدید در OTP verify", () => {
   it("1: دیتابیس کاملاً خالی ← اولین کاربر Super Admin", async () => {
-    expect((await verify()).status).toBe(200);
+    const res = await verify();
+    expect(res.status).toBe(200);
+    expect((await res.json()).data.welcome).toBeNull();
     expect(state.created[0].role).toBe("super_admin");
   });
 
@@ -70,7 +73,8 @@ describe("نقش کاربر جدید در OTP verify", () => {
 
   it("3: Flag قبلاً Claim شده ← مشتری", async () => {
     state.flagFree = false;
-    await verify();
+    const body = await (await verify()).json();
+    expect(body.data.welcome).toEqual({ referralEnabled: true, referralApplied: false });
     expect(state.created[0].role).toBe("customer");
   });
 
