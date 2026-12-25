@@ -10,7 +10,7 @@ const dbName = (/\/([^/?]+)(\?|$)/.exec(uri) ?? [])[1];
 const isLocal = /^mongodb:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(uri);
 
 describe("E2E seed", () => {
-  it("creates one category and one published product", async () => {
+  it("creates an admin, one category and one published product", async () => {
     expect(isLocal).toBe(true);
     expect(dbName).toBe("carpet_e2e_test");
 
@@ -18,9 +18,12 @@ describe("E2E seed", () => {
     const { connectToDatabase } = await import("@/lib/db/connect");
     const { Category } = await import("@/models/Category");
     const { Product } = await import("@/models/Product");
+    const { User } = await import("@/models/User");
     await connectToDatabase();
     await mongoose.connection.dropDatabase();
 
+    // The first user of an empty database becomes Super Admin; the test shopper must be a customer.
+    await User.create({ phoneNumber: "09120000001", role: "super_admin" });
     const category = await Category.create({ name: "E2E Category", slug: "e2e-category" });
     const product = await Product.create({
       title: "E2E Test Rug",
