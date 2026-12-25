@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   MapPin,
+  PiggyBank,
   Ticket,
   X,
   CreditCard,
@@ -421,6 +422,18 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
               </button>
             </div>
           )}
+          {cart.appliedCoupon && cart.discountAmount > 0 ? (
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-[var(--sf-ink)]/70">
+              <PiggyBank className="size-4 shrink-0 text-[var(--color-success)]" strokeWidth={1.75} aria-hidden="true" />
+              <span>
+                با این کد{" "}
+                <strong className="font-bold text-[var(--color-success)]">
+                  {formatNumber(cart.discountAmount)} {TOMAN_GLYPH}
+                </strong>{" "}
+                از مبلغ فاکتور کم شد
+              </span>
+            </p>
+          ) : null}
           {couponError ? <p className="mt-2 text-[11px] font-medium text-danger">{couponError}</p> : null}
         </div>
 
