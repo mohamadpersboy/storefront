@@ -1,38 +1,64 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useSyncExternalStore } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import { Heart } from "lucide-react";
+import {
+  addGuestFavorite,
+  isGuestFavorite,
+  removeGuestFavorites,
+  subscribeGuestFavorites,
+} from "@/lib/storefront/guest-favorites";
 import { cn } from "@/lib/utils/cn";
 
 type ProductFavoriteButtonProps = {
   productId: string;
+  isAuthenticated: boolean;
   initialIsFavorite: boolean;
 };
 
 /**
- * دکمه افزودن/حذف محصول از علاقه‌مندی‌ها (Watchlist) — کنار دکمه
- * اشتراک‌گذاری در Top Bar (به درخواست صریح کارفرما).
+ * دکمه افزودن/حذف محصول از علاقه‌مندی‌ها — کنار دکمه اشتراک‌گذاری در
+ * Top Bar.
  *
- * Optimistic UI: بلافاصله حالت را برعکس می‌کند، بعد درخواست را
- * می‌فرستد؛ اگر شکست خورد، حالت به عقب برمی‌گردد. کاربر مهمان (پاسخ
- * ۴۰۱) به `/login` هدایت می‌شود — این صفحه فعلاً پارامتر بازگشت
- * ندارد، پس فقط به خودِ صفحه Login می‌رود.
- *
- * Backend: مدل `Favorite` جدید + `POST /api/v1/favorites/toggle` —
- * این دو طبق یادداشت از قبل مستند در CLAUDE.md («این‌ها باید به‌عنوان
- * بخشی از خودِ کار Storefront ساخته شوند») اضافه شدند، نه یک تصمیم
- * معماری جدا که نیاز به اجازه اضافه داشته باشد.
+ * - کاربر واردشده: Optimistic UI روی `POST /api/v1/favorites/toggle`؛ شکست،
+ *   حالت را برمی‌گرداند.
+ * - مهمان (تصمیم مالک): بدون ورود، در مرورگر ذخیره می‌شود و بعد از ورود به
+ *   حساب منتقل می‌شود (`guest-favorites.ts`).
+ * - نشست منقضی (۴۰۱): افزودن مثل مهمان ذخیره می‌شود؛ حذف به ورود نیاز دارد.
  */
-export function ProductFavoriteButton({ productId, initialIsFavorite }: ProductFavoriteButtonProps) {
+export function ProductFavoriteButton({
+  productId,
+  isAuthenticated,
+  initialIsFavorite,
+}: ProductFavoriteButtonProps) {
   const router = useRouter();
-  const [isFavorite, setIsFavorite] = useState(initialIsFavorite);
+  const pathname = usePathname();
+  const [accountFavorite, setAccountFavorite] = useState(initialIsFavorite);
   const [pending, setPending] = useState(false);
+  const guestFavorite = useSyncExternalStore(
+    subscribeGuestFavorites,
+    () => isGuestFavorite(productId),
+    () => false,
+  );
+  const isFavorite = isAuthenticated ? accountFavorite : guestFavorite;
+
+  function goToLogin() {
+    router.push(`/login?redirect=${encodeURIComponent(pathname)}`);
+  }
 
   async function handleClick() {
     if (pending) return;
     const next = !isFavorite;
-    setIsFavorite(next);
+
+    if (!isAuthenticated) {
+      const saved = next ? addGuestFavorite(productId) : removeGuestFavorites([productId]);
+      // حافظهٔ مرورگر بسته است؛ تنها راه ذخیره، ورود به حساب است.
+      if (!saved) goToLogin();
+      return;
+    }
+
+    setAccountFavorite(next);
     setPending(true);
 
     try {
@@ -43,16 +69,17 @@ export function ProductFavoriteButton({ productId, initialIsFavorite }: ProductF
       });
 
       if (response.status === 401) {
-        setIsFavorite(!next);
-        router.push("/login");
+        if (next && addGuestFavorite(productId)) return;
+        setAccountFavorite(!next);
+        goToLogin();
         return;
       }
 
       if (!response.ok) {
-        setIsFavorite(!next);
+        setAccountFavorite(!next);
       }
     } catch {
-      setIsFavorite(!next);
+      setAccountFavorite(!next);
     } finally {
       setPending(false);
     }

@@ -159,6 +159,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       <ProductTopBar
         shareTitle={product.title}
         productId={product.id}
+        isAuthenticated={Boolean(userId)}
         initialIsFavorite={isFavorite}
       />
       {product.amazingOffer && <ProductAmazingOfferBanner offer={product.amazingOffer} />}

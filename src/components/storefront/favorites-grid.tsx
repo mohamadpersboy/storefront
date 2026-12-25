@@ -7,6 +7,7 @@ import type { ProductCardData } from "@/components/storefront/product-card";
 
 type FavoritesGridProps = {
   initialItems: ProductCardData[];
+  isGuest?: boolean;
 };
 
 /**
@@ -17,7 +18,7 @@ type FavoritesGridProps = {
  * (`?page=`) خارج از این Component و با Link معمولی مدیریت می‌شود —
  * چون تغییر صفحه یک ناوبری واقعی است، نه یک تغییر State سبک.
  */
-export function FavoritesGrid({ initialItems }: FavoritesGridProps) {
+export function FavoritesGrid({ initialItems, isGuest = false }: FavoritesGridProps) {
   const [items, setItems] = useState(initialItems);
 
   function handleRemoved(productId: string) {
@@ -42,7 +43,7 @@ export function FavoritesGrid({ initialItems }: FavoritesGridProps) {
   return (
     <div className="mx-auto flex max-w-xl flex-col gap-3">
       {items.map((item) => (
-        <FavoriteProductCard key={item.id} item={item} onRemoved={handleRemoved} />
+        <FavoriteProductCard key={item.id} item={item} isGuest={isGuest} onRemoved={handleRemoved} />
       ))}
     </div>
   );

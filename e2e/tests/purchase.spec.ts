@@ -46,6 +46,16 @@ async function postJson(page: Page, url: string, body: unknown) {
 }
 
 test("OTP register/login, add to cart, checkout, online payment, account and orders", async ({ page }) => {
+  await test.step("guest adds a favourite without logging in; it survives a reload", async () => {
+    await page.goto("/products/e2e-test-rug");
+    await page.getByRole("button", { name: "افزودن به علاقه‌مندی‌ها" }).click();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "حذف از علاقه‌مندی‌ها" })).toBeVisible();
+    await page.goto("/favorites");
+    await expect(page.getByText("E2E Test Rug")).toBeVisible();
+    await expect(page.getByText("این فهرست فقط روی همین دستگاه است.")).toBeVisible();
+  });
+
   await test.step("login page shows the phone form", async () => {
     await page.goto("/login?redirect=/account");
     await expect(page.locator("#phoneNumber")).toBeVisible();
@@ -61,6 +71,13 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
     await page.getByRole("button", { name: "فعلاً نه" }).click();
     await page.waitForURL("**/account");
     await expect(page.getByRole("heading", { name: "حساب من" })).toBeVisible();
+  });
+
+  await test.step("the guest favourite is now in the account and gone from the browser", async () => {
+    expect(await page.evaluate(() => localStorage.getItem("sf-guest-favorites"))).toBeNull();
+    await page.goto("/favorites");
+    await expect(page.getByText("E2E Test Rug")).toBeVisible();
+    await expect(page.getByText("این فهرست فقط روی همین دستگاه است.")).toHaveCount(0);
   });
 
   await test.step("wrong OTP is rejected for another session (negative check)", async () => {

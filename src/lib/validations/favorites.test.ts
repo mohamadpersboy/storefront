@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toggleFavoriteSchema } from "./favorites";
+import { guestFavoritesSchema, toggleFavoriteSchema } from "./favorites";
 
 describe("toggleFavoriteSchema", () => {
   it("accepts a valid 24-char hex ObjectId", () => {
@@ -25,5 +25,17 @@ describe("toggleFavoriteSchema", () => {
   it("rejects a non-string productId", () => {
     const result = toggleFavoriteSchema.safeParse({ productId: 12345 });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("guestFavoritesSchema", () => {
+  const id = "507f1f77bcf86cd799439011";
+  const ok = (productIds: unknown) => guestFavoritesSchema.safeParse({ productIds }).success;
+
+  it("فقط ۱ تا ۱۰۰ شناسهٔ معتبر را می‌پذیرد", () => {
+    expect([ok([id]), ok(Array(100).fill(id))]).toEqual([true, true]);
+    expect([ok([]), ok(Array(101).fill(id)), ok([id, "x"]), ok([{ $ne: null }]), ok(id)]).toEqual(
+      Array(5).fill(false),
+    );
   });
 });

@@ -30,7 +30,16 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**کد تخفیف و کد دعوت، دور ۳ (2026-12-25). NOT VERIFIED: نصب روی VPS.**
+**علاقه‌مندی بدون ورود، FIX-020 (دور ۵، 2026-12-25). NOT VERIFIED: نصب روی VPS.**
+
+- **قانون (تصمیم مالک):** مهمان هم محصول به علاقه‌مندی‌ها اضافه می‌کند. فهرست او در `localStorage` همان دستگاه است (`src/lib/storefront/guest-favorites.ts`، حداکثر ۱۰۰ محصول؛ قدیمی‌ترین حذف می‌شود) و `/favorites` بدون ورود باز می‌شود.
+- **بعد از ورود:** `POST /api/v1/favorites/merge` فقط محصول‌هایی را اضافه می‌کند که در حساب نیستند (`merge-favorites.ts`؛ محصول منتشرنشده رد می‌شود). شکست ادغام جلوی ورود را نمی‌گیرد: فهرست روی دستگاه می‌ماند و باز کردن `/favorites` دوباره تلاش می‌کند.
+- `GET /api/v1/favorites/cards?ids=` عمومی است و فقط محصول منتشرشده را برمی‌گرداند.
+- تست: `guest-favorites.test.ts`، `merge-favorites.itest.ts`، `e2e/tests/purchase.spec.ts`.
+
+---
+
+**کد تخفیف و کد دعوت، دور ۳ (2026-12-25). روی VPS نصب شد: `b459afa` (خروجی سرور: `deploy: OK`، Warm-up سالم).**
 
 - **FIX-014:** کارت کد تخفیف شکل بلیت فشرده دارد (`coupon-card.tsx`)؛ کد و دکمه کپی یک المان‌اند (`coupon-code-chip.tsx`). بدون گرادیان.
 - **FIX-015:** عقب بردن تاریخ انقضا در پنل اعلان تمدید می‌سازد (`src/lib/notifications/coupon-extension.ts`). کد خصوصی: کاربرانی که قبلاً کد را داشتند و سهمیه‌شان مانده. کد عمومی: فقط اگر قبلاً با اعلان معرفی شده باشد؛ کد اعلام‌نشده لو نمی‌رود. **محدودیت:** یادآوری انقضا بعد از تمدید دوباره فرستاده نمی‌شود (NEW-08).
@@ -1457,9 +1466,8 @@ Progress-based بالا):**
   (`requireAuthenticatedUser`، هم‌الگو با Auth خود `Cart` — بدون
   Permission خاص RBAC چون منبع متعلق به خود کاربر است). این مدل/API
   از قبل در بند «In Progress» CLAUDE.md به‌عنوان زیرساخت مورد انتظار
-  خودِ Storefront مستند بود، نه یک تصمیم معماری تازه. کاربر مهمان
-  (۴۰۱) به `/login` هدایت می‌شود (بدون Query Param بازگشت — صفحه
-  فعلاً پشتیبانی نمی‌کند). وضعیت اولیه (`initialIsFavorite`) در خودِ
+  خودِ Storefront مستند بود، نه یک تصمیم معماری تازه. علاقه‌مندی
+  مهمان روی دستگاهش می‌ماند (FIX-020، بخش ۲). وضعیت اولیه (`initialIsFavorite`) در خودِ
   `page.tsx` (Server Component) با `getIsProductFavorited` +
   `getCurrentUser` خوانده می‌شود — بدون Round-trip اضافه از Client.
   رنگ حالت Favorite‌شده: `--sf-cherry` (هم‌رنگ Badge تخفیف، نه رنگ
@@ -3283,7 +3291,7 @@ ESLint ✅، Vitest (۴۸۹) ✅، Build ✅.
     + دکمه «مشاهده محصولات»).
   - `src/app/(storefront)/favorites/page.tsx` (جایگزین Placeholder
     قدیمی) + `loading.tsx` (Skeleton هم‌ساختار Grid واقعی) —
-    `redirect(\"/login?redirect=/favorites\")` برای مهمان، هم‌الگو با
+    (مهمان از FIX-020 فهرست دستگاهش را می‌بیند، بخش ۲)، هم‌الگو با
     `/account/addresses`؛ صفحه‌بندی ساده با Query Param `?page=`
     (بدون نیاز به State Library، چون تغییر صفحه یک ناوبری واقعی
     است). لینک Bottom Nav به `/favorites` از قبل وجود داشت (Phase

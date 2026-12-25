@@ -59,10 +59,13 @@ export async function getFavoriteProductCards(
     .select("product")
     .lean();
 
-  const orderedProductIds = favorites.map((f) => String(f.product));
-  if (orderedProductIds.length === 0) {
-    return { items: [], total, page: safePage, pageSize, totalPages };
-  }
+  const items = await getProductCardsByIds(favorites.map((f) => String(f.product)));
+  return { items, total, page: safePage, pageSize, totalPages };
+}
+
+/** کارت محصول‌های منتشرشده با همان ترتیب ورودی (کاربر واردشده و مهمان). */
+export async function getProductCardsByIds(orderedProductIds: string[]): Promise<ProductCardData[]> {
+  if (orderedProductIds.length === 0) return [];
 
   const products = (await Product.find({
     _id: { $in: orderedProductIds },
@@ -88,7 +91,7 @@ export async function getFavoriteProductCards(
   // `toDisplayableCards` هم برای بقیه صفحات از آن استفاده می‌کند.
   const offerByProductId = await getActiveAmazingOffersByProductId(orderedProducts.map((p) => p._id));
 
-  const items = orderedProducts
+  return orderedProducts
     .map((product) => {
       const offer = offerByProductId.get(String(product._id));
       const offerVariant = offer
@@ -112,6 +115,4 @@ export async function getFavoriteProductCards(
       return variant ? toProductCard(product, variant, colorsMap, null) : null;
     })
     .filter((card): card is ProductCardData => card !== null);
-
-  return { items, total, page: safePage, pageSize, totalPages };
 }

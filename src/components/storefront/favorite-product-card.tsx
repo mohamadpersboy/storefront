@@ -5,6 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { Heart } from "lucide-react";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
+import { removeGuestFavorites } from "@/lib/storefront/guest-favorites";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 import {
   useOfferTimer,
@@ -14,6 +15,8 @@ import {
 
 type FavoriteProductCardProps = {
   item: ProductCardData;
+  /** مهمان: حذف فقط از فهرست همین مرورگر. */
+  isGuest?: boolean;
   onRemoved: (productId: string) => void;
 };
 
@@ -32,6 +35,7 @@ type FavoriteProductCardProps = {
  */
 export function FavoriteProductCard({
   item,
+  isGuest = false,
   onRemoved,
 }: FavoriteProductCardProps) {
   const [pending, setPending] = useState(false);
@@ -48,6 +52,10 @@ export function FavoriteProductCard({
 
   async function handleRemove() {
     if (pending) return;
+    if (isGuest) {
+      if (removeGuestFavorites([item.id])) onRemoved(item.id);
+      return;
+    }
     setPending(true);
 
     try {

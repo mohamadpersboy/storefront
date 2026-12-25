@@ -30,6 +30,8 @@ describe("E2E seed", () => {
       slug: "e2e-test-rug",
       category: category._id,
       status: "published",
+      // Lists (favourites, homepage) hide products without an image; a local file needs no media host.
+      images: [{ url: "/icons/icon-512.png", publicId: "e2e/rug" }],
       variants: [{ unit: "piece", price: 250000, stock: 10, isActive: true }],
     });
     expect(String(product.slug)).toBe("e2e-test-rug");

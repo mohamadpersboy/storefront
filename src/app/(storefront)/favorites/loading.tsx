@@ -1,3 +1,5 @@
+import { FavoritesSkeleton } from "@/components/storefront/favorites-skeleton";
+
 /**
  * Skeleton صفحه «علاقه‌مندی‌ها» — بعد از تغییر کارت‌ها به افقی، شکل
  * Skeleton هم عوض شد تا ساختار واقعی جدید (عکس مربعی راست + دو خط
@@ -14,22 +16,8 @@ export default function FavoritesLoading() {
         </div>
       </div>
 
-      <div className="mx-auto flex max-w-xl flex-col gap-3 px-4 py-4 tab:px-6">
-        {Array.from({ length: 6 }).map((_, index) => (
-          <div
-            key={index}
-            className="flex gap-3 rounded-[var(--radius-lg)] border border-black/5 bg-white p-3"
-          >
-            <div className="size-24 shrink-0 animate-pulse rounded-[var(--radius-md)] bg-gray-200" />
-            <div className="flex min-w-0 flex-1 flex-col justify-between py-0.5">
-              <div className="space-y-2">
-                <div className="h-3 w-full animate-pulse rounded bg-gray-200" />
-                <div className="h-3 w-2/3 animate-pulse rounded bg-gray-200" />
-              </div>
-              <div className="h-4 w-16 animate-pulse self-end rounded bg-gray-200" />
-            </div>
-          </div>
-        ))}
+      <div className="px-4 py-4 tab:px-6">
+        <FavoritesSkeleton />
       </div>
     </div>
   );

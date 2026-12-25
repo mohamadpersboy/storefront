@@ -10,6 +10,7 @@ type ProductTopBarProps = {
   /** برای Share (عنوان صفحه هنوز در این فاز رندر نمی‌شود — ماژول جداست). */
   shareTitle: string;
   productId: string;
+  isAuthenticated: boolean;
   initialIsFavorite: boolean;
 };
 
@@ -30,7 +31,12 @@ const COPIED_FEEDBACK_MS = 1500;
  *
  * نمودار قیمت عمداً نیست: تاریخچه واقعی قیمت ذخیره نمی‌شود (FIX-001).
  */
-export function ProductTopBar({ shareTitle, productId, initialIsFavorite }: ProductTopBarProps) {
+export function ProductTopBar({
+  shareTitle,
+  productId,
+  isAuthenticated,
+  initialIsFavorite,
+}: ProductTopBarProps) {
   const router = useRouter();
   const [copied, setCopied] = useState(false);
 
@@ -75,7 +81,11 @@ export function ProductTopBar({ shareTitle, productId, initialIsFavorite }: Prod
         </button>
 
         <div className="flex items-center gap-2">
-          <ProductFavoriteButton productId={productId} initialIsFavorite={initialIsFavorite} />
+          <ProductFavoriteButton
+            productId={productId}
+            isAuthenticated={isAuthenticated}
+            initialIsFavorite={initialIsFavorite}
+          />
           <button
             type="button"
             onClick={handleShare}

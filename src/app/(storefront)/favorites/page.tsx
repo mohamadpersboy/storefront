@@ -1,4 +1,3 @@
-import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ChevronRight, ChevronLeft } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
@@ -7,6 +6,7 @@ import { getFavoriteProductCards, parseFavoritesPage } from "@/lib/storefront/ge
 import { toPersianDigits } from "@/lib/utils/format";
 import { PageHeader } from "@/components/storefront/page-header";
 import { FavoritesGrid } from "@/components/storefront/favorites-grid";
+import { GuestFavorites, GuestFavoritesSync } from "@/components/storefront/guest-favorites";
 
 type FavoritesPageProps = {
   searchParams: Promise<{ page?: string }>;
@@ -15,7 +15,14 @@ type FavoritesPageProps = {
 export default async function FavoritesPage({ searchParams }: FavoritesPageProps) {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login?redirect=/favorites");
+    return (
+      <div>
+        <PageHeader title="علاقه‌مندی‌ها" />
+        <div className="px-4 py-4 tab:px-6">
+          <GuestFavorites />
+        </div>
+      </div>
+    );
   }
 
   const { page: rawPage } = await searchParams;
@@ -32,7 +39,9 @@ export default async function FavoritesPage({ searchParams }: FavoritesPageProps
       <PageHeader title="علاقه‌مندی‌ها" />
 
       <div className="px-4 py-4 tab:px-6">
-        <FavoritesGrid initialItems={items} />
+        <GuestFavoritesSync />
+        {/* `key`: بعد از انتقال فهرست مهمان، State محلی با دادهٔ تازه ساخته شود. */}
+        <FavoritesGrid key={items.map((item) => item.id).join()} initialItems={items} />
 
         {items.length > 0 && totalPages > 1 ? (
           <div className="mt-6 flex items-center justify-center gap-4">
