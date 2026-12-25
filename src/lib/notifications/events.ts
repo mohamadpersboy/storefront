@@ -1,9 +1,11 @@
 import type { Types } from "mongoose";
 import type { OrderStatus } from "@/lib/constants/order-status";
+import { env } from "@/config/env";
 import { dedupeKeys } from "./dedupe";
 import { NOTIFICATION_LINKS } from "./links-map";
-import { safeCreateNotification, safeCreateNotifications, type NewNotification } from "./service";
+import { createNotifications, safeCreateNotification, safeCreateNotifications, type NewNotification } from "./service";
 import {
+  backInStockText,
   couponMeta,
   couponExpiryReminderText,
   couponExtendedText,
@@ -18,6 +20,7 @@ import {
   referralSignupText,
   type CouponSnapshot,
 } from "./templates";
+import { localDateKey } from "./timezone";
 
 /**
  * توابع سطح‌دامنه: Serviceهای Order/Payment/Coupon/Referral فقط این
@@ -255,4 +258,45 @@ export async function notifyReferralReward(p: {
     ref: { kind: "referral", id: String(p.payoutId) },
     dedupeKey: dedupeKeys.referralReward(p.periodKey, String(p.referrerId)),
   });
+}
+
+export interface BackInStockRecipient {
+  userId: string;
+  sizes: Array<{ id: string; label: string }>;
+  /** درخواست‌های «خبرم کن» که همین اعلان جوابشان است؛ خالی = فقط علاقه‌مندی. */
+  alertIds: string[];
+}
+
+/**
+ * یک اعلان برای هر کاربر، با همه اندازه‌هایی که دوباره قابل خرید شدند. برخلاف
+ * بقیه، خطا را بالا می‌دهد تا درخواست «خبرم کن» بدون اعلان حذف نشود.
+ */
+export async function notifyBackInStock(
+  product: { productId: Id; slug: string; title: string },
+  recipients: BackInStockRecipient[],
+  now = new Date(),
+): Promise<void> {
+  const dateKey = localDateKey(now, env.NOTIFICATION_TIMEZONE);
+  await createNotifications(
+    recipients.map(
+      ({ userId, sizes, alertIds }): NewNotification => ({
+        audience: "user",
+        userId,
+        type: "back_in_stock",
+        ...backInStockText(
+          product.title,
+          sizes.map((size) => size.label),
+        ),
+        link: NOTIFICATION_LINKS.product(product.slug),
+        ref: { kind: "product", id: String(product.productId) },
+        dedupeKey: alertIds.length
+          ? dedupeKeys.stockAlert(alertIds)
+          : dedupeKeys.backInStock(
+              sizes.map((size) => size.id),
+              userId,
+              dateKey,
+            ),
+      }),
+    ),
+  );
 }

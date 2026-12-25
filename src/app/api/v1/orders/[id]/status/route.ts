@@ -7,6 +7,7 @@ import type { OrderStatus } from "@/lib/constants/order-status";
 import { changeOrderStatus } from "@/lib/orders/change-order-status";
 import { formatToman } from "@/lib/utils/format";
 import { logActivity } from "@/lib/audit/log-activity";
+import { announceReturnedStock } from "@/lib/notifications/back-in-stock";
 import { notifyOrderStatusChanged } from "@/lib/notifications/events";
 
 export async function PATCH(
@@ -57,6 +58,9 @@ export async function PATCH(
     status: nextStatus,
     refundedAmount,
   });
+  if (nextStatus === "cancelled" || nextStatus === "returned") {
+    await announceReturnedStock(order.items);
+  }
 
   return apiSuccess(
     { id: order.id, status: order.status, refundedAmount },

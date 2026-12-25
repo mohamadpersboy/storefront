@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
+import { StockAlertButton } from "@/components/storefront/stock-alert-button";
 import { computeSelectionTotal } from "@/lib/storefront/product-purchase-math";
 
 type ProductAddToCartBarProps = {
@@ -24,6 +25,9 @@ type ProductAddToCartBarProps = {
    * لازم است.
    */
   onAdded?: (variantId: string, quantity: number, finalUnitPrice: number, itemId: string) => void;
+  isAuthenticated: boolean;
+  stockAlertActive: boolean;
+  onStockAlertChange: (variantId: string, subscribed: boolean) => void;
 };
 
 type AddToCartResponseBody = {
@@ -42,6 +46,7 @@ const SUCCESS_FEEDBACK_MS = 1500;
  * که از قبل کامل ساخته شده — نه Mock). خطای برگشتی از خودِ API
  * (مثلاً «موجودی کافی نیست…») مستقیم به کاربر نشان داده می‌شود، نه
  * یک پیام عمومی. کاربر مهمان (۴۰۱) به `/login` هدایت می‌شود.
+ * اندازه ناموجود به‌جای خرید، دکمه «موجود شد خبرم کن» دارد.
  */
 export function ProductAddToCartBar({
   productId,
@@ -50,6 +55,9 @@ export function ProductAddToCartBar({
   finalUnitPrice,
   isOutOfStock,
   onAdded,
+  isAuthenticated,
+  stockAlertActive,
+  onStockAlertChange,
 }: ProductAddToCartBarProps) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
@@ -110,41 +118,53 @@ export function ProductAddToCartBar({
       {errorMessage && <p className="mb-2 text-xs font-medium text-[var(--sf-cherry)]">{errorMessage}</p>}
 
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="text-[11px] text-gray-500">مبلغ قابل پرداخت</p>
-          <p className="text-sm font-bold text-[var(--sf-ink)]">
-            {formatNumber(total)} <span className="text-[10px] font-medium">{TOMAN_GLYPH}</span>
-          </p>
-        </div>
+        {isOutOfStock ? (
+          <>
+            <p className="text-sm font-bold text-gray-500">ناموجود</p>
+            <StockAlertButton
+              productId={productId}
+              variantId={variantId}
+              isAuthenticated={isAuthenticated}
+              subscribed={stockAlertActive}
+              onChange={onStockAlertChange}
+              onError={setErrorMessage}
+            />
+          </>
+        ) : (
+          <>
+            <div>
+              <p className="text-[11px] text-gray-500">مبلغ قابل پرداخت</p>
+              <p className="text-sm font-bold text-[var(--sf-ink)]">
+                {formatNumber(total)} <span className="text-[10px] font-medium">{TOMAN_GLYPH}</span>
+              </p>
+            </div>
 
-        <button
-          type="button"
-          onClick={handleAddToCart}
-          disabled={pending || isOutOfStock}
-          className={cn(
-            "flex h-12 flex-1 max-w-[220px] items-center justify-center gap-2 rounded-2xl text-sm font-bold text-white transition-colors",
-            isOutOfStock
-              ? "cursor-not-allowed bg-gray-300"
-              : success
-                ? "bg-[var(--color-success)]"
-                : "bg-[var(--color-primary)] active:bg-[var(--color-primary-hover)]",
-            pending && "opacity-70",
-          )}
-        >
-          {isOutOfStock ? (
-            "ناموجود"
-          ) : success ? (
-            <>
-              <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
-              افزوده شد
-            </>
-          ) : (
-            <>
-              <ShoppingBag className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
-              افزودن به سبد خرید
-            </>
-          )}
-        </button>
+            <button
+              type="button"
+              onClick={handleAddToCart}
+              disabled={pending}
+              className={cn(
+                "flex h-12 flex-1 max-w-[220px] items-center justify-center gap-2 rounded-2xl text-sm font-bold text-white transition-colors",
+                success
+                  ? "bg-[var(--color-success)]"
+                  : "bg-[var(--color-primary)] active:bg-[var(--color-primary-hover)]",
+                pending && "opacity-70",
+              )}
+            >
+              {success ? (
+                <>
+                  <Check className="h-5 w-5" strokeWidth={2.25} aria-hidden="true" />
+                  افزوده شد
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-5 w-5" strokeWidth={1.9} aria-hidden="true" />
+                  افزودن به سبد خرید
+                </>
+              )}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

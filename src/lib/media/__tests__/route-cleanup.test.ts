@@ -4,6 +4,10 @@ const removeManyMedia = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({ doc: null as Record<string, unknown> | null, children: [] as Array<{ imagePublicId: string | null }>, saveFails: false }));
 
 vi.mock("@/lib/price-history/store", () => ({ closePriceHistory: vi.fn() }));
+vi.mock("@/lib/notifications/back-in-stock", () => ({
+  announceBackInStock: vi.fn(),
+  variantAvailability: vi.fn(),
+}));
 vi.mock("@/lib/db/connect", () => ({ connectToDatabase: vi.fn() }));
 vi.mock("@/lib/auth/api-guard", () => ({
   requireApiUser: async () => ({ user: { id: "a1" }, response: undefined }),

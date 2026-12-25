@@ -5,4 +5,5 @@ export const NOTIFICATION_LINKS = {
   coupons: "/account/coupons",
   referral: "/account/referral",
   order: (orderId: string) => `/orders/${orderId}`,
+  product: (slug: string) => `/products/${slug}`,
 } as const;

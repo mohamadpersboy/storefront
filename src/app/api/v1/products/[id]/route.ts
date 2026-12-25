@@ -9,6 +9,7 @@ import { toItemShippingMethod } from "@/lib/shipping/quote";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { closePriceHistory } from "@/lib/price-history/store";
+import { announceBackInStock, variantAvailability } from "@/lib/notifications/back-in-stock";
 import { keepVariantIds } from "@/lib/products/keep-variant-ids";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateProductSchema } from "@/lib/validations/products";
@@ -125,6 +126,7 @@ export async function PATCH(
   }
 
   const previousKeys = product.images.map((image) => image.publicId);
+  const previousAvailability = variantAvailability(product);
   await closePriceHistory(product._id);
   const { variants, ...fields } = parsed.data;
   Object.assign(product, fields);
@@ -143,6 +145,8 @@ export async function PATCH(
     return apiError(message, { status: 400 });
   }
   await releaseMedia(keysToRelease(previousKeys, product.images.map((image) => image.publicId)));
+
+  await announceBackInStock(product._id, previousAvailability);
 
   return apiSuccess(
     { id: product.id, title: product.title, slug: product.slug },

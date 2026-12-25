@@ -67,7 +67,7 @@ const NotificationSchema = new Schema<INotification>(
     ref: {
       type: new Schema(
         {
-          kind: { type: String, enum: ["coupon", "order", "referral", "amazing_offer"], required: true },
+          kind: { type: String, enum: ["coupon", "order", "referral", "amazing_offer", "product"], required: true },
           id: { type: Schema.Types.ObjectId, required: true },
         },
         { _id: false },

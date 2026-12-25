@@ -6,6 +6,7 @@ import {
   Gift,
   Megaphone,
   Package,
+  PackageCheck,
   Percent,
   Timer,
   Users,
@@ -30,6 +31,7 @@ const TYPE_LABEL: Record<NotificationType, { label: string; icon: LucideIcon }> 
   order: { label: "سفارش", icon: Package },
   referral: { label: "دعوت دوستان", icon: Users },
   coupon_expiry: { label: "یادآوری کد تخفیف", icon: Timer },
+  back_in_stock: { label: "دوباره موجود شد", icon: PackageCheck },
   system: { label: "سیستم", icon: Bell },
 };
 

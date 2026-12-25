@@ -332,6 +332,12 @@
       "indexes": [
         {
           "key": {
+            "product": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
             "user": 1,
             "product": 1
           },
@@ -695,6 +701,29 @@
       "model": "SocialLinks",
       "autoIndex": null,
       "indexes": []
+    },
+    "stockalerts": {
+      "model": "StockAlert",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "product": 1,
+            "variantId": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "user": 1,
+            "product": 1,
+            "variantId": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
     },
     "systemflags": {
       "model": "SystemFlag",

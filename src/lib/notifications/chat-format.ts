@@ -56,6 +56,8 @@ export function notificationLinkLabel(type: string): string {
       return "مشاهده کدهای تخفیف من";
     case "order":
       return "مشاهده جزئیات سفارش";
+    case "back_in_stock":
+      return "مشاهده محصول";
     default:
       return "مشاهده";
   }

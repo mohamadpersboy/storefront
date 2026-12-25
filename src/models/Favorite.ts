@@ -30,6 +30,8 @@ const FavoriteSchema = new Schema<IFavorite>(
 
 // یک محصول نمی‌تواند دوبار برای یک کاربر علاقه‌مندی ثبت شود.
 FavoriteSchema.index({ user: 1, product: 1 }, { unique: true });
+// پیدا کردن علاقه‌مندان یک محصول برای اعلان «دوباره موجود شد».
+FavoriteSchema.index({ product: 1 });
 
 type FavoriteModel = Model<IFavorite>;
 

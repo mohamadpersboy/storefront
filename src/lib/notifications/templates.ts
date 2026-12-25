@@ -165,6 +165,13 @@ export function referralRewardText(amount: number, periodLabel: string): Notific
   };
 }
 
+export function backInStockText(productTitle: string, sizes: string[]): NotificationText {
+  return {
+    title: "محصول مورد علاقه شما دوباره موجود شد",
+    content: `${productTitle}\n${sizes.length > 1 ? "اندازه‌های موجود شده" : "اندازه موجود شده"}: ${sizes.join("، ")}`,
+  };
+}
+
 export function dailySpecialOfferText(productCount: number): NotificationText {
   return {
     title: `🔥 ${num(productCount)} محصول جدید به پیشنهاد شگفت‌انگیز اضافه شده است`,

@@ -28,6 +28,7 @@ const TYPE_LABELS: Record<NotificationType, string> = {
   order: "سفارش",
   referral: "دعوت دوستان",
   coupon_expiry: "انقضای کد",
+  back_in_stock: "دوباره موجود شد",
   system: "سیستمی",
 };
 

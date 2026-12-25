@@ -27,6 +27,9 @@ type ProductPurchasePanelProps = {
   initialCartAdditions: CartAddition[];
   /** نمودار قیمت هر اندازه با کلید شناسه Variant؛ نبودن کلید = خطای خواندن. */
   priceCharts: Record<string, PriceChartData | null>;
+  isAuthenticated: boolean;
+  /** شناسه اندازه‌هایی که کاربر برایشان «موجود شد خبرم کن» زده است. */
+  initialStockAlerts: string[];
 };
 
 /**
@@ -88,6 +91,8 @@ export function ProductPurchasePanel({
   defaultVariantId,
   initialCartAdditions,
   priceCharts,
+  isAuthenticated,
+  initialStockAlerts,
 }: ProductPurchasePanelProps) {
   const [selectedVariantId, setSelectedVariantId] = useState(
     defaultVariantId ?? variants[0]?.id ?? "",
@@ -97,6 +102,7 @@ export function ProductPurchasePanel({
   // و `getCartAdditionsForProduct`) — از اینجا به بعد فقط با
   // Add/Remove‌های همین بازدید به‌روز می‌شود (بدون Poll/Refetch).
   const [additions, setAdditions] = useState<CartAddition[]>(initialCartAdditions);
+  const [stockAlerts, setStockAlerts] = useState(initialStockAlerts);
 
   const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
 
@@ -126,6 +132,12 @@ export function ProductPurchasePanel({
   // جایگزین می‌شود.
   function handleUpdated(variantId: string, patch: Partial<CartAddition>) {
     setAdditions((current) => current.map((a) => (a.variantId === variantId ? { ...a, ...patch } : a)));
+  }
+
+  function handleStockAlertChange(variantId: string, subscribed: boolean) {
+    setStockAlerts((current) =>
+      subscribed ? [...current, variantId] : current.filter((id) => id !== variantId),
+    );
   }
 
   function handleSelectVariant(variantId: string) {
@@ -207,12 +219,16 @@ export function ProductPurchasePanel({
       />
 
       <ProductAddToCartBar
+        key={`bar-${selectedVariant.id}`}
         productId={productId}
         variantId={selectedVariant.id}
         quantity={quantity}
         finalUnitPrice={selectedVariant.finalPrice}
         isOutOfStock={isOutOfStock}
         onAdded={handleAdded}
+        isAuthenticated={isAuthenticated}
+        stockAlertActive={stockAlerts.includes(selectedVariant.id)}
+        onStockAlertChange={handleStockAlertChange}
       />
     </>
   );

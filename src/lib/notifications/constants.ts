@@ -10,6 +10,7 @@ export const NOTIFICATION_TYPES = [
   "order",
   "referral",
   "coupon_expiry",
+  "back_in_stock",
   "system",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
@@ -31,7 +32,7 @@ export type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 
 export type NotificationContentFormat = "text" | "html";
 
-export type NotificationRefKind = "coupon" | "order" | "referral" | "amazing_offer";
+export type NotificationRefKind = "coupon" | "order" | "referral" | "amazing_offer" | "product";
 
 /** تعداد اعلان در پاپ‌آپ Bell؛ صفحه کامل `/notifications` Pagination دارد. */
 export const POPUP_LIMIT = 5;

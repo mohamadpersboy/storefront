@@ -16,8 +16,9 @@ type ProductVariantSelectorProps = {
  * اصلاح صریح کارفرما، چون آن ترکیب گمراه‌کننده بود). رنگ و
  * ویژگی‌های فنی Variant انتخاب‌شده جای دیگری، در یک خط جدا زیر
  * همین Pillها، نشان داده می‌شوند (نگاه کنید `ProductVariantDetails`
- * در `ProductPurchasePanel`). Variant غیرفعال یا ناموجود، غیرقابل
- * انتخاب و کم‌رنگ است، با برچسب «ناموجود».
+ * در `ProductPurchasePanel`). Variant غیرفعال یا ناموجود کم‌رنگ
+ * است و برچسب «ناموجود» دارد، ولی انتخاب می‌شود تا مشتری بتواند «موجود شد
+ * خبرم کن» را برای همان اندازه بزند (FIX-023).
  *
  * **اصلاح‌شده طبق بازخورد کارفرما:** حتی وقتی محصول فقط یک Variant
  * دارد، این بخش کامل حذف نمی‌شود — چون همان یک Pill تنها جایی است
@@ -35,32 +36,34 @@ export function ProductVariantSelector({
       <div className="flex flex-wrap gap-2">
         {variants.map((variant) => {
           const isSelected = variant.id === selectedVariantId;
-          const isDisabled = !variant.isActive || variant.stock === 0;
+          const isUnavailable = !variant.isActive || variant.stock === 0;
 
           return (
             <button
               key={variant.id}
               type="button"
-              disabled={isDisabled}
               onClick={() => onSelect(variant.id)}
               aria-pressed={isSelected}
               className={cn(
                 "relative min-w-[92px] rounded-2xl px-4 py-2.5 text-start transition-colors",
-                isDisabled
-                  ? "cursor-not-allowed border border-gray-200 bg-gray-50 text-gray-300"
+                isUnavailable
+                  ? cn(
+                      "border bg-gray-50 text-gray-400",
+                      isSelected ? "border-[var(--color-primary)]" : "border-gray-200",
+                    )
                   : isSelected
                     ? "bg-[var(--color-primary)] text-white shadow-sm"
                     : "border border-gray-200 bg-white text-[var(--sf-ink)] active:bg-gray-50",
               )}
             >
-              {isSelected && !isDisabled && (
+              {isSelected && (
                 <span className="absolute -top-1.5 -end-1.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-[var(--color-primary)]">
                   <Check className="h-2.5 w-2.5 text-white" strokeWidth={3} aria-hidden="true" />
                 </span>
               )}
               <span className="block text-xs font-bold">{variant.unit}</span>
-              <span className={cn("mt-0.5 block text-[11px]", isSelected ? "text-white/90" : "text-gray-500")}>
-                {isDisabled ? "ناموجود" : `${formatNumber(variant.finalPrice)} ${TOMAN_GLYPH}`}
+              <span className={cn("mt-0.5 block text-[11px]", isUnavailable ? "text-gray-400" : isSelected ? "text-white/90" : "text-gray-500")}>
+                {isUnavailable ? "ناموجود" : `${formatNumber(variant.finalPrice)} ${TOMAN_GLYPH}`}
               </span>
             </button>
           );

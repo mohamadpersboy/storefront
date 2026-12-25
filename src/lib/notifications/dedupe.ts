@@ -16,6 +16,11 @@ export const dedupeKeys = {
   referralFirstPurchase: (referralId: string) => `referral-first-purchase:${referralId}`,
   referralReward: (periodKey: string, referrerId: string) =>
     `referral-reward:${periodKey}:${referrerId}`,
+  // همان اندازه‌ها برای هر کاربر حداکثر یک بار در روز (موجودی ممکن است چند بار صفر و پر شود).
+  backInStock: (variantIds: string[], userId: string, dateKey: string) =>
+    `back-in-stock:${[...variantIds].sort().join(",")}:${userId}:${dateKey}`,
+  // درخواست صریح مشتری به سقف روزانه وابسته نیست؛ هر درخواست یک اعلان.
+  stockAlert: (alertIds: string[]) => `stock-alert:${[...alertIds].sort().join(",")}`,
   dailySpecialOffer: (dateKey: string) => `daily-special-offer:${dateKey}`,
 } as const;
 

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Bell, Gift, Megaphone, Package, Percent, Timer, Users } from "lucide-react";
+import { Bell, Gift, Megaphone, Package, PackageCheck, Percent, Timer, Users } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatRelativeTime } from "@/lib/notifications/relative-time";
 import type { NotificationDTO, NotificationType } from "@/lib/notifications/constants";
@@ -14,6 +14,7 @@ const TYPE_STYLE: Record<NotificationType, { icon: typeof Bell; bg: string; colo
   order: { icon: Package, bg: "bg-indigo-50", color: "text-indigo-600" },
   referral: { icon: Users, bg: "bg-violet-50", color: "text-violet-600" },
   coupon_expiry: { icon: Timer, bg: "bg-orange-50", color: "text-orange-600" },
+  back_in_stock: { icon: PackageCheck, bg: "bg-teal-50", color: "text-teal-600" },
   system: { icon: Bell, bg: "bg-gray-100", color: "text-gray-600" },
 };
 
