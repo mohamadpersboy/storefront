@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatNumber, TOMAN_GLYPH, toPersianDigits } from "@/lib/utils/format";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 import { clampQuantity, mergeCartAddition, type CartAddition } from "@/lib/storefront/product-purchase-math";
+import { sendProductActivity, setSelectedVariant } from "@/lib/storefront/product-activity";
 import type { ProductDetailVariant } from "@/lib/storefront/get-product-detail";
 import { ProductVariantSelector } from "@/components/storefront/product-variant-selector";
 import { ProductVariantDetails } from "@/components/storefront/product-variant-details";
@@ -105,6 +106,12 @@ export function ProductPurchasePanel({
   const [stockAlerts, setStockAlerts] = useState(initialStockAlerts);
 
   const selectedVariant = variants.find((v) => v.id === selectedVariantId) ?? variants[0] ?? null;
+  const activeVariantId = selectedVariant?.id;
+
+  // دکمه علاقه‌مندی در نوار بالاست و باید بداند کدام اندازه دیده می‌شود.
+  useEffect(() => {
+    if (activeVariantId) setSelectedVariant(productId, activeVariantId);
+  }, [productId, activeVariantId]);
 
   function handleAdded(variantId: string, addedQuantity: number, finalUnitPrice: number, itemId: string) {
     const variant = variants.find((v) => v.id === variantId);
@@ -143,6 +150,7 @@ export function ProductPurchasePanel({
   function handleSelectVariant(variantId: string) {
     setSelectedVariantId(variantId);
     setQuantity(1);
+    void sendProductActivity("select", productId, variantId);
   }
 
   function handleQuantityChange(nextQuantity: number) {

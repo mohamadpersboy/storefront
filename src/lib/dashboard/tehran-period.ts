@@ -1,6 +1,6 @@
 import { jalaaliMonthLength, toGregorian, toJalaali } from "jalaali-js";
 import { zonedTimeToUtc } from "@/lib/notifications/dates";
-import { getZonedParts } from "@/lib/notifications/timezone";
+import { getZonedParts, localDateKey } from "@/lib/notifications/timezone";
 import { PERSIAN_MONTH_NAMES } from "@/lib/utils/jalali";
 import { toPersianDigits } from "@/lib/utils/format";
 
@@ -57,6 +57,19 @@ export function getTehranPeriods(now: Date): TehranPeriods {
     trendDays: trend.map((day) => ({ key: keyOf(day), label: weekday.format(new Date(day)) })),
     trendStart: startOfDay(trend[0]!),
   };
+}
+
+/** روز یک لحظه به وقت تهران، `YYYY-MM-DD` میلادی. */
+export function tehranDayKey(date: Date): string {
+  return localDateKey(date, BUSINESS_TIME_ZONE);
+}
+
+/** `days` روز اخیر تهران، با خود امروز. */
+export function getTehranDayRange(now: Date, days: number): { fromKey: string; toKey: string; from: Date } {
+  const p = getZonedParts(now, BUSINESS_TIME_ZONE);
+  const today = Date.UTC(p.year, p.month - 1, p.day);
+  const first = today - (days - 1) * DAY_MS;
+  return { fromKey: keyOf(first), toKey: keyOf(today), from: startOfDay(first) };
 }
 
 /** لحظه شروع یک روز شمسی به وقت تهران (UTC). */

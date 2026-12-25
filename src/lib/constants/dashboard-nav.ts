@@ -18,6 +18,7 @@ import {
   TriangleAlert,
   ShoppingBag,
   Boxes,
+  ChartColumn,
   Tags,
   Banknote,
   Megaphone,
@@ -63,6 +64,7 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
       { label: "محصولات", href: "/dashboard/products", icon: Package, enabled: true },
       { label: "دسته‌بندی‌ها", href: "/dashboard/categories", icon: FolderTree, enabled: true },
       { label: "برندها", href: "/dashboard/brands", icon: Award, enabled: true },
+      { label: "آمار محصولات", href: "/dashboard/product-stats", icon: ChartColumn, enabled: true },
     ],
   },
   {

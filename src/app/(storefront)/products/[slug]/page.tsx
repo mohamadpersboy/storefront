@@ -15,6 +15,7 @@ import { getStockAlertVariantIds } from "@/lib/storefront/get-stock-alerts";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMyReviewState } from "@/lib/reviews/my-review";
 import { ProductReviewActions } from "@/components/storefront/product-review-actions";
+import { ProductViewTracker } from "@/components/storefront/product-view-tracker";
 import { ProductTopBar } from "@/components/storefront/product-top-bar";
 import { ProductAmazingOfferBanner } from "@/components/storefront/product-amazing-offer-banner";
 import { ProductImageGallery } from "@/components/storefront/product-image-gallery";
@@ -163,6 +164,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
 
   return (
     <div className="pb-24">
+      <ProductViewTracker productId={product.id} />
       <ProductTopBar
         shareTitle={product.title}
         productId={product.id}

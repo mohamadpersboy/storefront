@@ -546,6 +546,34 @@
         }
       ]
     },
+    "productdailystats": {
+      "model": "ProductDailyStat",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "createdAt": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "day": 1
+          },
+          "options": {}
+        },
+        {
+          "key": {
+            "product": 1,
+            "variant": 1,
+            "day": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
     "products": {
       "model": "Product",
       "autoIndex": null,

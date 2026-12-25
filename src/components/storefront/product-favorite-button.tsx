@@ -9,6 +9,7 @@ import {
   removeGuestFavorites,
   subscribeGuestFavorites,
 } from "@/lib/storefront/guest-favorites";
+import { sendFavoriteActivity } from "@/lib/storefront/product-activity";
 import { cn } from "@/lib/utils/cn";
 
 type ProductFavoriteButtonProps = {
@@ -55,6 +56,7 @@ export function ProductFavoriteButton({
       const saved = next ? addGuestFavorite(productId) : removeGuestFavorites([productId]);
       // حافظهٔ مرورگر بسته است؛ تنها راه ذخیره، ورود به حساب است.
       if (!saved) goToLogin();
+      else if (next) sendFavoriteActivity(productId);
       return;
     }
 
@@ -69,7 +71,10 @@ export function ProductFavoriteButton({
       });
 
       if (response.status === 401) {
-        if (next && addGuestFavorite(productId)) return;
+        if (next && addGuestFavorite(productId)) {
+          sendFavoriteActivity(productId);
+          return;
+        }
         setAccountFavorite(!next);
         goToLogin();
         return;
@@ -77,6 +82,8 @@ export function ProductFavoriteButton({
 
       if (!response.ok) {
         setAccountFavorite(!next);
+      } else if (next) {
+        sendFavoriteActivity(productId);
       }
     } catch {
       setAccountFavorite(!next);

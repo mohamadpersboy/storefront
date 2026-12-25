@@ -3,6 +3,8 @@ import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { addCartItemSchema } from "@/lib/validations/cart";
 import { getOrCreateCart, recalculateCart, serializeCart } from "@/lib/cart/cart-service";
+import { ROLES } from "@/lib/constants/rbac";
+import { recordProductStatSafe } from "@/lib/product-stats/record";
 import { Product } from "@/models/Product";
 import type { ICartItem } from "@/models/Cart";
 
@@ -81,6 +83,10 @@ export async function POST(request: Request) {
 
   const totals = await recalculateCart(cart);
   await cart.save();
+
+  if (guard.user.role === ROLES.CUSTOMER) {
+    await recordProductStatSafe({ productId, variantId, field: "cartAdds" });
+  }
 
   return apiSuccess(serializeCart(cart, totals), { message: "به سبد خرید اضافه شد" });
 }
