@@ -121,7 +121,12 @@ describe("order notifications", () => {
 
 describe("referral notifications", () => {
   it("signup, first purchase and reward go to the referrer, once per event", async () => {
-    await notifyReferralSignup({ referralId: "r1", referrerId: "u9" });
+    await notifyReferralSignup({
+      referralId: "r1",
+      referrerId: "u9",
+      invitee: { fullName: "علی رضایی", phoneNumber: "09123334321" },
+    });
+    expect(safeCreate.mock.calls[0][0].content).toContain("علی رضایی با شماره \u2066۰۹۱۲***۴۳۲۱\u2069");
     await notifyReferralFirstPurchase({ referralId: "r1", referrerId: "u9" });
     await notifyReferralReward({
       payoutId: "p1",

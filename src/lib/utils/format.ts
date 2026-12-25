@@ -76,3 +76,12 @@ export function formatPersonWithPhone(
   const phone = toPersianDigits(phoneNumber);
   return fullName ? `${fullName} (${phone})` : phone;
 }
+
+/**
+ * شماره موبایل پوشیده (0912***4321). نویسه‌های Isolate جهت را ثابت نگه
+ * می‌دارند؛ بدون آن‌ها در متن فارسی دو تکهٔ شماره جابه‌جا دیده می‌شوند.
+ */
+export function maskPhoneNumber(phoneNumber: string): string {
+  if (phoneNumber.length < 7) return phoneNumber;
+  return `\u2066${phoneNumber.slice(0, 4)}***${phoneNumber.slice(-4)}\u2069`;
+}

@@ -205,13 +205,17 @@ export function buildCouponExpiryReminder(p: {
   };
 }
 
-export async function notifyReferralSignup(p: { referralId: Id; referrerId: Id }): Promise<void> {
+export async function notifyReferralSignup(p: {
+  referralId: Id;
+  referrerId: Id;
+  invitee: { fullName?: string; phoneNumber: string };
+}): Promise<void> {
   const referralId = String(p.referralId);
   await safeCreateNotification({
     audience: "user",
     userId: p.referrerId,
     type: "referral",
-    ...referralSignupText(),
+    ...referralSignupText(p.invitee),
     link: NOTIFICATION_LINKS.referral,
     ref: { kind: "referral", id: referralId },
     dedupeKey: dedupeKeys.referralSignup(referralId),

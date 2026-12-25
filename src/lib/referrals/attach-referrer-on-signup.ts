@@ -43,6 +43,6 @@ export async function attachReferrerOnSignup(
   newUser.referredBy = referrer._id;
   await newUser.save();
 
-  await notifyReferralSignup({ referralId: referral._id, referrerId: referrer._id });
+  await notifyReferralSignup({ referralId: referral._id, referrerId: referrer._id, invitee: newUser });
   return "attached";
 }

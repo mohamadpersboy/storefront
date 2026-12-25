@@ -1,6 +1,6 @@
 import type { OrderStatus } from "@/lib/constants/order-status";
 import { formatJalali } from "@/lib/utils/jalali";
-import { formatToman, toPersianDigits } from "@/lib/utils/format";
+import { formatToman, maskPhoneNumber, toPersianDigits } from "@/lib/utils/format";
 import { formatRemainingTime } from "./remaining-time";
 import type { NotificationMeta } from "./constants";
 
@@ -138,10 +138,16 @@ export function couponExpiryReminderText(c: CouponSnapshot, now: Date): Notifica
   };
 }
 
-export function referralSignupText(): NotificationText {
+/** شمارهٔ دوست پوشیده است (تصمیم مالک). نام ممکن است هنوز وارد نشده باشد. */
+export function referralSignupText(invitee: { fullName?: string; phoneNumber: string }): NotificationText {
+  const phone = toPersianDigits(maskPhoneNumber(invitee.phoneNumber));
+  const name = invitee.fullName?.trim();
   return {
-    title: "🎉 یکی از زیرمجموعه‌های شما ثبت‌نام کرد",
-    content: "از خریدهای تحویل‌شده او پاداش می‌گیرید.",
+    title: "🎉 یک نفر با کد دعوت شما ثبت‌نام کرد",
+    content: [
+      `${name ? `${name} با شماره` : "کاربری با شماره"} ${phone} با کد شما در سایت ثبت‌نام کرد.`,
+      "از خریدهای تحویل‌شده او پاداش می‌گیرید.",
+    ].join("\n"),
   };
 }
 

@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { Referral } from "@/models/Referral";
 import { ReferralPayout } from "@/models/ReferralPayout";
 import { getReferralSettings } from "@/models/ReferralSettings";
+import { maskPhoneNumber } from "@/lib/utils/format";
 import { lastClosedPeriod } from "@/lib/referrals/period";
 import { computeRewardLines } from "@/lib/referrals/rewards";
 
@@ -31,12 +32,6 @@ type LeanReferral = {
   _id: Types.ObjectId;
   invitee: LeanInvitee | null;
 };
-
-/** شمارهٔ موبایل را برای نمایش عمومی جزئی می‌پوشاند (مثلاً 0912***4321). */
-function maskPhoneNumber(phoneNumber: string): string {
-  if (phoneNumber.length < 7) return phoneNumber;
-  return `${phoneNumber.slice(0, 4)}***${phoneNumber.slice(-4)}`;
-}
 
 export async function getReferralPageData(
   userId: string,
