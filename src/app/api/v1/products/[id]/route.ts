@@ -8,6 +8,7 @@ import { getPrepaidShippingError } from "@/lib/shipping/prepaid-guard";
 import { toItemShippingMethod } from "@/lib/shipping/quote";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { keepVariantIds } from "@/lib/products/keep-variant-ids";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateProductSchema } from "@/lib/validations/products";
 
@@ -123,7 +124,14 @@ export async function PATCH(
   }
 
   const previousKeys = product.images.map((image) => image.publicId);
-  Object.assign(product, parsed.data);
+  const { variants, ...fields } = parsed.data;
+  Object.assign(product, fields);
+  if (variants) {
+    product.set(
+      "variants",
+      keepVariantIds(variants, product.variants.map((variant) => String(variant._id))),
+    );
+  }
 
   try {
     await product.save();

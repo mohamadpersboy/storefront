@@ -187,6 +187,9 @@ export function ProductForm({
       }
     }
 
+    // شناسه اندازه‌های ذخیره‌شده باید همراه فرم برود، وگرنه سرور همه را تازه می‌سازد.
+    const savedVariantIds = new Set(initial?.variants.map((v) => v.id));
+
     setSaving(true);
     try {
       const payload = {
@@ -201,6 +204,7 @@ export function ProductForm({
         brand: brand || null,
         images,
         variants: variants.map((v) => ({
+          id: savedVariantIds.has(v.id) ? v.id : undefined,
           unit: v.unit,
           colorId: v.colorId || null,
           attributes: v.attributes.filter(

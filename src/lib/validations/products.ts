@@ -74,7 +74,17 @@ export const createProductSchema = z.object({
     .default({}),
 });
 
-export const updateProductSchema = createProductSchema.partial();
+export const updateProductSchema = createProductSchema.partial().extend({
+  variants: z
+    .array(
+      variantSchema.extend({
+        /** شناسه اندازه موجود؛ اندازه تازه آن را ندارد (`keepVariantIds`). */
+        id: z.string().regex(objectIdRegex, "شناسه Variant معتبر نیست").toLowerCase().optional(),
+      }),
+    )
+    .min(1, "حداقل یک Variant لازم است")
+    .optional(),
+});
 
 export const productsListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

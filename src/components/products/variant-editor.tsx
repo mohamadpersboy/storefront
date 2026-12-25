@@ -19,7 +19,7 @@ export interface ColorOption {
 }
 
 export interface VariantForm {
-  id: string; // client-side key only, not sent for new variants
+  id: string; // saved variant id, or a client-side key for a new one (never sent)
   unit: string;
   colorId: string | null;
   attributes: VariantAttributeForm[];
