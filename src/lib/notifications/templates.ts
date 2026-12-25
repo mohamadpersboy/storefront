@@ -121,6 +121,13 @@ export function personalCouponText(c: CouponSnapshot): NotificationText {
   };
 }
 
+export function couponExtendedText(c: CouponSnapshot): NotificationText {
+  return {
+    title: `🎟️ مهلت کد تخفیف ${num(c.discountPercentage)}٪ تمدید شد`,
+    content: [`تا ${formatJalali(c.expiresAt.toISOString())} فرصت استفاده دارید.`, ...couponLines(c)].join("\n"),
+  };
+}
+
 /** زمان باقی‌مانده واقعی (از `now` تا انقضا)، نه مقدار config. */
 export function couponExpiryReminderText(c: CouponSnapshot, now: Date): NotificationText {
   const remaining = formatRemainingTime(c.expiresAt.getTime() - now.getTime());

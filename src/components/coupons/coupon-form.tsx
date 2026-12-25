@@ -232,6 +232,11 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
             <div className="flex flex-col gap-1.5">
               <label className="text-xs text-muted">تاریخ انقضا</label>
               <JalaliDatePicker value={expiresAt} onChange={setExpiresAt} />
+              {initial && (
+                <p className="text-[11px] leading-5 text-muted">
+                  اگر این تاریخ را عقب‌تر ببرید، به مشتریانی که از این کد خبر دارند اعلان تمدید می‌رود.
+                </p>
+              )}
             </div>
           </div>
 

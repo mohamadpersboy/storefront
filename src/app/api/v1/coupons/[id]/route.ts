@@ -5,6 +5,7 @@ import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { updateCouponSchema } from "@/lib/validations/coupons";
 import { logActivity } from "@/lib/audit/log-activity";
+import { announceCouponExtension } from "@/lib/notifications/coupon-extension";
 
 export async function GET(
   _request: Request,
@@ -95,6 +96,7 @@ export async function PATCH(
 
   const { code: _code, allowedUserIds, ...rest } = parsed.data;
   void _code;
+  const previous = { expiresAt: coupon.expiresAt, allowedUsers: [...coupon.allowedUsers] };
   Object.assign(coupon, rest);
   if (allowedUserIds !== undefined) {
     coupon.allowedUsers = allowedUserIds as unknown as typeof coupon.allowedUsers;
@@ -104,6 +106,9 @@ export async function PATCH(
   }
 
   await coupon.save();
+  if (coupon.expiresAt > previous.expiresAt) {
+    await announceCouponExtension(coupon, previous.allowedUsers);
+  }
   await logActivity({
     actor,
     action: "coupon.updated",

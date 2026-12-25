@@ -6,6 +6,7 @@ import { safeCreateNotification, safeCreateNotifications, type NewNotification }
 import {
   couponMeta,
   couponExpiryReminderText,
+  couponExtendedText,
   orderCreatedText,
   orderStatusText,
   paymentFailedText,
@@ -140,6 +141,46 @@ export async function notifyCouponCreated(coupon: CouponForNotification, now = n
         publishAt,
         expiresAt: coupon.expiresAt,
         dedupeKey: dedupeKeys.couponPersonal(couponId, String(userId)),
+      }),
+    ),
+  );
+}
+
+/**
+ * اعلان تمدید مهلت کد. `recipients` را `coupon-extension.ts` تعیین می‌کند:
+ * `"public"` فقط برای کد عمومیِ قبلاً اعلام‌شده، وگرنه کاربران مجاز.
+ */
+export async function notifyCouponExtended(
+  coupon: CouponForNotification,
+  recipients: "public" | Id[],
+  now = new Date(),
+): Promise<void> {
+  const couponId = String(coupon.id);
+  const base = {
+    type: "coupon" as const,
+    ...couponExtendedText(coupon),
+    link: NOTIFICATION_LINKS.coupons,
+    ref: { kind: "coupon" as const, id: couponId },
+    meta: couponMeta(coupon),
+    publishAt: coupon.startsAt && coupon.startsAt > now ? coupon.startsAt : now,
+    expiresAt: coupon.expiresAt,
+  };
+
+  if (recipients === "public") {
+    await safeCreateNotification({
+      ...base,
+      audience: "public",
+      dedupeKey: dedupeKeys.couponExtended(couponId, coupon.expiresAt),
+    });
+    return;
+  }
+  await safeCreateNotifications(
+    recipients.map(
+      (userId): NewNotification => ({
+        ...base,
+        audience: "user",
+        userId,
+        dedupeKey: dedupeKeys.couponExtended(couponId, coupon.expiresAt, String(userId)),
       }),
     ),
   );

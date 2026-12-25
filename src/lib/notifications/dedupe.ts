@@ -6,6 +6,9 @@ export const dedupeKeys = {
   paymentFailed: (paymentId: string) => `payment-failed:${paymentId}`,
   couponPublic: (couponId: string) => `coupon-public:${couponId}`,
   couponPersonal: (couponId: string, userId: string) => `coupon-personal:${couponId}:${userId}`,
+  // هر تاریخ انقضای تازه یک اعلان تمدید؛ ذخیرهٔ دوبارهٔ همان تاریخ تکراری نمی‌سازد.
+  couponExtended: (couponId: string, expiresAt: Date, userId?: string) =>
+    `coupon-extended:${couponId}:${expiresAt.toISOString()}${userId ? `:${userId}` : ""}`,
   // فقط یک یادآوری برای هر (کوپن، کاربر)؛ عمداً بدون «ساعت» تا تغییر
   // config یادآوری دوم نسازد.
   couponExpiry: (couponId: string, userId: string) => `coupon-expiry:${couponId}:${userId}`,
