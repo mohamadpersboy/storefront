@@ -36,7 +36,7 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
     <div>
       <PageHeader title="کدهای تخفیف من" />
 
-      <div className="space-y-4 px-4 py-4 tab:px-6">
+      <div className="space-y-3 px-4 py-4 tab:px-6">
         {items.length === 0 ? (
           <EmptyState
             icon={Ticket}
@@ -46,7 +46,7 @@ export default async function CouponsPage({ searchParams }: CouponsPageProps) {
             actionHref="/"
           />
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {items.map((coupon) => (
               <CouponCard key={coupon.id} coupon={coupon} now={now.getTime()} />
             ))}
