@@ -9,6 +9,7 @@ import {
   getSimilarProductCards,
   getFrequentlyBoughtTogetherCards,
 } from "@/lib/storefront/get-related-products";
+import { getProductPriceCharts } from "@/lib/price-history/get-product-price-charts";
 import { getProductReviewSummary } from "@/lib/storefront/get-product-review-summary";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { getMyReviewState } from "@/lib/reviews/my-review";
@@ -128,7 +129,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
   // را فقط پنهان می‌کند؛ Stats روی همین Render Server گرفته می‌شود.
   // وضعیت نظر کاربر فقط برای کاربر Login‌شده؛ خطا → null (ناحیه ثبت نظر
   // پنهان می‌شود ولی صفحه خراب نمی‌شود).
-  const [similarProductsResult, boughtTogetherProductsResult, reviewSummary, myReviewState, shippingRules] = await Promise.all([
+  const [similarProductsResult, boughtTogetherProductsResult, reviewSummary, myReviewState, shippingRules, priceCharts] = await Promise.all([
     Promise.allSettled([getSimilarProductCards(product.id, product.title)]).then(([r]) => r),
     Promise.allSettled([getFrequentlyBoughtTogetherCards(product.id)]).then(([r]) => r),
     getProductReviewSummary(product.id),
@@ -142,6 +143,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
       console.error("getShippingRules failed:", error);
       return null;
     }),
+    getProductPriceCharts(product.id),
   ]);
   const similarProducts =
     similarProductsResult.status === "fulfilled" ? similarProductsResult.value : [];
@@ -174,6 +176,7 @@ export default async function ProductDetailPage({ params }: ProductDetailPagePro
         variants={product.variants}
         defaultVariantId={product.defaultVariantId}
         initialCartAdditions={initialCartAdditions}
+        priceCharts={priceCharts}
       />
       <ProductShippingInfo method={product.shippingMethod} rules={shippingRules} />
       {product.description && <ProductDescriptionCard description={product.description} />}

@@ -5,9 +5,10 @@ import { describe, expect, it } from "vitest";
 /**
  * FIX-001: صفحه محصول «تغییرات قیمت» را با عدد ساختگی به مشتری نشان
  * می‌داد. این Guard ورود دوباره داده ساختگی به Storefront را رد می‌کند.
+ * نمودار FIX-022 مجاز است چون فقط از `src/lib/price-history` می‌خواند.
  */
-const ROOTS = ["src/app/(storefront)", "src/components/storefront", "src/lib/storefront"];
-const FORBIDDEN = /mock|fake|price-?history|PriceChart/i;
+const ROOTS = ["src/app/(storefront)", "src/components/storefront", "src/lib/storefront", "src/lib/price-history"];
+const FORBIDDEN = /mock|fake|Math\.random/i;
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -22,7 +23,7 @@ function stripComments(src: string): string {
 }
 
 describe("storefront fake data guard (FIX-001)", () => {
-  it("has no mock data or price history chart in customer-facing code", () => {
+  it("has no mock or random data in customer-facing code", () => {
     const offenders = ROOTS.flatMap(walk).flatMap((file) =>
       stripComments(readFileSync(file, "utf8"))
         .split("\n")

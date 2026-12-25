@@ -8,6 +8,7 @@ import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { createAmazingOfferSchema } from "@/lib/validations/amazing-offers";
 import { computeAmazingOfferPrice, getAmazingOfferStatus } from "@/lib/utils/amazing-offer";
+import { closePriceHistory } from "@/lib/price-history/store";
 import { logActivity } from "@/lib/audit/log-activity";
 
 type LeanOffer = IAmazingOffer & {
@@ -141,6 +142,7 @@ export async function POST(request: Request) {
     );
   }
 
+  await closePriceHistory(product._id);
   const offer = await AmazingOffer.create({
     productId,
     variantId,

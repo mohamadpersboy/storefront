@@ -8,6 +8,7 @@ import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { updateAmazingOfferSchema } from "@/lib/validations/amazing-offers";
 import { computeAmazingOfferPrice, getAmazingOfferStatus } from "@/lib/utils/amazing-offer";
+import { closePriceHistory } from "@/lib/price-history/store";
 import { logActivity } from "@/lib/audit/log-activity";
 
 type LeanOffer = IAmazingOffer & {
@@ -95,6 +96,7 @@ export async function PATCH(
     });
   }
 
+  await closePriceHistory(offer.productId);
   Object.assign(offer, parsed.data);
   await offer.save();
 
@@ -125,6 +127,7 @@ export async function DELETE(
     return apiError("تخفیف شگفت‌انگیز یافت نشد", { status: 404 });
   }
 
+  await closePriceHistory(offer.productId);
   await offer.deleteOne();
 
   await logActivity({

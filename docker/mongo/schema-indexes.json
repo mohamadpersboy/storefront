@@ -528,6 +528,18 @@
         }
       ]
     },
+    "pricehistories": {
+      "model": "PriceHistory",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "product": 1
+          },
+          "options": {}
+        }
+      ]
+    },
     "products": {
       "model": "Product",
       "autoIndex": null,

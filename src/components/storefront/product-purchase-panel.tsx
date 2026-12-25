@@ -9,6 +9,8 @@ import { ProductVariantSelector } from "@/components/storefront/product-variant-
 import { ProductVariantDetails } from "@/components/storefront/product-variant-details";
 import { ProductQuantityStepper } from "@/components/storefront/product-quantity-stepper";
 import { ProductAddToCartBar } from "@/components/storefront/product-add-to-cart-bar";
+import { ProductPriceTrendCard } from "@/components/storefront/product-price-trend-card";
+import type { PriceChartData } from "@/lib/price-history/view";
 import { ProductCartAdditionsSummary } from "@/components/storefront/product-cart-additions-summary";
 
 type ProductPurchasePanelProps = {
@@ -23,6 +25,8 @@ type ProductPurchasePanelProps = {
    * که با هر Reload صفر می‌شود.
    */
   initialCartAdditions: CartAddition[];
+  /** نمودار قیمت هر اندازه با کلید شناسه Variant؛ نبودن کلید = خطای خواندن. */
+  priceCharts: Record<string, PriceChartData | null>;
 };
 
 /**
@@ -83,6 +87,7 @@ export function ProductPurchasePanel({
   variants,
   defaultVariantId,
   initialCartAdditions,
+  priceCharts,
 }: ProductPurchasePanelProps) {
   const [selectedVariantId, setSelectedVariantId] = useState(
     defaultVariantId ?? variants[0]?.id ?? "",
@@ -194,6 +199,12 @@ export function ProductPurchasePanel({
       </section>
 
       <ProductCartAdditionsSummary additions={additions} onRemoved={handleRemoved} onUpdated={handleUpdated} />
+
+      <ProductPriceTrendCard
+        key={selectedVariant.id}
+        unit={selectedVariant.unit}
+        data={priceCharts[selectedVariant.id] ?? null}
+      />
 
       <ProductAddToCartBar
         productId={productId}
