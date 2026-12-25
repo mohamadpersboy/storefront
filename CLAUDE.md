@@ -30,7 +30,18 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**رفع ایراد سایت، دور ۲، مرحله ۱ (2026-12-24). NOT VERIFIED: نصب روی VPS.** مرحله ۲ (FIX-012، پورسانت دعوت دوستان) تأیید شده ولی ساخته نشده است.
+**پاداش دعوت دوستان، FIX-012 (دور ۲، مرحله ۲، 2026-12-25). NOT VERIFIED: نصب روی VPS.** پاداش قدیمی (کد تخفیف اولین خرید) و زیرساختش حذف شد.
+
+- **قانون (تصمیم مالک):** درصدی از همه خریدهای هر دوست. مبنا: کالاها بعد از تخفیف، بدون هزینه ارسال. درصد و مدت (ماه؛ خالی = همیشه) در `/dashboard/settings/referral`؛ با درصد صفر، مشتری صفحه دعوت را نمی‌بیند.
+- **دوره:** از روز ۲۴ یک ماه شمسی تا پایان روز ۲۳ ماه بعد به وقت تهران، فقط بر اساس تاریخ «تحویل». سفارشی که قبل از واریز مرجوع شود حساب نمی‌شود. کد: `src/lib/referrals/period.ts`، `rewards.ts`، `reward-math.ts`.
+- **واریز:** از روز اول ماه بعد و فقط با تأیید در `/dashboard/referral-rewards` (`WALLET_MANAGE`)؛ Timer ندارد. واریز و ثبت `ReferralPayout` در یک Transaction است (`pay-rewards.ts`، کلید `referralRewardKey`). اگر جمع از زمان باز شدن صفحه عوض شده باشد، واریز رد می‌شود.
+- **حریم خصوصی (تصمیم مالک):** دعوت‌کننده فقط پاداش هر دوست را می‌بیند، نه مبلغ خرید را.
+- **محدودیت:** مرجوعی بعد از واریز، پاداش را پس نمی‌گیرد. تغییر درصد یا مدت روی همه دوره‌های واریزنشده اثر دارد.
+- تست: `referral-rewards.itest.ts`، `period.test.ts`.
+
+---
+
+**رفع ایراد سایت، دور ۲، مرحله ۱ (2026-12-24). روی VPS نصب شد: `e6adf3d` (خروجی سرور: `deploy: OK`، Warm-up سالم).**
 
 - **FIX-006:** پرداخت‌شده و مانده در پنل از رکوردهای `Payment` حساب می‌شود (`src/lib/payments/order-balance.ts`)، نه از `Order.paidAmount/remainingAmount` که برای پرداخت آنلاین صفر می‌مانند. ثبت دریافت برای سفارش تسویه‌شده، لغوشده، مرجوعی یا بیشتر از مانده رد می‌شود. **محدودیت:** دو ثبت دقیقاً هم‌زمان با Transaction بسته نشده است.
 - **FIX-007:** `POST /api/v1/checkout` فقط `online` (با یا بدون کیف پول) می‌پذیرد. نقدی و ترکیبی فقط در پنل است.
@@ -4319,10 +4330,10 @@ Arbitrary-value Tailwind استفاده کنند (مثل `bg-[var(--sf-accent)]`
   کاربر؛ `dedupeKey = coupon-expiry:{coupon}:{user}:{h}h`.
 - کوپن: چک‌باکس «اطلاع‌رسانی به کاربران» (پیش‌فرض false، فقط هنگام
   ساخت): public → اعلان عمومی؛ private → اعلان شخصی برای هر کاربر مجاز.
-  کوپن پاداش رفرال همیشه اعلان شخصی می‌سازد.
+  پاداش دعوت دیگر کوپن نیست (FIX-012، بخش ۲).
 - Order: اعلان‌های ثبت سفارش، هر وضعیت واقعی State Machine (به‌جز
   `pending`)، و نتیجه پرداخت در Callback زرین‌پال؛ `dedupeKey` روی
-  (سفارش، وضعیت)/(پرداخت). Referral: ثبت‌نام، اولین خرید، پاداش.
+  (سفارش، وضعیت)/(پرداخت). Referral: ثبت‌نام، واریز پاداش.
 - تاریخ‌های فرم اعلان با Time Zone کسب‌وکار (`NOTIFICATION_TIMEZONE`،
   پیش‌فرض Asia/Tehran) تفسیر می‌شوند، نه UTC: شروع = ابتدای روز محلی،
   پایان = انتهای روز محلی (۲۳:۵۹:۵۹.۹۹۹). فرم `YYYY-MM-DD` می‌فرستد (فقط
@@ -4919,87 +4930,21 @@ Storefront اعمال می‌شود.** طبق درخواست صریح کارفر
 تست‌ها: TS/ESLint/Vitest (۳۷۶ تست، ۴ تست جدید
 `pickRepresentativeVariant`)/Build همه سبز.
 
-**سیستم «دعوت دوستان» (Referral) کامل ساخته شد** — طبق درخواست صریح
-کارفرما و رفرنس بصری ایشان (یک اسکرین‌شات از اپ دیگر؛ فقط برای
-ساختار Layout استفاده شد، نه رنگ — گرادیان بنفش رفرنس با
-`--sf-accent`/`--sf-ink-soft` خودمان جایگزین شد، هم‌الگو با اصل
-همیشگی رفرنس‌های بصری این پروژه):
+**سیستم «دعوت دوستان» (Referral)** — قانون پاداش: FIX-012 در بخش ۲.
 
-**منطق کسب‌وکار (دقیقاً طبق سه بند درخواست کارفرما):**
-1. کد رفرال هر کاربر فقط **بعد از تکمیل اولین خرید خودش** فعال
-   می‌شود — قبل از آن `User.referralCode` اصلاً وجود ندارد (نه یک
-   Flag `isActive` جدا؛ نبودِ فیلد یعنی «هنوز فعال نشده»).
-2. وقتی یک دعوت‌شده هم اولین خرید خودش را کامل کند، یک کد تخفیف
-   پاداش به دعوت‌کننده داده می‌شود — **فقط یک فرصت**: سفارش‌های بعدی
-   همان دعوت‌شده اثری روی رفرال ندارند.
-3. سقف تعداد دعوت هر نفر، درصد/سقف پاداش، و حداقل مبلغ اولین خرید
-   دعوت‌شده — همگی از `/dashboard/settings/referral` قابل تنظیم‌اند.
-
-**مدل‌ها:**
-- `User.referralCode` (اختیاری، یکتا، Sparse Index) + `User.referredBy`
-  (ref User، اختیاری) — Additive.
-- `Referral` (مدل جدید مستقل، هم‌روحیه با `CouponRedemption`: یک
-  رکورد به‌ازای هر دعوت‌شده، نه آرایه‌ای روی خود `User`): `referrer`،
-  `invitee` (Index یکتا — هر کاربر حداکثر یک‌بار دعوت‌شده)، `code`
-  (Snapshot)، `status` (`pending`/`rewarded`/`ineligible`)،
-  `firstOrderAmount`، `rewardCoupon` (ref Coupon)، `rewardedAt`.
-- `ReferralSettings` (Singleton، هم‌الگو دقیق با `ShippingSettings`):
-  `enabled` (پیش‌فرض **false** — تا کارفرما صریحاً فعالش نکند،
-  Storefront هرگز وعده «دعوت کن، جایزه بگیر» ساختگی نشان نمی‌دهد)،
-  `maxReferralsPerUser` (nullable = نامحدود)،
-  `rewardDiscountPercentage`، `rewardMaxDiscountAmount` (nullable)،
-  `minInviteeOrderAmount`، `rewardCouponValidityDays`.
-
-**تصمیم معماری مهم — پاداش با کد تخفیف موجود (`Coupon`) صادر
-می‌شود، نه یک مکانیزم تخفیف موازی جدید:** طبق قانون پروژه «از
-ایجاد Duplicate/معماری موازی خودداری کن»، پاداش رفرال یک رکورد
-`Coupon` معمولی است (`type: "private"`, `allowedUsers: [referrer]`,
-`usageLimit: 1`, کد با پیشوند `REF`) — از همان موتور تخفیف/Redemption
-موجود Coupon عبور می‌کند، بدون هیچ کد موازی. **محدودیت مستندشده:**
-چون `Coupon` فعلاً فقط `discountPercentage` دارد (نه تخفیف مبلغ
-ثابت)، پاداش رفرال هم فعلاً فقط درصدی است. افزودن نوع تخفیف مبلغ
-ثابت به `Coupon` یک تصمیم معماری با اثر گسترده (کل موتور
-`computeCouponDiscount`، انحصار متقابل با Payment Reward) است —
-خارج از Scope همین Task، منتظر تصمیم/تأیید صریح کارفرما.
-
-**اتصال به ثبت‌نام (OTP) و اولین سفارش:**
-- `otpVerifySchema` یک فیلد اختیاری `referralCode` گرفت.
-  `POST /api/v1/auth/otp/verify` فقط برای کاربر **تازه‌ساخته‌شده**
-  (نه ورود بعدی) این کد را Resolve و رکورد `Referral(status:
-  pending)` می‌سازد (`attachReferrerOnSignup`) — کاملاً Best-effort،
-  یک کد نامعتبر هرگز جلوی ورود موفق را نمی‌گیرد.
-- `OtpLoginForm` مقدار `?ref=` را از URL می‌خواند و همراه Verify
-  می‌فرستد. لینک دعوت کوتاه: `/r/CODE` (Route جدید در Storefront) —
-  کاربر Login‌شده مستقیم به صفحه اصلی Redirect می‌شود؛ کاربر جدید به
-  `/login?ref=CODE&redirect=/`. این پروژه صفحه ثبت‌نام جدا ندارد
-  (ورود همیشه با OTP روی موبایل است)، پس همین یک نقطه کافی است.
-- `processReferralEventsAfterOrder` — از `createOrder()` (سرویس
-  مشترک Dashboard/Checkout) صدا زده می‌شود، کاملاً Best-effort (مثل
-  ثبت Coupon Redemption): (۱) اگر مشتری هنوز کد رفرال ندارد، اینجا
-  ساخته می‌شود (طبق بند ۱ بالا). (۲) اگر این اولین سفارش واقعی
-  اوست و او خودش دعوت‌شده بوده، رفرال Pending را Resolve می‌کند —
-  رد (`ineligible`) اگر سیستم غیرفعال باشد، یا Subtotal سفارش زیر
-  `minInviteeOrderAmount` باشد، یا سقف دعوت دعوت‌کننده پر شده باشد؛
-  وگرنه یک Coupon پاداش صادر و رفرال `rewarded` می‌شود.
-
-**Storefront:**
-- `/account/referral` (صفحه جدید): بنر معرفی، کارت کد+لینک (کپی +
-  Web Share API، هم‌الگو با `ProductTopBar`) یا حالت قفل («ابتدا
-  اولین خرید را تکمیل کنید» + دکمه «شروع خرید») اگر کد هنوز فعال
-  نشده، سه کارت آمار (در انتظار خرید/پاداش دریافتی/کل دعوت‌شده‌ها)،
-  کدهای تخفیف پاداش فعال، و لیست زیرمجموعه‌ها (نام/شمارهٔ جزئی‌پوشانده‌شده
-  + Badge وضعیت). اگر `ReferralSettings.enabled === false`، پیام
-  «این قابلیت فعلاً در دسترس نیست» نشان داده می‌شود، نه ۴۰۴.
-- ردیف «دعوت دوستان» در `/account` فقط وقتی `enabled` باشد نمایش
-  داده می‌شود (هم‌الگو با `FreeShippingBanner`).
-
-**Dashboard:** `/dashboard/settings/referral` (`ReferralSettingsForm`،
-هم‌الگو با `ShippingSettingsForm`) + آمار فقط‌خواندنی (کل دعوت،
-کل پاداش صادرشده). API: `GET/PATCH /api/v1/referral-settings`
-(`SETTINGS_MANAGE` موجود — پرمیشن جدید اضافه نشد).
-
-تست‌ها: TS/ESLint/Vitest (۳۸۷ تست، ۱۳ تست جدید Validation)/Build
-همه سبز.
+- کد رفرال هر کاربر بعد از اولین خرید خودش ساخته می‌شود
+  (`processReferralEventsAfterOrder` از `createOrder()`، Best-effort)؛
+  نبودِ `User.referralCode` یعنی «هنوز فعال نشده».
+- `Referral`: یک رکورد به‌ازای هر دعوت‌شده (`invitee` یکتا). تاریخ ساخت
+  آن شروع مدت پاداش است.
+- `ReferralPayout`: پاداش واریزشده هر دعوت‌کننده در هر دوره
+  (`{period, referrer}` یکتا)، Snapshot با ریز سفارش‌ها.
+- `ReferralSettings` (Singleton): `enabled` (پیش‌فرض `false`)،
+  `maxReferralsPerUser`، `rewardPercentage`، `rewardMonths`.
+- ثبت‌نام: `?ref=` یا لینک کوتاه `/r/CODE`؛ فقط برای کاربر تازه‌ساخته‌شده
+  (`attachReferrerOnSignup`، Best-effort).
+- Storefront: `/account/referral`. Dashboard: `/dashboard/settings/referral`
+  و `/dashboard/referral-rewards`.
 
 **بنر «دعوت دوستان» در `/account` بازطراحی شد** — طبق اسکرین‌شات
 رفرنس دقیق دومِ کارفرما (صفحه «حساب من» یک اپ دیگر): به‌جای یک
