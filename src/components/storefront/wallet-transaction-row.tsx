@@ -1,6 +1,7 @@
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  Gift,
   ShoppingBag,
   Settings2,
   type LucideIcon,
@@ -16,6 +17,7 @@ const CATEGORY_CONFIG: Record<
   topup: { label: "شارژ کیف پول", icon: ArrowDownToLine, badgeClassName: "bg-emerald-50 text-emerald-600" },
   withdrawal: { label: "درخواست تسویه", icon: ArrowUpFromLine, badgeClassName: "bg-rose-50 text-rose-600" },
   order_payment: { label: "پرداخت سفارش", icon: ShoppingBag, badgeClassName: "bg-blue-50 text-blue-600" },
+  referral_reward: { label: "پاداش دعوت دوستان", icon: Gift, badgeClassName: "bg-amber-50 text-amber-600" },
   manual_adjustment: {
     label: "تعدیل توسط پشتیبانی",
     icon: Settings2,

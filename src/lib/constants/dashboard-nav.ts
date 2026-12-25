@@ -21,6 +21,7 @@ import {
   Tags,
   Banknote,
   Megaphone,
+  Gift,
 } from "lucide-react";
 
 export interface DashboardNavItem {
@@ -80,6 +81,7 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
     icon: Banknote,
     items: [
       { label: "درخواست‌های برداشت", href: "/dashboard/wallets/withdrawals", icon: Wallet, enabled: true },
+      { label: "پاداش دعوت", href: "/dashboard/referral-rewards", icon: Gift, enabled: true },
       { label: "نیازمند بررسی دستی", href: "/dashboard/manual-review", icon: TriangleAlert, enabled: true },
       { label: "چک‌های دریافتی", href: "/dashboard/checks", icon: Landmark, enabled: true },
     ],

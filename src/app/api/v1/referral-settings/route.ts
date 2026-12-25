@@ -14,22 +14,14 @@ export async function GET() {
   await connectToDatabase();
   const settings = await getReferralSettings();
 
-  // آمار کلی فقط‌خواندنی — به ادمین کمک می‌کند وضعیت واقعی سیستم را
-  // بدون نیاز به یک صفحهٔ گزارش‌گیری جداگانه ببیند (Scope فعلی).
-  const [totalReferrals, totalRewarded] = await Promise.all([
-    Referral.countDocuments({}),
-    Referral.countDocuments({ status: "rewarded" }),
-  ]);
+  const totalReferrals = await Referral.countDocuments({});
 
   return apiSuccess({
     enabled: settings.enabled,
     maxReferralsPerUser: settings.maxReferralsPerUser,
-    rewardDiscountPercentage: settings.rewardDiscountPercentage,
-    rewardMaxDiscountAmount: settings.rewardMaxDiscountAmount,
-    minInviteeOrderAmount: settings.minInviteeOrderAmount,
-    rewardCouponValidityDays: settings.rewardCouponValidityDays,
+    rewardPercentage: settings.rewardPercentage,
+    rewardMonths: settings.rewardMonths,
     totalReferrals,
-    totalRewarded,
   });
 }
 
@@ -58,7 +50,7 @@ export async function PATCH(request: Request) {
     targetType: "ReferralSettings",
     description: `تنظیمات دعوت دوستان ویرایش شد (${
       parsed.data.enabled
-        ? `فعال، پاداش ${parsed.data.rewardDiscountPercentage.toLocaleString("fa-IR")}٪`
+        ? `فعال، پاداش ${parsed.data.rewardPercentage.toLocaleString("fa-IR")}٪`
         : "غیرفعال"
     })`,
   });

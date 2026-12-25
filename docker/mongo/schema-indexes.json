@@ -592,6 +592,21 @@
         }
       ]
     },
+    "referralpayouts": {
+      "model": "ReferralPayout",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "period": 1,
+            "referrer": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
     "referrals": {
       "model": "Referral",
       "autoIndex": null,
@@ -607,12 +622,6 @@
         {
           "key": {
             "referrer": 1
-          },
-          "options": {}
-        },
-        {
-          "key": {
-            "status": 1
           },
           "options": {}
         }

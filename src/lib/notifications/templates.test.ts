@@ -11,7 +11,6 @@ import {
   orderStatusText,
   personalCouponText,
   publicCouponText,
-  referralRewardText,
   stripCouponLines,
 } from "./templates";
 
@@ -82,7 +81,8 @@ describe("notification templates", () => {
 
   it("stripCouponLines removes the structured lines but keeps other sentences", () => {
     expect(stripCouponLines(publicCouponText(coupon).content)).toBe("");
-    const reward = referralRewardText(coupon).content;
+    // متن اعلان‌های قدیمی که هنوز در دیتابیس مانده‌اند.
+    const reward = `به‌خاطر فعالیت زیرمجموعه شما\n${publicCouponText(coupon).content}`;
     const stripped = stripCouponLines(reward);
     expect(stripped).toContain("به‌خاطر فعالیت زیرمجموعه شما");
     expect(stripped).not.toContain("SUMMER20");

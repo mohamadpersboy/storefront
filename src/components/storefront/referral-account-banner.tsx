@@ -10,7 +10,7 @@ import { Gift, ChevronLeft } from "lucide-react";
  * همان رفرنس است.
  *
  * فقط از `/account` صدا زده می‌شود و فقط وقتی
- * `ReferralSettings.enabled` باشد رندر می‌شود (چک در خود صفحه).
+ * `isReferralProgramActive` باشد رندر می‌شود (چک در خود صفحه).
  */
 export function ReferralAccountBanner() {
   return (
@@ -24,7 +24,7 @@ export function ReferralAccountBanner() {
       <div className="min-w-0 flex-1">
         <p className="text-sm font-bold">دوستاتو دعوت کن، هدیه بگیر!</p>
         <p className="mt-0.5 truncate text-xs text-white/80">
-          به‌ازای هر دعوت موفق، یک کد تخفیف هدیه بگیرید
+          از هر خرید دوستان خود پاداش بگیرید
         </p>
       </div>
       <ChevronLeft className="size-4 shrink-0 text-white/70" aria-hidden="true" />

@@ -6,8 +6,7 @@ export default function ReferralSettingsPage() {
       <div>
         <h1 className="text-lg font-semibold text-foreground">دعوت دوستان</h1>
         <p className="mt-1 text-sm text-muted">
-          سقف تعداد دعوت هر کاربر، درصد/سقف پاداش، و حداقل مبلغ اولین
-          خرید دعوت‌شده
+          درصد پاداش از خرید دوستان، مدت آن و سقف تعداد دعوت هر کاربر
         </p>
       </div>
       <ReferralSettingsForm />

@@ -11,7 +11,8 @@ export const dedupeKeys = {
   couponExpiry: (couponId: string, userId: string) => `coupon-expiry:${couponId}:${userId}`,
   referralSignup: (referralId: string) => `referral-signup:${referralId}`,
   referralFirstPurchase: (referralId: string) => `referral-first-purchase:${referralId}`,
-  referralReward: (referralId: string) => `referral-reward:${referralId}`,
+  referralReward: (periodKey: string, referrerId: string) =>
+    `referral-reward:${periodKey}:${referrerId}`,
   dailySpecialOffer: (dateKey: string) => `daily-special-offer:${dateKey}`,
 } as const;
 

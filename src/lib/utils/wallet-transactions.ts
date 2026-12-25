@@ -1,7 +1,7 @@
 /**
- * طبقه‌بندی هر ردیف `WalletTransaction` به یکی از ۴ نوعی که کارفرما
- * برای کیف پول تعریف کرد: شارژ، درخواست تسویه، پرداخت سفارش (چه
- * کامل از کیف پول چه ترکیبی با درگاه)، و تعدیل دستی پشتیبانی.
+ * طبقه‌بندی هر ردیف `WalletTransaction` به یکی از انواع کیف
+ * پول: شارژ، درخواست تسویه، پرداخت سفارش (چه کامل از کیف پول چه
+ * ترکیبی با درگاه)، پاداش دعوت دوستان، و تعدیل دستی پشتیبانی.
  *
  * **چرا «پرداخت با کیف پول» و «پرداخت ترکیبی» یک دسته‌اند؟** خود
  * دفتر کیف پول (`WalletTransaction`) فقط «چقدر برای سفارش #X کسر
@@ -21,6 +21,7 @@ export type WalletTransactionCategory =
   | "topup"
   | "withdrawal"
   | "order_payment"
+  | "referral_reward"
   | "manual_adjustment";
 
 export function classifyWalletTransaction(reason: string): WalletTransactionCategory {
@@ -29,6 +30,9 @@ export function classifyWalletTransaction(reason: string): WalletTransactionCate
   }
   if (reason.startsWith("درخواست برداشت") || reason.startsWith("استرداد درخواست برداشت")) {
     return "withdrawal";
+  }
+  if (reason.startsWith("پاداش دعوت دوستان")) {
+    return "referral_reward";
   }
   if (reason.includes("سفارش #")) {
     return "order_payment";

@@ -18,8 +18,8 @@ const allItems = [
 describe("منوی پنل", () => {
   it("هیچ بخشی گم یا تکراری نشده و هر لینک صفحه واقعی دارد", () => {
     const hrefs = allItems.map((item) => item.href);
-    expect(hrefs).toHaveLength(16);
-    expect(new Set(hrefs).size).toBe(16);
+    expect(hrefs).toHaveLength(17);
+    expect(new Set(hrefs).size).toBe(17);
     for (const href of hrefs) {
       expect(existsSync(path.join(process.cwd(), "src/app/(dashboard)", href, "page.tsx")), href).toBe(true);
     }

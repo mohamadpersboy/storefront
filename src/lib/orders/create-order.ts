@@ -350,7 +350,7 @@ export async function createOrder(params: CreateOrderParams) {
   // دستی «ارسال وضعیت به مشتری» در صفحهٔ جزئیات سفارش انجام می‌شود.
 
   try {
-    await processReferralEventsAfterOrder(customer, subtotal);
+    await processReferralEventsAfterOrder(customer);
   } catch (error) {
     // Best-effort — دقیقاً هم‌الگو با ثبت Coupon Redemption بالا: سفارش
     // که تازه با موفقیت ثبت شده هرگز نباید به‌خاطر این مرحله Fail شود.

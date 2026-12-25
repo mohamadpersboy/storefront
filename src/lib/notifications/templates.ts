@@ -134,7 +134,7 @@ export function couponExpiryReminderText(c: CouponSnapshot, now: Date): Notifica
 export function referralSignupText(): NotificationText {
   return {
     title: "🎉 یکی از زیرمجموعه‌های شما ثبت‌نام کرد",
-    content: "با اولین خرید او، پاداش شما فعال می‌شود.",
+    content: "از خریدهای تحویل‌شده او پاداش می‌گیرید.",
   };
 }
 
@@ -145,12 +145,10 @@ export function referralFirstPurchaseText(): NotificationText {
   };
 }
 
-export function referralRewardText(c: CouponSnapshot): NotificationText {
+export function referralRewardText(amount: number, periodLabel: string): NotificationText {
   return {
-    title: "💰 پاداش دعوت دوستان برای شما ثبت شد",
-    content: ["به‌خاطر فعالیت زیرمجموعه شما، یک کد تخفیف دریافت کردید.", ...couponLines(c)].join(
-      "\n",
-    ),
+    title: "💰 پاداش دعوت دوستان به کیف پول شما واریز شد",
+    content: `${formatToman(amount)} بابت خرید دوستان شما از ${periodLabel}.`,
   };
 }
 

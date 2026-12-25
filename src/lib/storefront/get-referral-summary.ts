@@ -1,34 +1,35 @@
-import { connectToDatabase } from "@/lib/db/connect";
-import { Referral, type ReferralStatus } from "@/models/Referral";
-import { Coupon } from "@/models/Coupon";
 import type { Types } from "mongoose";
+import { connectToDatabase } from "@/lib/db/connect";
+import { Referral } from "@/models/Referral";
+import { ReferralPayout } from "@/models/ReferralPayout";
+import { getReferralSettings } from "@/models/ReferralSettings";
+import { lastClosedPeriod } from "@/lib/referrals/period";
+import { computeRewardLines } from "@/lib/referrals/rewards";
 
 export type ReferralInviteeSummary = {
   id: string;
   displayName: string;
-  status: ReferralStatus;
-  createdAt: string;
+  /** پاداش خرید این دوست در آخرین دوره. مبلغ خرید او عمداً هرگز به دعوت‌کننده داده نمی‌شود. */
+  reward: number;
 };
 
 export type ReferralPageData = {
   /** `null` یعنی هنوز اولین خرید خودِ کاربر کامل نشده — کد رفرال هنوز وجود ندارد. */
   referralCode: string | null;
-  pendingCount: number;
-  rewardedCount: number;
-  totalCount: number;
   invitees: ReferralInviteeSummary[];
-  /** کدهای تخفیف پاداشی که هنوز مصرف نشده‌اند (برای نمایش/کپی به کاربر). */
-  activeRewardCoupons: Array<{ code: string; discountPercentage: number; expiresAt: string }>;
+  /** آخرین دوره تمام‌شده. */
+  period: {
+    label: string;
+    total: number;
+    isPaid: boolean;
+  };
 };
 
 type LeanInvitee = { _id: Types.ObjectId; fullName?: string; phoneNumber: string };
 
 type LeanReferral = {
   _id: Types.ObjectId;
-  status: ReferralStatus;
-  createdAt: Date;
-  rewardCoupon: Types.ObjectId | null;
-  invitee: LeanInvitee | Types.ObjectId | null;
+  invitee: LeanInvitee | null;
 };
 
 /** شمارهٔ موبایل را برای نمایش عمومی جزئی می‌پوشاند (مثلاً 0912***4321). */
@@ -40,56 +41,49 @@ function maskPhoneNumber(phoneNumber: string): string {
 export async function getReferralPageData(
   userId: string,
   referralCode: string | null,
+  now: Date = new Date(),
 ): Promise<ReferralPageData> {
   await connectToDatabase();
+  const period = lastClosedPeriod(now);
 
-  const referrals = (await Referral.find({ referrer: userId })
-    .sort({ createdAt: -1 })
-    .populate({ path: "invitee", select: "fullName phoneNumber" })
-    .lean()) as unknown as LeanReferral[];
+  const [referrals, payout, settings] = await Promise.all([
+    Referral.find({ referrer: userId })
+      .sort({ createdAt: -1 })
+      .populate({ path: "invitee", select: "fullName phoneNumber" })
+      .lean<LeanReferral[]>(),
+    ReferralPayout.findOne({ period: period.key, referrer: userId }).select("amount lines").lean(),
+    getReferralSettings(),
+  ]);
 
-  const pendingCount = referrals.filter((r) => r.status === "pending").length;
-  const rewardedCount = referrals.filter((r) => r.status === "rewarded").length;
+  // دوره پرداخت‌شده از Snapshot خوانده می‌شود تا با مبلغ کیف پول یکی باشد.
+  const lines = payout
+    ? payout.lines.map((l) => ({ inviteeId: String(l.invitee), reward: l.reward }))
+    : await computeRewardLines({
+        from: period.start,
+        to: period.end,
+        percentage: settings.rewardPercentage,
+        months: settings.rewardMonths,
+        referrerId: userId,
+      });
 
-  const invitees: ReferralInviteeSummary[] = referrals
-    .filter(
-      (r): r is LeanReferral & { invitee: LeanInvitee } =>
-        !!r.invitee && typeof r.invitee === "object" && "phoneNumber" in r.invitee,
-    )
-    .map((r) => ({
-      id: String(r._id),
-      displayName: r.invitee.fullName?.trim() || maskPhoneNumber(r.invitee.phoneNumber),
-      status: r.status,
-      createdAt: r.createdAt.toISOString(),
-    }));
-
-  const rewardCouponIds = referrals
-    .filter((r) => r.status === "rewarded" && r.rewardCoupon)
-    .map((r) => r.rewardCoupon);
-
-  const activeRewardCoupons =
-    rewardCouponIds.length > 0
-      ? await Coupon.find({
-          _id: { $in: rewardCouponIds },
-          status: "active",
-          usedCount: 0,
-          expiresAt: { $gt: new Date() },
-        })
-          .select("code discountPercentage expiresAt")
-          .sort({ createdAt: -1 })
-          .lean()
-      : [];
+  const rewardByInvitee = new Map<string, number>();
+  for (const line of lines) {
+    rewardByInvitee.set(line.inviteeId, (rewardByInvitee.get(line.inviteeId) ?? 0) + line.reward);
+  }
 
   return {
     referralCode,
-    pendingCount,
-    rewardedCount,
-    totalCount: referrals.length,
-    invitees,
-    activeRewardCoupons: activeRewardCoupons.map((c) => ({
-      code: c.code,
-      discountPercentage: c.discountPercentage,
-      expiresAt: c.expiresAt.toISOString(),
-    })),
+    invitees: referrals
+      .filter((r): r is LeanReferral & { invitee: LeanInvitee } => r.invitee !== null)
+      .map((r) => ({
+        id: String(r._id),
+        displayName: r.invitee.fullName?.trim() || maskPhoneNumber(r.invitee.phoneNumber),
+        reward: rewardByInvitee.get(String(r.invitee._id)) ?? 0,
+      })),
+    period: {
+      label: period.label,
+      total: payout?.amount ?? lines.reduce((sum, l) => sum + l.reward, 0),
+      isPaid: Boolean(payout),
+    },
   };
 }

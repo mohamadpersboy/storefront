@@ -35,7 +35,7 @@ export function ReferralCodeCard({ code, inviteUrl }: ReferralCodeCardProps) {
       try {
         await navigator.share({
           title: "دعوت به فروشگاه اینترنتی فرش سَقَطچی",
-          text: "با این لینک ثبت‌نام کن و از تخفیف ویژه استفاده کن!",
+          text: "با این لینک در فرش سقطچی ثبت‌نام کن.",
           url: inviteUrl,
         });
       } catch {

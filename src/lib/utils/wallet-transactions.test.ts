@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { classifyWalletTransaction } from "./wallet-transactions";
 
 describe("classifyWalletTransaction", () => {
+  it("واریز پاداش دعوت دوستان دسته خودش را دارد", () => {
+    // متن دقیق از pay-rewards.ts
+    expect(classifyWalletTransaction("پاداش دعوت دوستان، ۲۴ آبان تا ۲۳ آذر ۱۴۰۵")).toBe("referral_reward");
+  });
+
   it("classifies a gateway top-up as topup", () => {
     // متن دقیق از wallet/topup/callback/route.ts
     expect(

@@ -44,7 +44,6 @@ export async function attachReferrerOnSignup(
     referrer: referrer._id,
     invitee: newUser._id,
     code,
-    status: "pending",
   });
 
   await notifyReferralSignup({ referralId: referral._id, referrerId: referrer._id });

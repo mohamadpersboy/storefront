@@ -59,6 +59,24 @@ export function getTehranPeriods(now: Date): TehranPeriods {
   };
 }
 
+/** لحظه شروع یک روز شمسی به وقت تهران (UTC). */
+export function startOfJalaliDay(jy: number, jm: number, jd: number): Date {
+  const g = toGregorian(jy, jm, jd);
+  return startOfDay(Date.UTC(g.gy, g.gm - 1, g.gd));
+}
+
+/** روز شمسی یک لحظه به وقت تهران. */
+export function jalaliDayOf(date: Date): { jy: number; jm: number; jd: number } {
+  const p = getZonedParts(date, BUSINESS_TIME_ZONE);
+  return toJalaali(p.year, p.month, p.day);
+}
+
+/** «۳ دی ۱۴۰۵» به وقت تهران. */
+export function formatTehranDate(date: Date): string {
+  const { jy, jm, jd } = jalaliDayOf(date);
+  return toPersianDigits(`${jd} ${PERSIAN_MONTH_NAMES[jm - 1]} ${jy}`);
+}
+
 /** «۳ دی ۱۴۰۵، ۱۴:۰۵» به وقت تهران. */
 export function formatTehranDateTime(date: Date): string {
   const p = getZonedParts(date, BUSINESS_TIME_ZONE);

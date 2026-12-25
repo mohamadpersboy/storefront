@@ -193,21 +193,21 @@ export async function notifyReferralFirstPurchase(p: {
   });
 }
 
+/** پاداش یک دوره بعد از تأیید مالک به کیف پول واریز شد. */
 export async function notifyReferralReward(p: {
-  referralId: Id;
+  payoutId: Id;
+  periodKey: string;
+  periodLabel: string;
   referrerId: Id;
-  coupon: CouponSnapshot;
+  amount: number;
 }): Promise<void> {
-  const referralId = String(p.referralId);
   await safeCreateNotification({
     audience: "user",
     userId: p.referrerId,
     type: "referral",
-    ...referralRewardText(p.coupon),
-    link: NOTIFICATION_LINKS.coupons,
-    ref: { kind: "referral", id: referralId },
-    meta: couponMeta(p.coupon),
-    expiresAt: p.coupon.expiresAt,
-    dedupeKey: dedupeKeys.referralReward(referralId),
+    ...referralRewardText(p.amount, p.periodLabel),
+    link: NOTIFICATION_LINKS.referral,
+    ref: { kind: "referral", id: String(p.payoutId) },
+    dedupeKey: dedupeKeys.referralReward(p.periodKey, String(p.referrerId)),
   });
 }

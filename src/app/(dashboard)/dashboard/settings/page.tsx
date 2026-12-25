@@ -102,7 +102,7 @@ const settingsSections = [
     href: "/dashboard/settings/referral",
     icon: Gift,
     title: "دعوت دوستان",
-    description: "سقف تعداد دعوت، درصد پاداش، و حداقل مبلغ اولین خرید دعوت‌شده",
+    description: "درصد پاداش از خرید دوستان، مدت آن و سقف تعداد دعوت",
   },
   {
     href: "/dashboard/settings/activity-log",

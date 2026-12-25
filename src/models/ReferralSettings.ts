@@ -4,9 +4,8 @@ const SINGLETON_ID = "referral-settings";
 
 /**
  * تنظیمات سیستم «دعوت دوستان» — Singleton، هم‌الگو با
- * `DiscountSettings`/`ShippingSettings`. هر سه پارامتری که کارفرما
- * صریحاً گفت باید از Dashboard قابل تنظیم باشد اینجاست: سقف تعداد
- * دعوت هر نفر، درصد/سقف پاداش، و حداقل مبلغ اولین خرید دعوت‌شده.
+ * `DiscountSettings`/`ShippingSettings`. پاداش درصدی از هر
+ * خرید تحویل‌شده دوستان است و با تأیید مالک به کیف پول می‌رود.
  *
  * `enabled` عمداً پیش‌فرض `false` است — دقیقاً همان اصل
  * `ShippingSettings.freeShippingEnabled`: تا کارفرما خودش صریحاً
@@ -18,14 +17,10 @@ export interface IReferralSettings {
   enabled: boolean;
   /** حداکثر تعداد دعوتی که هر کاربر می‌تواند ثبت کند — `null` یعنی نامحدود. */
   maxReferralsPerUser: number | null;
-  /** درصد تخفیف کد پاداشی که به دعوت‌کننده داده می‌شود. */
-  rewardDiscountPercentage: number;
-  /** سقف مبلغ تخفیف کد پاداش — `null` یعنی بدون سقف (هم‌الگو با `Coupon.maxDiscountAmount`). */
-  rewardMaxDiscountAmount: number | null;
-  /** حداقل مبلغ (Subtotal) اولین سفارش دعوت‌شده تا پاداش صادر شود. */
-  minInviteeOrderAmount: number;
-  /** مدت اعتبار کد پاداش صادرشده، برحسب روز از لحظه صدور. */
-  rewardCouponValidityDays: number;
+  /** درصد پاداش از هر خرید دوستان (بعد از تخفیف، بدون ارسال)؛ صفر یعنی هنوز تعیین نشده. */
+  rewardPercentage: number;
+  /** خرید هر دوست تا چند ماه بعد از ثبت‌نامش پاداش دارد — `null` یعنی همیشه. */
+  rewardMonths: number | null;
   updatedAt: Date;
 }
 
@@ -34,10 +29,8 @@ const ReferralSettingsSchema = new Schema<IReferralSettings>(
     _id: { type: String, default: SINGLETON_ID },
     enabled: { type: Boolean, default: false },
     maxReferralsPerUser: { type: Number, default: null, min: 1 },
-    rewardDiscountPercentage: { type: Number, default: 10, min: 0, max: 100 },
-    rewardMaxDiscountAmount: { type: Number, default: null, min: 0 },
-    minInviteeOrderAmount: { type: Number, default: 0, min: 0 },
-    rewardCouponValidityDays: { type: Number, default: 30, min: 1 },
+    rewardPercentage: { type: Number, default: 0, min: 0, max: 100 },
+    rewardMonths: { type: Number, default: null, min: 1 },
   },
   { timestamps: { createdAt: false, updatedAt: true } },
 );
@@ -58,4 +51,11 @@ export async function getReferralSettings() {
     { $setOnInsert: { _id: SINGLETON_ID } },
     { upsert: true, returnDocument: "after", setDefaultsOnInsert: true },
   );
+}
+
+/** برنامه فقط وقتی به مشتری نشان داده می‌شود که روشن باشد و درصد داشته باشد. */
+export function isReferralProgramActive(
+  settings: Pick<IReferralSettings, "enabled" | "rewardPercentage"> | null | undefined,
+): boolean {
+  return Boolean(settings?.enabled) && (settings?.rewardPercentage ?? 0) > 0;
 }

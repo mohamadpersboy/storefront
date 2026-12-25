@@ -16,7 +16,7 @@ import { countUsableCoupons } from "@/lib/storefront/get-user-coupons";
 import { WithdrawalRequest } from "@/models/WithdrawalRequest";
 import { Address } from "@/models/Address";
 import { CustomerBankAccount } from "@/models/CustomerBankAccount";
-import { getReferralSettings } from "@/models/ReferralSettings";
+import { getReferralSettings, isReferralProgramActive } from "@/models/ReferralSettings";
 import { ROLE_LABELS } from "@/lib/constants/role-labels";
 import { formatTomanGlyph } from "@/lib/utils/format";
 import { PageHeader } from "@/components/storefront/page-header";
@@ -128,7 +128,7 @@ export default async function AccountPage() {
         </section>
 
         {/* بنر دعوت دوستان — فقط وقتی از Dashboard فعال شده باشد */}
-        {referralSettings?.enabled && <ReferralAccountBanner />}
+        {isReferralProgramActive(referralSettings) && <ReferralAccountBanner />}
 
         {/* خرید و سفارش‌ها */}
         <section>

@@ -120,21 +120,24 @@ describe("order notifications", () => {
 });
 
 describe("referral notifications", () => {
-  it("signup, first purchase and reward go to the referrer, once per referral", async () => {
+  it("signup, first purchase and reward go to the referrer, once per event", async () => {
     await notifyReferralSignup({ referralId: "r1", referrerId: "u9" });
     await notifyReferralFirstPurchase({ referralId: "r1", referrerId: "u9" });
     await notifyReferralReward({
-      referralId: "r1",
+      payoutId: "p1",
+      periodKey: "1405-09",
+      periodLabel: "۲۴ آبان تا ۲۳ آذر ۱۴۰۵",
       referrerId: "u9",
-      coupon: { code: "REF-1", discountPercentage: 10, maxDiscountAmount: null, minOrderAmount: 0, expiresAt: new Date("2026-11-01T00:00:00Z") },
+      amount: 250000,
     });
     const calls = safeCreate.mock.calls.map((c) => c[0]);
     expect(calls.every((c) => c.userId === "u9" && c.type === "referral")).toBe(true);
     expect(calls.map((c) => c.dedupeKey)).toEqual([
       "referral-signup:r1",
       "referral-first-purchase:r1",
-      "referral-reward:r1",
+      "referral-reward:1405-09:u9",
     ]);
-    expect(calls[2].content).toContain("REF-1");
+    expect(calls[2].content).toContain("۲۵۰");
+    expect(calls[2].content).toContain("۲۴ آبان تا ۲۳ آذر ۱۴۰۵");
   });
 });

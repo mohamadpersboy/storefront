@@ -1,80 +1,46 @@
 import { describe, expect, it } from "vitest";
 import { updateReferralSettingsSchema } from "./referral-settings";
+import { payReferralRewardsSchema } from "./referral-rewards";
 
-const validPayload = {
-  enabled: true,
-  maxReferralsPerUser: 10,
-  rewardDiscountPercentage: 15,
-  rewardMaxDiscountAmount: 200000,
-  minInviteeOrderAmount: 100000,
-  rewardCouponValidityDays: 30,
-};
+const valid = { enabled: true, maxReferralsPerUser: 10, rewardPercentage: 2.5, rewardMonths: 6 };
+const accepts = (change: Record<string, unknown>) =>
+  updateReferralSettingsSchema.safeParse({ ...valid, ...change }).success;
 
 describe("updateReferralSettingsSchema", () => {
-  it("accepts a fully valid payload", () => {
-    expect(updateReferralSettingsSchema.safeParse(validPayload).success).toBe(true);
+  it("تنظیم کامل و مقدارهای نامحدود را می‌پذیرد", () => {
+    expect(accepts({})).toBe(true);
+    expect(accepts({ maxReferralsPerUser: null })).toBe(true);
+    expect(accepts({ rewardMonths: null })).toBe(true);
+    expect(accepts({ rewardPercentage: 0.29 })).toBe(true);
   });
 
-  it("accepts null maxReferralsPerUser (unlimited)", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      maxReferralsPerUser: null,
-    });
-    expect(result.success).toBe(true);
+  it("درصد بیرون از بازه یا با بیش از دو رقم اعشار رد می‌شود", () => {
+    for (const rewardPercentage of [-1, 100.5, 1.234]) expect(accepts({ rewardPercentage })).toBe(false);
   });
 
-  it("accepts null rewardMaxDiscountAmount (no cap)", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      rewardMaxDiscountAmount: null,
-    });
-    expect(result.success).toBe(true);
+  it("فعال کردن بدون درصد رد می‌شود، ولی خاموش با درصد صفر مجاز است", () => {
+    expect(accepts({ rewardPercentage: 0 })).toBe(false);
+    expect(accepts({ enabled: false, rewardPercentage: 0 })).toBe(true);
   });
 
-  it("rejects a zero maxReferralsPerUser (must be at least 1, use null for unlimited)", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      maxReferralsPerUser: 0,
-    });
-    expect(result.success).toBe(false);
+  it("مدت و سقف دعوت باید عدد کامل و حداقل ۱ باشند", () => {
+    for (const value of [0, 1.5]) {
+      expect(accepts({ rewardMonths: value })).toBe(false);
+      expect(accepts({ maxReferralsPerUser: value })).toBe(false);
+    }
   });
 
-  it("rejects a discount percentage above 100", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      rewardDiscountPercentage: 150,
-    });
-    expect(result.success).toBe(false);
+  it("نبودن کلید فعال بودن رد می‌شود", () => {
+    expect(accepts({ enabled: undefined })).toBe(false);
   });
+});
 
-  it("rejects a negative discount percentage", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      rewardDiscountPercentage: -5,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a negative minInviteeOrderAmount", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      minInviteeOrderAmount: -1,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a zero rewardCouponValidityDays", () => {
-    const result = updateReferralSettingsSchema.safeParse({
-      ...validPayload,
-      rewardCouponValidityDays: 0,
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects a missing enabled field", () => {
-    const rest: Record<string, unknown> = { ...validPayload };
-    delete rest.enabled;
-    const result = updateReferralSettingsSchema.safeParse(rest);
-    expect(result.success).toBe(false);
+describe("payReferralRewardsSchema", () => {
+  it("دوره معتبر و جمع مثبت می‌خواهد", () => {
+    const ok = (value: unknown) => payReferralRewardsSchema.safeParse(value).success;
+    expect(ok({ period: "1405-09", expectedTotal: 1000 })).toBe(true);
+    expect(ok({ period: "1405-9", expectedTotal: 1000 })).toBe(false);
+    expect(ok({ period: "1405-09", expectedTotal: -1 })).toBe(false);
+    expect(ok({ period: "1405-09" })).toBe(false);
   });
 });
