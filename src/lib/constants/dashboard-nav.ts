@@ -23,6 +23,7 @@ import {
   Banknote,
   Megaphone,
   Gift,
+  ThumbsUp,
 } from "lucide-react";
 
 export interface DashboardNavItem {
@@ -64,6 +65,7 @@ export const dashboardNavGroups: DashboardNavGroup[] = [
       { label: "محصولات", href: "/dashboard/products", icon: Package, enabled: true },
       { label: "دسته‌بندی‌ها", href: "/dashboard/categories", icon: FolderTree, enabled: true },
       { label: "برندها", href: "/dashboard/brands", icon: Award, enabled: true },
+      { label: "پیشنهاد فروشنده", href: "/dashboard/seller-picks", icon: ThumbsUp, enabled: true },
       { label: "آمار محصولات", href: "/dashboard/product-stats", icon: ChartColumn, enabled: true },
     ],
   },

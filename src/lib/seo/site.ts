@@ -30,6 +30,7 @@ export const PUBLIC_STATIC_PATHS = [
   "/",
   "/categories",
   "/categories/all",
+  "/seller-picks",
   "/about",
   "/contact",
   "/faq",

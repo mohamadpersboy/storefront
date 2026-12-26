@@ -8,6 +8,7 @@ import {
 import { FreeShippingBanner } from "@/components/storefront/free-shipping-banner";
 import { BrandsSection, type HomepageBrand } from "@/components/storefront/brands-section";
 import { AmazingOffersSection } from "@/components/storefront/amazing-offers-section";
+import { SellerPicksSection } from "@/components/storefront/seller-picks-section";
 import { BestSellersSection } from "@/components/storefront/best-sellers-section";
 import { LatestProductsSection } from "@/components/storefront/latest-products-section";
 import { CategoryProductsSection } from "@/components/storefront/category-products-section";
@@ -31,6 +32,7 @@ import {
   getPriorityCategorySections,
   type CategoryProductSection,
 } from "@/lib/storefront/homepage-products";
+import { getSellerPickCards } from "@/lib/seller-picks/store";
 import { publicPageMetadata } from "@/lib/seo/site";
 
 const HOME_TITLE = "فرش سقطچی | فروشگاه تخصصی فرش";
@@ -224,6 +226,16 @@ async function getAmazingOffersSafe(): Promise<ProductCardData[]> {
   }
 }
 
+async function getSellerPicksSafe(): Promise<ProductCardData[]> {
+  try {
+    await connectToDatabase();
+    return (await getSellerPickCards(1, 8)).items;
+  } catch (error) {
+    rethrowIfIsrStrictDbError(error);
+    return [];
+  }
+}
+
 async function getBestSellersSafe(): Promise<ProductCardData[]> {
   try {
     await connectToDatabase();
@@ -271,6 +283,7 @@ export default async function StorefrontHomePage() {
     aboutUs,
     supportContact,
     amazingOffers,
+    sellerPicks,
     bestSellers,
     latestProducts,
     priorityCategorySections,
@@ -283,6 +296,7 @@ export default async function StorefrontHomePage() {
     getAboutUsContent(),
     getSupportContactSafe(),
     getAmazingOffersSafe(),
+    getSellerPicksSafe(),
     getBestSellersSafe(),
     getLatestProductsSafe(),
     getPriorityCategorySectionsSafe(),
@@ -298,6 +312,7 @@ export default async function StorefrontHomePage() {
       ) : null}
       <BrandsSection brands={brands} />
       <AmazingOffersSection items={amazingOffers} />
+      <SellerPicksSection items={sellerPicks} />
       <BestSellersSection items={bestSellers} />
       <LatestProductsSection items={latestProducts} />
       {priorityCategorySections.map((section) => (

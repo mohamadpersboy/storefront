@@ -720,6 +720,20 @@
         }
       ]
     },
+    "sellerpicks": {
+      "model": "SellerPick",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "product": 1
+          },
+          "options": {
+            "unique": true
+          }
+        }
+      ]
+    },
     "shippingsettings": {
       "model": "ShippingSettings",
       "autoIndex": null,
