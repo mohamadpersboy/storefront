@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import {
+  LayoutDashboard,
   Package,
   Ticket,
   Wallet as WalletIcon,
@@ -17,6 +18,7 @@ import { WithdrawalRequest } from "@/models/WithdrawalRequest";
 import { Address } from "@/models/Address";
 import { CustomerBankAccount } from "@/models/CustomerBankAccount";
 import { getReferralSettings, isReferralProgramActive } from "@/models/ReferralSettings";
+import { PERMISSIONS, roleHasPermission } from "@/lib/constants/rbac";
 import { ROLE_LABELS } from "@/lib/constants/role-labels";
 import { formatTomanGlyph } from "@/lib/utils/format";
 import { PageHeader } from "@/components/storefront/page-header";
@@ -88,6 +90,7 @@ export default async function AccountPage() {
   const displayName = user.fullName || user.phoneNumber;
   const initials = displayName.slice(0, 2);
   const showRoleBadge = user.role !== "customer";
+  const canOpenDashboard = roleHasPermission(user.role, PERMISSIONS.DASHBOARD_READ);
   const walletBalance = wallet?.balance ?? 0;
 
   return (
@@ -126,6 +129,19 @@ export default async function AccountPage() {
             </div>
           </div>
         </section>
+
+        {/* ورود به پنل — در PWA نوار آدرس نیست و راه دیگری به پنل وجود ندارد */}
+        {canOpenDashboard && (
+          <div className="overflow-hidden rounded-[var(--radius-lg)] border border-[var(--color-primary)]/20 bg-white">
+            <AccountNavRow
+              href="/dashboard"
+              icon={LayoutDashboard}
+              iconClassName="bg-[var(--color-primary)]/10 text-[var(--color-primary)]"
+              title="پنل مدیریت"
+              subtitle="ورود به داشبورد فروشگاه"
+            />
+          </div>
+        )}
 
         {/* بنر دعوت دوستان — فقط وقتی از Dashboard فعال شده باشد */}
         {isReferralProgramActive(referralSettings) && <ReferralAccountBanner />}
