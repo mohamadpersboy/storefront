@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { changedImageFields } from "@/lib/media/image-form-fields";
 import { slugify } from "@/lib/utils/slugify";
 import {
   CategoryImageUploader,
@@ -107,9 +108,7 @@ export function CategoryForm({
         isActive,
         ...(isRootCategory
           ? {
-              imageUrl: image.imageUrl,
-              ...(image.imagePublicId ? { imagePublicId: image.imagePublicId } : {}),
-              imageBlurDataUrl: image.imageBlurDataUrl,
+              ...changedImageFields(image, initial?.imageUrl),
               showOnHomepage,
               sortOrder,
             }

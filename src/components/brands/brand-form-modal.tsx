@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { changedImageFields } from "@/lib/media/image-form-fields";
 import { slugify } from "@/lib/utils/slugify";
 import {
   BrandImageUploader,
@@ -75,9 +76,7 @@ export function BrandFormModal({
           name,
           slug,
           showOnHomepage,
-          imageUrl: image.imageUrl,
-          imagePublicId: image.imagePublicId,
-          imageBlurDataUrl: image.imageBlurDataUrl,
+          ...changedImageFields(image, initial?.imageUrl),
         }),
       });
       const body = await res.json();
