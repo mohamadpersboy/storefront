@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Menu, X, LogOut, ChevronDown } from "lucide-react";
+import { Menu, X, LogOut, ChevronDown, Store } from "lucide-react";
 import {
   dashboardNavBottom,
   dashboardNavGroups,
@@ -334,6 +334,14 @@ export function DashboardShell({
 
             {userMenuOpen ? (
               <div className="absolute left-0 top-full mt-2 w-44 rounded-[var(--radius-md)] border border-border bg-surface py-1 shadow-md">
+                <Link
+                  href="/"
+                  onClick={() => setUserMenuOpen(false)}
+                  className="flex w-full items-center gap-2 px-3 py-2 text-right text-sm text-foreground hover:bg-surface-subtle"
+                >
+                  <Store className="size-4" />
+                  بازگشت به سایت
+                </Link>
                 <button
                   onClick={handleLogout}
                   disabled={loggingOut}
