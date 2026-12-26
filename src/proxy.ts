@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
+import { getStoredRole } from "@/lib/auth/stored-role";
 
 /**
  * Re-enabled now that real OTP Authentication exists (Dashboard Backend
@@ -15,6 +16,10 @@ import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/auth/session";
  * (via getCurrentUser()) re-verifies the session and role server-side
  * on every request, because Proxy cannot be trusted as the sole
  * gatekeeper (see Next.js docs).
+ *
+ * The role inside the cookie is the one from login time. A "customer"
+ * cookie is therefore checked against the database before the visitor is
+ * turned away, so someone just promoted gets in without logging in again.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -32,11 +37,21 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (session.role === "customer") {
+  if (session.role === "customer" && !(await isPromoted(session.userId))) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();
+}
+
+async function isPromoted(userId: string): Promise<boolean> {
+  try {
+    const role = await getStoredRole(userId);
+    return role !== null && role !== "customer";
+  } catch (error) {
+    console.error("[proxy] خواندن نقش کاربر ناموفق بود", error);
+    return false;
+  }
 }
 
 export const config = {
