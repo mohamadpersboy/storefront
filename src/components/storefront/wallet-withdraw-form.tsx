@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeftRight, Info, Landmark } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
-import { digitsOnly, formatTomanGlyph } from "@/lib/utils/format";
+import { formatTomanGlyph } from "@/lib/utils/format";
 
 export type WithdrawDestination = {
   ownerName: string;
@@ -110,14 +110,9 @@ export function WalletWithdrawForm({
         <label className="mb-1.5 block text-xs font-medium text-[var(--sf-ink)]/70">
           مبلغ تسویه (تومان)
         </label>
-        <Input
-          dir="ltr"
-          inputMode="numeric"
-          value={amount === "" ? "" : String(amount)}
-          onChange={(e) => {
-            const digits = digitsOnly(e.target.value);
-            setAmount(digits === "" ? "" : Number(digits));
-          }}
+        <MoneyInput
+          value={amount}
+          onValueChange={(digits) => setAmount(digits === "" ? "" : Number(digits))}
         />
       </div>
 

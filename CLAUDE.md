@@ -30,6 +30,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
+**جداکننده مبلغ در فرم‌ها، FIX-034 (دور ۱۴، 2026-12-26). NOT VERIFIED: نصب روی VPS و کیبورد گوشی واقعی.**
+
+- **قانون:** هر فیلد ورود مبلغ فقط با `MoneyInput` (`src/components/ui/money-input.tsx`) ساخته می‌شود، نه با `Input type="number"`. هنگام تایپ، سه‌رقم سه‌رقم جدا می‌کند و رقم فارسی هم می‌پذیرد.
+- جداکننده فقط نمایشی است: `onValueChange` رقم انگلیسی بدون جداکننده می‌دهد. API و مدل عوض نشده‌اند.
+- درصد، موجودی، تعداد و اولویت مبلغ نیستند و همان `Input` عددی را دارند.
+- منطق و جای مکان‌نما: `src/lib/utils/money-input.ts` (با تست).
+
+---
+
 **بارگذاری رنگ‌ها از Excel، FIX-029 (دور ۱۲، 2026-12-26). روی VPS نصب شد: `0c16c1a`.**
 
 - `/dashboard/settings/colors`: بارگذاری فایل xlsx با دو ستون «نام رنگ» و «کد رنگ» (نام انگلیسی ستون هم پذیرفته می‌شود) و دانلود فایل نمونه (`public/samples/colors-sample.xlsx`). مسیر: `POST /api/v1/colors/import` (`COLORS_MANAGE`، با Activity Log).

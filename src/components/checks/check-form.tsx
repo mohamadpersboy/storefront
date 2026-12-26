@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Combobox } from "@/components/ui/combobox";
@@ -64,7 +65,7 @@ export function CheckForm() {
       .catch(() => setBanks([]));
   }, []);
 
-  const amount = Number(digitsOnly(amountInput));
+  const amount = Number(amountInput);
   const amountWords = amount > 0 ? numberToPersianWords(amount) : "";
 
   async function handleSubmit(e: React.FormEvent) {
@@ -258,12 +259,7 @@ export function CheckForm() {
         </div>
         <div>
           <label className="mb-1.5 block text-xs font-medium text-foreground/80">مبلغ (تومان)</label>
-          <Input
-            dir="ltr"
-            value={amountInput ? Number(digitsOnly(amountInput)).toLocaleString("en-US") : ""}
-            onChange={(e) => setAmountInput(digitsOnly(e.target.value))}
-            placeholder="0"
-          />
+          <MoneyInput value={amountInput} onValueChange={setAmountInput} placeholder="۰" />
           {amountWords ? (
             <p className="mt-1 text-xs text-muted">
               {toPersianDigits(amount.toLocaleString("en-US"))} تومان — {amountWords} تومان

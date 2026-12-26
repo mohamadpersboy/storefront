@@ -6,6 +6,7 @@ import { Banknote, CreditCard, Landmark, Plus, Terminal } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Combobox } from "@/components/ui/combobox";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
 import { AdminPicker } from "@/components/checks/admin-picker";
@@ -256,11 +257,11 @@ function RecordPaymentModal({
     let payload: Record<string, unknown>;
 
     if (method === "cash") {
-      payload = { method: "cash", amount: Number(digitsOnly(amountInput)) };
+      payload = { method: "cash", amount: Number(amountInput) };
     } else if (method === "pos") {
-      payload = { method: "pos", amount: Number(digitsOnly(amountInput)), posTerminalId };
+      payload = { method: "pos", amount: Number(amountInput), posTerminalId };
     } else if (method === "card_transfer") {
-      payload = { method: "card_transfer", amount: Number(digitsOnly(amountInput)), cardAccountId };
+      payload = { method: "card_transfer", amount: Number(amountInput), cardAccountId };
     } else if (checkMode === "existing") {
       if (!selectedCheck) {
         setError("یک چک انتخاب کنید");
@@ -285,7 +286,7 @@ function RecordPaymentModal({
           phoneNumber,
           receivedDate,
           dueDate,
-          amount: Number(digitsOnly(checkAmountInput)),
+          amount: Number(checkAmountInput),
           checkSeries,
           checkNumber,
           sayadiId,
@@ -343,12 +344,7 @@ function RecordPaymentModal({
           {method !== "check" ? (
             <div>
               <label className="mb-1.5 block text-xs font-medium text-foreground/80">مبلغ (تومان)</label>
-              <Input
-                dir="ltr"
-                value={amountInput ? Number(digitsOnly(amountInput)).toLocaleString("en-US") : ""}
-                onChange={(e) => setAmountInput(digitsOnly(e.target.value))}
-                placeholder="0"
-              />
+              <MoneyInput value={amountInput} onValueChange={setAmountInput} placeholder="۰" />
             </div>
           ) : null}
 
@@ -468,11 +464,10 @@ function RecordPaymentModal({
                       <JalaliDatePicker value={dueDate} onChange={setDueDate} />
                     </div>
                   </div>
-                  <Input
-                    dir="ltr"
+                  <MoneyInput
                     placeholder="مبلغ (تومان)"
-                    value={checkAmountInput ? Number(digitsOnly(checkAmountInput)).toLocaleString("en-US") : ""}
-                    onChange={(e) => setCheckAmountInput(digitsOnly(e.target.value))}
+                    value={checkAmountInput}
+                    onValueChange={setCheckAmountInput}
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <Input

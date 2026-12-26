@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { MoneyInput } from "@/components/ui/money-input";
 import { digitsOnly, toPersianDigits } from "@/lib/utils/format";
 import {
   serializeAttributeFilter,
@@ -361,24 +362,22 @@ function CategoryFilterFields({
       <div>
         <p className="mb-2 text-xs font-bold text-[var(--sf-ink)]">بازه قیمت (تومان)</p>
         <div className="flex items-center gap-2">
-          <input
-            type="text"
-            inputMode="numeric"
-            value={priceMin ? toPersianDigits(priceMin) : ""}
-            onChange={(e) => onPriceMinChange(digitsOnly(e.target.value))}
+          <MoneyInput
+            dir="rtl"
+            value={priceMin}
+            onValueChange={onPriceMinChange}
             onBlur={onPriceBlur}
             placeholder="حداقل"
-            className="w-full rounded-lg border border-black/10 px-3 py-2 text-xs outline-none focus:border-[var(--color-primary)]"
+            className="h-auto rounded-lg border-black/10 py-2 text-xs focus:border-[var(--color-primary)] focus:ring-0"
           />
           <span className="text-gray-300">—</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={priceMax ? toPersianDigits(priceMax) : ""}
-            onChange={(e) => onPriceMaxChange(digitsOnly(e.target.value))}
+          <MoneyInput
+            dir="rtl"
+            value={priceMax}
+            onValueChange={onPriceMaxChange}
             onBlur={onPriceBlur}
             placeholder="حداکثر"
-            className="w-full rounded-lg border border-black/10 px-3 py-2 text-xs outline-none focus:border-[var(--color-primary)]"
+            className="h-auto rounded-lg border-black/10 py-2 text-xs focus:border-[var(--color-primary)] focus:ring-0"
           />
         </div>
       </div>

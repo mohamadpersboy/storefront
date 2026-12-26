@@ -2,6 +2,7 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { computeFinalPrice, hasDiscount } from "@/lib/utils/pricing";
@@ -196,14 +197,9 @@ export function VariantEditor({
                 <label className="mb-1.5 block text-xs font-medium text-foreground/80">
                   قیمت پایه (تومان)
                 </label>
-                <Input
-                  type="number"
-                  min={0}
-                  dir="ltr"
+                <MoneyInput
                   value={variant.price}
-                  onChange={(e) =>
-                    updateVariant(variant.id, { price: e.target.value })
-                  }
+                  onValueChange={(price) => updateVariant(variant.id, { price })}
                 />
               </div>
 
@@ -249,15 +245,10 @@ export function VariantEditor({
                 <label className="mb-1.5 block text-xs font-medium text-foreground/80">
                   تخفیف مبلغ ثابت (تومان)
                 </label>
-                <Input
-                  type="number"
-                  min={0}
-                  dir="ltr"
+                <MoneyInput
                   value={variant.discountAmount}
-                  onChange={(e) =>
-                    updateVariant(variant.id, {
-                      discountAmount: e.target.value,
-                    })
+                  onValueChange={(discountAmount) =>
+                    updateVariant(variant.id, { discountAmount })
                   }
                 />
               </div>

@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { digitsOnly, formatToman } from "@/lib/utils/format";
+import { formatToman } from "@/lib/utils/format";
 
 interface Settings {
   freeShippingEnabled: boolean;
@@ -90,17 +90,11 @@ export function ShippingSettingsForm() {
             <label className="text-xs text-muted">
               حداقل مبلغ سفارش برای ارسال رایگان (تومان)
             </label>
-            <Input
-              type="number"
-              dir="ltr"
-              min={0}
+            <MoneyInput
               disabled={!settings.freeShippingEnabled}
               value={settings.freeShippingThreshold}
-              onChange={(e) =>
-                setSettings({
-                  ...settings,
-                  freeShippingThreshold: Number(e.target.value) || 0,
-                })
+              onValueChange={(digits) =>
+                setSettings({ ...settings, freeShippingThreshold: Number(digits) })
               }
             />
           </div>
@@ -117,19 +111,16 @@ export function ShippingSettingsForm() {
             <label htmlFor="prepaid-shipping-cost" className="text-xs text-muted">
               مبلغ ثابت پیش‌کرایه (تومان)
             </label>
-            <Input
+            <MoneyInput
               id="prepaid-shipping-cost"
-              dir="ltr"
-              inputMode="numeric"
               placeholder="تعیین نشده"
-              value={settings.prepaidShippingCost ?? ""}
-              onChange={(e) => {
-                const digits = digitsOnly(e.target.value);
+              value={settings.prepaidShippingCost}
+              onValueChange={(digits) =>
                 setSettings({
                   ...settings,
                   prepaidShippingCost: digits ? Number(digits) : null,
-                });
-              }}
+                })
+              }
             />
             <p className="text-xs text-muted">
               {settings.prepaidShippingCost

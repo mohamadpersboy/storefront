@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { UserCheck } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Textarea } from "@/components/ui/textarea";
 import { Combobox } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
@@ -404,12 +405,10 @@ export function OrderForm({
             >
               تغییر هزینه ارسال (تومان، اختیاری)
             </label>
-            <Input
+            <MoneyInput
               id="manual-shipping-cost"
-              inputMode="numeric"
-              dir="ltr"
               value={manualShipping}
-              onChange={(e) => setManualShipping(digitsOnly(e.target.value))}
+              onValueChange={setManualShipping}
             />
             <p className="mt-1.5 text-xs text-muted">
               {items.length > 0

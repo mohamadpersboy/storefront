@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatToman, toPersianDigits } from "@/lib/utils/format";
@@ -119,12 +120,7 @@ export function WalletManager({ userId }: Props) {
             <option value="credit">افزایش موجودی</option>
             <option value="debit">کاهش موجودی</option>
           </select>
-          <Input
-            dir="ltr"
-            placeholder="مبلغ (تومان)"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value.replace(/[^\d]/g, ""))}
-          />
+          <MoneyInput placeholder="مبلغ (تومان)" value={amount} onValueChange={setAmount} />
           <Input
             placeholder="دلیل تعدیل"
             value={reason}

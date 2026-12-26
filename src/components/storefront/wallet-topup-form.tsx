@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Wallet, Sparkles } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Button } from "@/components/ui/button";
 import { formatTomanGlyph } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
@@ -86,14 +86,9 @@ export function WalletTopupForm() {
           <label className="mb-1.5 block text-xs font-medium text-[var(--sf-ink)]/70">
             یا مبلغ دلخواه (تومان)
           </label>
-          <Input
-            dir="ltr"
-            inputMode="numeric"
-            value={amount === "" ? "" : String(amount)}
-            onChange={(e) => {
-              const digits = e.target.value.replace(/[^\d]/g, "");
-              setAmount(digits === "" ? "" : Number(digits));
-            }}
+          <MoneyInput
+            value={amount}
+            onValueChange={(digits) => setAmount(digits === "" ? "" : Number(digits))}
           />
           {typeof amount === "number" && amount > 0 && (
             <p className="mt-1.5 text-xs text-[var(--sf-ink)]/50">{formatTomanGlyph(amount)}</p>

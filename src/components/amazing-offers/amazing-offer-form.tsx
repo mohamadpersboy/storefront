@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, Sparkles } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Combobox } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
 import { JalaliDateTimePicker } from "@/components/ui/jalali-datetime-picker";
@@ -267,14 +268,18 @@ export function AmazingOfferForm({
               <label className="text-xs text-muted">
                 {discountType === "percent" ? "درصد تخفیف" : "مبلغ تخفیف (تومان)"}
               </label>
-              <Input
-                type="number"
-                dir="ltr"
-                min={0}
-                max={discountType === "percent" ? 100 : undefined}
-                value={discountValue}
-                onChange={(e) => setDiscountValue(e.target.value)}
-              />
+              {discountType === "percent" ? (
+                <Input
+                  type="number"
+                  dir="ltr"
+                  min={0}
+                  max={100}
+                  value={discountValue}
+                  onChange={(e) => setDiscountValue(e.target.value)}
+                />
+              ) : (
+                <MoneyInput value={discountValue} onValueChange={setDiscountValue} />
+              )}
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <label className="text-xs text-muted">شروع</label>

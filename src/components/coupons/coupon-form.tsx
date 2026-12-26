@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Combobox } from "@/components/ui/combobox";
 import { Button } from "@/components/ui/button";
 import { JalaliDatePicker } from "@/components/ui/jalali-date-picker";
@@ -217,13 +218,7 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs text-muted">حداقل مبلغ سفارش (تومان)</label>
-              <Input
-                type="number"
-                dir="ltr"
-                min={0}
-                value={minOrderAmount}
-                onChange={(e) => setMinOrderAmount(e.target.value)}
-              />
+              <MoneyInput value={minOrderAmount} onValueChange={setMinOrderAmount} />
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-xs text-muted">تاریخ شروع (اختیاری)</label>
@@ -251,13 +246,10 @@ export function CouponForm({ initial }: { initial?: CouponFormInitial }) {
                 />
                 سقف مبلغ تخفیف
               </label>
-              <Input
-                type="number"
-                dir="ltr"
-                min={0}
+              <MoneyInput
                 disabled={!hasMaxDiscount}
                 value={maxDiscountAmount}
-                onChange={(e) => setMaxDiscountAmount(e.target.value)}
+                onValueChange={setMaxDiscountAmount}
                 placeholder="بدون سقف"
               />
             </div>
