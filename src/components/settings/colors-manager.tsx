@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { Palette, Pencil, Plus, Trash2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -12,6 +13,7 @@ import {
   ColorFormModal,
   type ColorFormValues,
 } from "@/components/settings/color-form-modal";
+import { ColorsImportCard } from "@/components/settings/colors-import-card";
 
 interface ApiColor {
   id: string;
@@ -30,6 +32,8 @@ export function ColorsManager() {
   const [editing, setEditing] = useState<ColorFormValues | undefined>();
   const [pendingDelete, setPendingDelete] = useState<ApiColor | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [toggleError, setToggleError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,6 +54,30 @@ export function ColorsManager() {
       cancelled = true;
     };
   }, [reloadToken]);
+
+  async function toggleActive(color: ApiColor) {
+    setTogglingId(color.id);
+    setToggleError(null);
+    try {
+      const res = await fetch(`/api/v1/colors/${color.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: !color.isActive }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.success) {
+        setToggleError(body.message ?? "خطا در تغییر وضعیت رنگ");
+        return;
+      }
+      setColors((prev) =>
+        prev.map((c) => (c.id === color.id ? { ...c, isActive: !color.isActive } : c)),
+      );
+    } catch {
+      setToggleError("ارتباط با سرور برقرار نشد");
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   async function handleDelete() {
     if (!pendingDelete) return;
@@ -75,6 +103,8 @@ export function ColorsManager() {
 
   return (
     <div className="flex flex-col gap-4">
+      <ColorsImportCard onImported={() => setReloadToken((t) => t + 1)} />
+
       <div className="flex justify-end">
         <Button
           size="sm"
@@ -88,9 +118,9 @@ export function ColorsManager() {
         </Button>
       </div>
 
-      {deleteError ? (
+      {deleteError || toggleError ? (
         <div className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-danger">
-          {deleteError}
+          {deleteError ?? toggleError}
         </div>
       ) : null}
 
@@ -107,26 +137,36 @@ export function ColorsManager() {
           <EmptyState
             icon={Palette}
             title="هنوز رنگی ثبت نشده"
-            description="با دکمه «رنگ جدید» اولین رنگ را برای استفاده در Variantهای محصول بسازید."
+            description="با دکمه «رنگ جدید» یک رنگ بسازید یا فهرست رنگ‌ها را از فایل Excel بارگذاری کنید."
           />
         ) : (
           <ul className="divide-y divide-border">
             {colors.map((color) => (
               <li
                 key={color.id}
-                className="flex items-center gap-3 px-5 py-3"
+                className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3"
               >
                 <span
                   className="size-6 shrink-0 rounded-full border border-black/10"
                   style={{ backgroundColor: color.hexCode }}
                 />
-                <span className="flex-1 text-sm font-medium text-foreground">
+                <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
                   {color.name}
                 </span>
                 <span dir="ltr" className="text-xs text-muted">
                   {color.hexCode}
                 </span>
-                <div className="flex items-center gap-1">
+                <div className="flex items-center gap-1 max-sm:basis-full max-sm:justify-end">
+                  <Badge tone={color.isActive ? "success" : "neutral"}>
+                    {color.isActive ? "فعال" : "غیرفعال"}
+                  </Badge>
+                  <button
+                    onClick={() => toggleActive(color)}
+                    disabled={togglingId === color.id}
+                    className="rounded-[var(--radius-sm)] px-2 py-1 text-xs text-muted hover:bg-surface-subtle"
+                  >
+                    {color.isActive ? "غیرفعال کردن" : "فعال کردن"}
+                  </button>
                   <button
                     onClick={() => {
                       setEditing({

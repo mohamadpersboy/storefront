@@ -16,6 +16,7 @@ export interface ColorOption {
   id: string;
   name: string;
   hexCode: string;
+  isActive: boolean;
 }
 
 export interface VariantForm {
@@ -179,11 +180,14 @@ export function VariantEditor({
                   placeholder="بدون رنگ مشخص"
                   options={[
                     { value: "", label: "بدون رنگ مشخص" },
-                    ...colors.map((c) => ({
-                      value: c.id,
-                      label: c.name,
-                      swatch: c.hexCode,
-                    })),
+                    // رنگ غیرفعال فقط اگر از قبل روی همین اندازه باشد دیده می‌شود.
+                    ...colors
+                      .filter((c) => c.isActive || c.id === variant.colorId)
+                      .map((c) => ({
+                        value: c.id,
+                        label: c.isActive ? c.name : `${c.name} (غیرفعال)`,
+                        swatch: c.hexCode,
+                      })),
                   ]}
                 />
               </div>

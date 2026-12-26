@@ -10,7 +10,7 @@ export async function GET() {
   if (guard.response) return guard.response;
 
   await connectToDatabase();
-  const colors = await Color.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
+  const colors = await Color.find().sort({ sortOrder: 1, createdAt: 1, _id: 1 }).lean();
 
   return apiSuccess(
     colors.map((c) => ({

@@ -11,4 +11,10 @@ export const createColorSchema = z.object({
   sortOrder: z.number().int().optional().default(0),
 });
 
-export const updateColorSchema = createColorSchema.partial();
+/**
+ * بدون مقدار پیش‌فرض: وگرنه ویرایشِ فقط نام، رنگ غیرفعال را دوباره فعال و
+ * ترتیب آن را صفر می‌کند (Zod پیش‌فرض را روی فیلد نفرستاده هم اعمال می‌کند).
+ */
+export const updateColorSchema = createColorSchema
+  .extend({ isActive: z.boolean(), sortOrder: z.number().int() })
+  .partial();

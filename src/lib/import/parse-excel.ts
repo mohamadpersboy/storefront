@@ -23,6 +23,17 @@ function cellToPlain(value: ExcelJS.CellValue): unknown {
  * آسیب‌پذیری‌های شناخته‌شده حذف شد). فایل نامعتبر Error پرتاب می‌کند.
  */
 export async function parseExcelToRows(buffer: Buffer): Promise<Record<string, unknown>[]> {
+  return (await parseExcelToNumberedRows(buffer)).map((row) => row.data);
+}
+
+export interface NumberedRow {
+  /** شماره واقعی سطر در فایل Excel (سطرهای خالی هم شمرده می‌شوند). */
+  row: number;
+  data: Record<string, unknown>;
+}
+
+/** همان خواندن فایل، همراه شماره واقعی هر سطر برای پیام خطا. */
+export async function parseExcelToNumberedRows(buffer: Buffer): Promise<NumberedRow[]> {
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
 
@@ -43,7 +54,7 @@ export async function parseExcelToRows(buffer: Buffer): Promise<Record<string, u
     headers[col] = count === 0 ? name : `${name}_${count}`;
   });
 
-  const rows: Record<string, unknown>[] = [];
+  const rows: NumberedRow[] = [];
   for (let r = 2; r <= sheet.rowCount; r++) {
     const row: Record<string, unknown> = {};
     let hasData = false;
@@ -53,7 +64,7 @@ export async function parseExcelToRows(buffer: Buffer): Promise<Record<string, u
       row[name] = value;
       if (value !== "") hasData = true;
     });
-    if (hasData) rows.push(row);
+    if (hasData) rows.push({ row: r, data: row });
   }
   return rows;
 }
