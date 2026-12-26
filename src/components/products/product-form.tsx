@@ -123,6 +123,12 @@ export function ProductForm({
   const [colors, setColors] = useState<ColorOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // موجودی هر اندازه ذخیره‌شده در لحظه باز شدن فرم؛ سرور با آن می‌فهمد مدیر عدد را عوض کرده یا نه.
+  const [baseStock, setBaseStock] = useState<Record<string, number>>(() =>
+    Object.fromEntries(initial?.variants.map((v) => [v.id, v.stock]) ?? []),
+  );
+  /** موجودی تازه انبار برای اندازه‌هایی که ذخیره‌شان به‌خاطر تعارض رد شد. */
+  const [changedStock, setChangedStock] = useState<Record<string, number>>({});
 
   useEffect(() => {
     fetch("/api/v1/colors")
@@ -187,9 +193,6 @@ export function ProductForm({
       }
     }
 
-    // شناسه اندازه‌های ذخیره‌شده باید همراه فرم برود، وگرنه سرور همه را تازه می‌سازد.
-    const savedVariantIds = new Set(initial?.variants.map((v) => v.id));
-
     setSaving(true);
     try {
       const payload = {
@@ -204,7 +207,9 @@ export function ProductForm({
         brand: brand || null,
         images,
         variants: variants.map((v) => ({
-          id: savedVariantIds.has(v.id) ? v.id : undefined,
+          // شناسه اندازه ذخیره‌شده باید همراه فرم برود، وگرنه سرور آن را تازه می‌سازد.
+          id: v.id in baseStock ? v.id : undefined,
+          initialStock: baseStock[v.id],
           unit: v.unit,
           colorId: v.colorId || null,
           attributes: v.attributes.filter(
@@ -237,6 +242,15 @@ export function ProductForm({
 
       if (!res.ok || !body.success) {
         setError(body.message ?? "خطایی رخ داد");
+        if (res.status === 409) {
+          const changed = Object.fromEntries(
+            Object.entries<string[]>(body.errors ?? {})
+              .filter(([id]) => id in baseStock)
+              .map(([id, [stock]]) => [id, Number(stock)]),
+          );
+          setBaseStock((prev) => ({ ...prev, ...changed }));
+          setChangedStock(changed);
+        }
         return;
       }
 
@@ -398,7 +412,12 @@ export function ProductForm({
           description="واحد فروش، قیمت، تخفیف و موجودی هر حالت محصول"
         />
         <CardContent>
-          <VariantEditor variants={variants} onChange={setVariants} colors={colors} />
+          <VariantEditor
+            variants={variants}
+            onChange={setVariants}
+            colors={colors}
+            changedStock={changedStock}
+          />
         </CardContent>
       </Card>
 

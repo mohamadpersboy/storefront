@@ -80,6 +80,8 @@ export const updateProductSchema = createProductSchema.partial().extend({
       variantSchema.extend({
         /** شناسه اندازه موجود؛ اندازه تازه آن را ندارد (`keepVariantIds`). */
         id: z.string().regex(objectIdRegex, "شناسه Variant معتبر نیست").toLowerCase().optional(),
+        /** موجودی هنگام باز شدن فرم (`resolveVariantStock`). */
+        initialStock: z.number().int().min(0).optional(),
       }),
     )
     .min(1, "حداقل یک Variant لازم است")

@@ -8,6 +8,9 @@ vi.mock("@/lib/notifications/back-in-stock", () => ({
   announceBackInStock: vi.fn(),
   variantAvailability: vi.fn(),
 }));
+vi.mock("@/lib/db/transaction", () => ({
+  runInTransaction: (fn: (session: null) => unknown) => fn(null),
+}));
 vi.mock("@/lib/db/connect", () => ({ connectToDatabase: vi.fn() }));
 vi.mock("@/lib/auth/api-guard", () => ({
   requireApiUser: async () => ({ user: { id: "a1" }, response: undefined }),
@@ -19,7 +22,10 @@ vi.mock("@/lib/media/storage", () => ({
 vi.mock("@/models/Banner", () => ({ Banner: { findById: async () => state.doc } }));
 vi.mock("@/models/Brand", () => ({ Brand: { findById: async () => state.doc, findOne: async () => null } }));
 vi.mock("@/models/Product", () => ({
-  Product: { findById: async () => state.doc, findOne: async () => null, updateMany: async () => undefined },
+  Product: {
+    findById: () => Object.assign(Promise.resolve(state.doc), { session: async () => state.doc }),
+    findOne: async () => null, updateMany: async () => undefined,
+  },
 }));
 vi.mock("@/models/Category", () => ({
   Category: {

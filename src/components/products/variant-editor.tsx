@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Combobox } from "@/components/ui/combobox";
 import { computeFinalPrice, hasDiscount } from "@/lib/utils/pricing";
-import { formatToman } from "@/lib/utils/format";
+import { formatToman, toPersianDigits } from "@/lib/utils/format";
 
 export interface VariantAttributeForm {
   name: string;
@@ -55,10 +55,13 @@ export function VariantEditor({
   variants,
   onChange,
   colors,
+  changedStock,
 }: {
   variants: VariantForm[];
   onChange: (variants: VariantForm[]) => void;
   colors: ColorOption[];
+  /** موجودی تازه انبار برای اندازه‌هایی که بعد از باز شدن فرم عوض شده‌اند. */
+  changedStock: Record<string, number>;
 }) {
   function updateVariant(id: string, patch: Partial<VariantForm>) {
     onChange(variants.map((v) => (v.id === id ? { ...v, ...patch } : v)));
@@ -213,6 +216,11 @@ export function VariantEditor({
                     updateVariant(variant.id, { stock: e.target.value })
                   }
                 />
+                {variant.id in changedStock ? (
+                  <p className="mt-1 text-xs text-danger">
+                    موجودی فعلی انبار: {toPersianDigits(changedStock[variant.id]!)} عدد
+                  </p>
+                ) : null}
               </div>
 
               <div>

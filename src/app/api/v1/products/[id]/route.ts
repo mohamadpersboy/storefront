@@ -1,3 +1,4 @@
+import type { z } from "zod";
 import { connectToDatabase } from "@/lib/db/connect";
 import { Product } from "@/models/Product";
 import { Category } from "@/models/Category";
@@ -8,9 +9,12 @@ import { getPrepaidShippingError } from "@/lib/shipping/prepaid-guard";
 import { toItemShippingMethod } from "@/lib/shipping/quote";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { toPersianDigits } from "@/lib/utils/format";
 import { closePriceHistory } from "@/lib/price-history/store";
 import { announceBackInStock, variantAvailability } from "@/lib/notifications/back-in-stock";
+import { runInTransaction } from "@/lib/db/transaction";
 import { keepVariantIds } from "@/lib/products/keep-variant-ids";
+import { resolveVariantStock } from "@/lib/products/variant-stock";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
 import { updateProductSchema } from "@/lib/validations/products";
 
@@ -57,6 +61,33 @@ export async function GET(
     status: product.status,
     shippingMethod: toItemShippingMethod(product.shippingMethod),
     seo: product.seo ?? {},
+  });
+}
+
+/**
+ * خواندن موجودی و نوشتن محصول در یک Transaction است: اگر هم‌زمان سفارشی
+ * موجودی را عوض کند، Mongo تعارض می‌دهد و همه چیز با عدد تازه تکرار می‌شود.
+ */
+function saveProduct(id: string, data: z.infer<typeof updateProductSchema>) {
+  return runInTransaction(async (session) => {
+    const saved = await Product.findById(id).session(session);
+    if (!saved) return null;
+
+    const previousKeys = saved.images.map((image) => image.publicId);
+    const previousAvailability = variantAvailability(saved);
+
+    const { variants: incoming, ...fields } = data;
+    Object.assign(saved, fields);
+    if (incoming) {
+      const { variants, conflicts } = resolveVariantStock(incoming, saved.variants);
+      if (conflicts.length > 0) return { conflicts };
+      saved.set(
+        "variants",
+        keepVariantIds(variants, saved.variants.map((variant) => String(variant._id))),
+      );
+    }
+    await saved.save();
+    return { saved, previousKeys, previousAvailability };
   });
 }
 
@@ -125,31 +156,37 @@ export async function PATCH(
     }
   }
 
-  const previousKeys = product.images.map((image) => image.publicId);
-  const previousAvailability = variantAvailability(product);
   await closePriceHistory(product._id);
-  const { variants, ...fields } = parsed.data;
-  Object.assign(product, fields);
-  if (variants) {
-    product.set(
-      "variants",
-      keepVariantIds(variants, product.variants.map((variant) => String(variant._id))),
-    );
-  }
 
+  let result: Awaited<ReturnType<typeof saveProduct>>;
   try {
-    await product.save();
+    result = await saveProduct(id, parsed.data);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "خطا در ویرایش محصول";
     return apiError(message, { status: 400 });
   }
-  await releaseMedia(keysToRelease(previousKeys, product.images.map((image) => image.publicId)));
+  if (!result) {
+    return apiError("محصول یافت نشد", { status: 404 });
+  }
+  if (result.conflicts) {
+    const sizes = result.conflicts.map((c) => `«${c.unit}» حالا ${toPersianDigits(c.stock)} عدد`);
+    return apiError(
+      `ذخیره نشد. موجودی بعد از باز شدن این صفحه عوض شده است: ${sizes.join("، ")}. عدد موجودی را بررسی کنید و دوباره ذخیره بزنید.`,
+      {
+        status: 409,
+        // فرم با این عددها مبنای خودش را به‌روز می‌کند.
+        errors: Object.fromEntries(result.conflicts.map((c) => [c.id, [String(c.stock)]])),
+      },
+    );
+  }
 
-  await announceBackInStock(product._id, previousAvailability);
+  const { saved, previousKeys, previousAvailability } = result;
+  await releaseMedia(keysToRelease(previousKeys, saved.images.map((image) => image.publicId)));
+  await announceBackInStock(saved._id, previousAvailability);
 
   return apiSuccess(
-    { id: product.id, title: product.title, slug: product.slug },
+    { id: saved.id, title: saved.title, slug: saved.slug },
     { message: "محصول با موفقیت ویرایش شد" },
   );
 }
