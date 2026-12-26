@@ -116,12 +116,6 @@ export function CategoriesTree() {
         </Link>
       </div>
 
-      {actionError ? (
-        <div className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-danger">
-          {actionError}
-        </div>
-      ) : null}
-
       <Card>
         {loading ? (
           <div className="p-5">
@@ -239,7 +233,17 @@ export function CategoriesTree() {
         confirmLabel="حذف"
         confirmVariant="danger"
         loading={deleting}
-        onCancel={() => setPendingDelete(null)}
+        extraContent={
+          actionError ? (
+            <p role="alert" className="text-xs text-danger">
+              {actionError}
+            </p>
+          ) : null
+        }
+        onCancel={() => {
+          setPendingDelete(null);
+          setActionError(null);
+        }}
         onConfirm={handleDelete}
       />
     </div>

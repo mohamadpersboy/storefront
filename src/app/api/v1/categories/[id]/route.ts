@@ -1,9 +1,11 @@
 import { connectToDatabase } from "@/lib/db/connect";
 import { Category } from "@/models/Category";
+import { Product } from "@/models/Product";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
+import { toPersianDigits } from "@/lib/utils/format";
 import { updateCategorySchema } from "@/lib/validations/categories";
 import { validateCategoryParent } from "@/lib/validations/category-depth";
 
@@ -137,6 +139,21 @@ export async function DELETE(
   // Cascade: a deleted parent takes its children with it (max-depth-2
   // means "children" here can only ever be direct, one level deep).
   const children = await Category.find({ parentId: category._id }).select("imagePublicId").lean();
+
+  // دسته محصول اجباری است؛ حذف دسته‌ای که محصول دارد، آن‌ها را به دسته‌ای
+  // ناموجود وصل می‌گذاشت (FIX-038). محصول حذف‌شده (Soft Delete) در پنل دیده
+  // نمی‌شود و مدیر نمی‌تواند دسته‌اش را عوض کند، پس مانع حذف نیست.
+  const productCount = await Product.countDocuments({
+    category: { $in: [category._id, ...children.map((child) => child._id)] },
+    deletedAt: null,
+  });
+  if (productCount > 0) {
+    return apiError(
+      `«${category.name}»${children.length > 0 ? " و زیردسته‌هایش" : ""} ${toPersianDigits(productCount)} محصول دارد و حذف نمی‌شود. اول دسته این محصول‌ها را عوض کنید.`,
+      { status: 409 },
+    );
+  }
+
   const removedKeys = [category.imagePublicId, ...children.map((child) => child.imagePublicId)];
   await Category.deleteMany({ parentId: category._id });
   await category.deleteOne();

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const removeManyMedia = vi.hoisted(() => vi.fn());
-const state = vi.hoisted(() => ({ doc: null as Record<string, unknown> | null, children: [] as Array<{ imagePublicId: string | null }>, saveFails: false }));
+const state = vi.hoisted(() => ({ doc: null as Record<string, unknown> | null, children: [] as Array<{ imagePublicId: string | null }>, saveFails: false, productCount: 0 }));
 
 vi.mock("@/lib/price-history/store", () => ({ closePriceHistory: vi.fn() }));
 vi.mock("@/lib/notifications/back-in-stock", () => ({
@@ -26,6 +26,7 @@ vi.mock("@/models/Product", () => ({
   Product: {
     findById: () => Object.assign(Promise.resolve(state.doc), { session: async () => state.doc }),
     findOne: async () => null, updateMany: async () => ({ modifiedCount: 0 }),
+    countDocuments: async () => state.productCount,
   },
 }));
 vi.mock("@/models/Category", () => ({
@@ -66,6 +67,7 @@ beforeEach(() => {
   removeManyMedia.mockResolvedValue([]);
   state.children = [];
   state.saveFails = false;
+  state.productCount = 0;
 });
 
 describe("media is released only after a successful database change", () => {
@@ -113,6 +115,14 @@ describe("media is released only after a successful database change", () => {
     const res = await categoryDELETE(new Request("http://localhost/x"), ctx);
     expect(res.status).toBe(200);
     expect(removeManyMedia).toHaveBeenCalledWith([k(4), k(5)]);
+  });
+
+  it("a category that still has products keeps its images", async () => {
+    state.doc = fakeDoc({ _id: "c1", name: "دستباف", imagePublicId: k(4) });
+    state.productCount = 2;
+    const res = await categoryDELETE(new Request("http://localhost/x"), ctx);
+    expect(res.status).toBe(409);
+    expect(removeManyMedia).not.toHaveBeenCalled();
   });
 
   it("a storage failure during cleanup never fails the admin action", async () => {
