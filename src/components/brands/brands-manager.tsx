@@ -2,13 +2,14 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Image from "next/image";
-import { Award, Pencil, Plus, ArrowUp, ArrowDown } from "lucide-react";
+import { Award, Pencil, Plus, ArrowUp, ArrowDown, Trash2 } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { BrandFormModal, type BrandFormValues } from "@/components/brands/brand-form-modal";
 
 interface ApiBrand {
@@ -37,6 +38,9 @@ export function BrandsManager() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<BrandFormValues | undefined>();
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<ApiBrand | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +105,26 @@ export function BrandsManager() {
     }
   }
 
+  async function handleDelete() {
+    if (!pendingDelete) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const res = await fetch(`/api/v1/brands/${pendingDelete.id}`, { method: "DELETE" });
+      const body = await res.json();
+      if (!res.ok || !body.success) {
+        setDeleteError(body.message ?? "خطا در حذف برند");
+        return;
+      }
+      setReloadToken((t) => t + 1);
+    } catch {
+      setDeleteError("ارتباط با سرور برقرار نشد");
+    } finally {
+      setDeleting(false);
+      setPendingDelete(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end">
@@ -115,6 +139,15 @@ export function BrandsManager() {
           برند جدید
         </Button>
       </div>
+
+      {deleteError ? (
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-danger"
+        >
+          {deleteError}
+        </div>
+      ) : null}
 
       <Card>
         {loading ? (
@@ -202,12 +235,31 @@ export function BrandsManager() {
                   >
                     <Pencil className="size-4" />
                   </button>
+                  <button
+                    onClick={() => setPendingDelete(brand)}
+                    disabled={busyId === brand.id}
+                    aria-label="حذف"
+                    className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-red-50"
+                  >
+                    <Trash2 className="size-4" />
+                  </button>
                 </div>
               </li>
             ))}
           </ul>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="حذف برند"
+        description={`برند «${pendingDelete?.name}» و تصویر آن حذف می‌شود. محصول‌های این برند حذف نمی‌شوند؛ فقط بدون برند می‌شوند. این عملیات قابل بازگشت نیست.`}
+        confirmLabel="حذف"
+        confirmVariant="danger"
+        loading={deleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={handleDelete}
+      />
 
       {formOpen ? (
         <BrandFormModal

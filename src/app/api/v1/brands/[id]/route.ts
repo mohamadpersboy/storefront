@@ -5,6 +5,8 @@ import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
+import { logActivity } from "@/lib/audit/log-activity";
+import { toPersianDigits } from "@/lib/utils/format";
 import { updateBrandSchema } from "@/lib/validations/brands";
 
 export async function PATCH(
@@ -82,10 +84,21 @@ export async function DELETE(
   // فلسفه Soft Delete محصول: از بین رفتن یک Entity مرجع نباید داده‌ی
   // دیگری را در وضعیت نامعتبر (اشاره به شناسه‌ای که دیگر وجود ندارد)
   // رها کند.
-  await Product.updateMany({ brand: brand._id }, { $set: { brand: null } });
+  const { modifiedCount } = await Product.updateMany(
+    { brand: brand._id },
+    { $set: { brand: null } },
+  );
   const removedKey = brand.imagePublicId;
   await brand.deleteOne();
   await releaseMedia(keysToRelease([removedKey], []));
 
-  return apiSuccess({ id }, { message: "برند حذف شد" });
+  await logActivity({
+    actor: guard.user,
+    action: "brand.deleted",
+    targetType: "Brand",
+    targetId: id,
+    description: `برند «${brand.name}» حذف شد و ${toPersianDigits(modifiedCount)} محصول بدون برند شد`,
+  });
+
+  return apiSuccess({ id, affectedProducts: modifiedCount }, { message: "برند حذف شد" });
 }
