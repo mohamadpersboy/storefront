@@ -50,15 +50,29 @@ describe("proxy: ورود به پنل", () => {
     },
   );
 
-  it("اگر دیتابیس جواب ندهد، پنل باز نمی‌شود", async () => {
-    getStoredRole.mockRejectedValue(new Error("db down"));
-    expect(await visit("customer")).toBe("https://example.test/");
+  it.each(["staff", "admin", "super_admin"] as const)(
+    "کوکی قدیمی %s بعد از گرفته شدن نقش یا غیرفعال شدن وارد پنل نمی‌شود",
+    async (cookieRole) => {
+      getStoredRole.mockResolvedValue("customer");
+      expect(await visit(cookieRole)).toBe("https://example.test/");
+
+      getStoredRole.mockResolvedValue(null);
+      expect(await visit(cookieRole)).toBe("https://example.test/");
+    },
+  );
+
+  it("کارمند فعلی وارد پنل می‌شود", async () => {
+    getStoredRole.mockResolvedValue("staff");
+    expect(await visit("staff")).toBeNull();
   });
 
-  it("کوکی کارمند بدون خواندن دیتابیس عبور می‌کند", async () => {
-    expect(await visit("staff")).toBeNull();
-    expect(getStoredRole).not.toHaveBeenCalled();
-  });
+  it.each(["customer", "staff"] as const)(
+    "اگر دیتابیس جواب ندهد، پنل با کوکی %s باز نمی‌شود",
+    async (cookieRole) => {
+      getStoredRole.mockRejectedValue(new Error("db down"));
+      expect(await visit(cookieRole)).toBe("https://example.test/");
+    },
+  );
 
   it("مهمان به صفحه ورود می‌رود", async () => {
     expect(await visit(null)).toBe(

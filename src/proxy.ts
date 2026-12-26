@@ -10,16 +10,18 @@ import { getStoredRole } from "@/lib/auth/stored-role";
  * working login. That reason no longer applies — logging in now works
  * for real, so the optimistic check is back to protecting /dashboard.
  *
- * Optimistic-only check: redirects obviously-unauthenticated visitors
- * away from /dashboard before any page code runs. This is NOT the
- * authorization boundary — src/app/(dashboard)/dashboard/layout.tsx
- * (via getCurrentUser()) re-verifies the session and role server-side
+ * Redirects visitors without access away from /dashboard before any page
+ * code runs. This is NOT the only authorization boundary —
+ * src/app/(dashboard)/dashboard/layout.tsx (via getCurrentUser()) re-verifies the session and role server-side
  * on every request, because Proxy cannot be trusted as the sole
  * gatekeeper (see Next.js docs).
  *
- * The role inside the cookie is the one from login time. A "customer"
- * cookie is therefore checked against the database before the visitor is
- * turned away, so someone just promoted gets in without logging in again.
+ * The role inside the cookie is the one from login time, so it is never
+ * used here: the current role is read from the database. Someone just
+ * promoted gets in without logging in again, and someone demoted or
+ * deactivated is stopped before any page code runs. That matters because
+ * the pages do not check the role themselves, and their data would
+ * otherwise be sent along with the layout's redirect.
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -37,14 +39,14 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  if (session.role === "customer" && !(await isPromoted(session.userId))) {
+  if (!(await hasDashboardRole(session.userId))) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
   return NextResponse.next();
 }
 
-async function isPromoted(userId: string): Promise<boolean> {
+async function hasDashboardRole(userId: string): Promise<boolean> {
   try {
     const role = await getStoredRole(userId);
     return role !== null && role !== "customer";
