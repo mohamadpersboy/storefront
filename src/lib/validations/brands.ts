@@ -32,4 +32,13 @@ function validateBrandImage(
 }
 
 export const createBrandSchema = brandFieldsSchema.superRefine(validateBrandImage);
-export const updateBrandSchema = brandFieldsSchema.partial().superRefine(validateBrandImage);
+
+/**
+ * بدون مقدار پیش‌فرض: وگرنه هر ویرایش جزئی، برند غیرفعال را فعال، ترتیبش را
+ * صفر و «نمایش در صفحه اصلی» را خاموش می‌کند (Zod پیش‌فرض را روی فیلد
+ * نفرستاده هم اعمال می‌کند).
+ */
+export const updateBrandSchema = brandFieldsSchema
+  .extend({ isActive: z.boolean(), showOnHomepage: z.boolean(), sortOrder: z.number().int() })
+  .partial()
+  .superRefine(validateBrandImage);

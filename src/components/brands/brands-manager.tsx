@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { BrandsImportCard } from "@/components/brands/brands-import-card";
 import { BrandFormModal, type BrandFormValues } from "@/components/brands/brand-form-modal";
 
 interface ApiBrand {
@@ -127,6 +128,8 @@ export function BrandsManager() {
 
   return (
     <div className="flex flex-col gap-4">
+      <BrandsImportCard onImported={() => setReloadToken((t) => t + 1)} />
+
       <div className="flex justify-end">
         <Button
           size="sm"
@@ -162,7 +165,7 @@ export function BrandsManager() {
           <EmptyState
             icon={Award}
             title="هنوز برندی ثبت نشده"
-            description="با دکمه «برند جدید» اولین برند فروشگاه را اضافه کنید."
+            description="با دکمه «برند جدید» یک برند بسازید یا فهرست برندها را از فایل Excel بارگذاری کنید."
           />
         ) : (
           <ul className="divide-y divide-border">

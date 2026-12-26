@@ -18,7 +18,7 @@ export async function GET() {
   if (guard.response) return guard.response;
 
   await connectToDatabase();
-  const brands = await Brand.find().sort({ sortOrder: 1, createdAt: 1 }).lean();
+  const brands = await Brand.find().sort({ sortOrder: 1, createdAt: 1, _id: 1 }).lean();
 
   return apiSuccess(
     brands.map((b) => ({

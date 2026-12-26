@@ -3,31 +3,13 @@
 import { useRef, useState } from "react";
 import { Download } from "lucide-react";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
+import { ImportResultList } from "@/components/ui/import-result-list";
 import { toPersianDigits } from "@/lib/utils/format";
 
 interface ImportResult {
   added: number;
   existing: { name: string; currentHexCode: string; fileHexCode: string }[];
   rejectedRows: string[];
-}
-
-const MAX_LISTED = 20;
-
-function ResultList({ title, items, danger }: { title: string; items: string[]; danger?: boolean }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="flex flex-col gap-1">
-      <p className={`text-xs font-medium ${danger ? "text-danger" : "text-foreground"}`}>{title}</p>
-      <ul className="flex flex-col gap-0.5 text-xs text-muted">
-        {items.slice(0, MAX_LISTED).map((item) => (
-          <li key={item}>{item}</li>
-        ))}
-        {items.length > MAX_LISTED ? (
-          <li>و {toPersianDigits(items.length - MAX_LISTED)} مورد دیگر</li>
-        ) : null}
-      </ul>
-    </div>
-  );
 }
 
 export function ColorsImportCard({ onImported }: { onImported: () => void }) {
@@ -98,7 +80,7 @@ export function ColorsImportCard({ onImported }: { onImported: () => void }) {
         {error ? (
           <div className="flex flex-col gap-2 text-sm text-danger" role="alert">
             <p>{error}</p>
-            <ResultList title="سطرهای نادرست:" items={errorRows} danger />
+            <ImportResultList title="سطرهای نادرست:" items={errorRows} danger />
           </div>
         ) : null}
         {result ? (
@@ -112,11 +94,11 @@ export function ColorsImportCard({ onImported }: { onImported: () => void }) {
                 ? ` ${toPersianDigits(result.existing.length)} رنگ از قبل بود و تغییر نکرد.`
                 : ""}
             </p>
-            <ResultList
+            <ImportResultList
               title="کد این رنگ‌ها در فایل با کد ثبت‌شده فرق دارد:"
               items={differentCodes.map((c) => c.name)}
             />
-            <ResultList
+            <ImportResultList
               title={`${toPersianDigits(result.rejectedRows.length)} سطر رد شد:`}
               items={result.rejectedRows}
               danger
