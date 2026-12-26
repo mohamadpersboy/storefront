@@ -110,12 +110,8 @@ function isPopulatedRef<T>(value: unknown): value is T {
  * Archived برای بازدیدکننده باید مثل موجودنبودن باشند (۴۰۴)، نه
  * نمایش داده شوند.
  *
- * `imageBlurDataUrl` فعلاً برای هیچ تصویر محصولی وجود ندارد (برخلاف
- * Banner/Category) — مدل `Product.images` این فیلد را ندارد. پس
- * همیشه `null` برمی‌گردد؛ خودِ `ProductImageGallery` به‌جای Mesh
- * Blur واقعی از یک Placeholder سبک استفاده می‌کند. افزودن این فیلد
- * به مدل + جریان آپلود Dashboard یک تصمیم معماری جداست (خارج از
- * Scope همین فاز).
+ * `blurDataUrl` پیش‌نمایش mesh gradient هر تصویر است (FIX-026)؛ تصویری که
+ * قبل از آن بارگذاری شده `null` دارد و گالری یک لایه خاکستری نشان می‌دهد.
  *
  * **بدون «خاستگاه» (Origin):** برخلاف رفرنس میوه‌فروشی کارفرما، نه
  * `Product` و نه `Brand`/`Category` هیچ فیلد مکان/خاستگاهی ندارند —
@@ -213,7 +209,7 @@ export const getProductDetailBySlug = cache(async (
     },
     images: (product.images ?? []).map((image) => ({
       url: image.url,
-      blurDataUrl: null,
+      blurDataUrl: image.blurDataUrl ?? null,
     })),
     categories,
     brandName: brandRef?.name ?? null,

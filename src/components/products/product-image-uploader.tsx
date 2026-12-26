@@ -10,6 +10,7 @@ import { uploadImage } from "@/lib/media/upload-client";
 export interface ProductImage {
   url: string;
   publicId: string;
+  blurDataUrl?: string | null;
 }
 
 const MAX_IMAGES = 10;
@@ -48,7 +49,14 @@ export function ProductImageUploader({
 
     try {
       const uploaded = await uploadImage(blob, "product-image");
-      onChange([...images, { url: uploaded.url, publicId: uploaded.publicId }]);
+      onChange([
+        ...images,
+        {
+          url: uploaded.url,
+          publicId: uploaded.publicId,
+          blurDataUrl: uploaded.imageBlurDataUrl ?? null,
+        },
+      ]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "آپلود تصویر ناموفق بود");
     } finally {

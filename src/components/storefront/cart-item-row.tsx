@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import Link from "next/link";
 import { Minus, Plus, Trash2, ImageOff } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
@@ -6,7 +6,7 @@ import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 
 export type CartItemData = {
   id: string;
-  product: { id: string; title: string; slug: string; image: string | null } | null;
+  product: { id: string; title: string; slug: string; image: string | null; imageBlurDataUrl: string | null } | null;
   quantity: number;
   unit: string;
   finalUnitPrice: number;
@@ -43,10 +43,10 @@ export function CartItemRow({ item, pending, onQuantityChange, onRemove }: CartI
       <div className={cn("flex gap-3 p-3", !item.isAvailable && "opacity-60")}>
         <div className="relative size-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] bg-gray-100">
           {item.product?.image ? (
-            <Image
+            <MeshImage
               src={item.product.image}
               alt={item.product.title}
-              fill
+              preview={item.product.imageBlurDataUrl}
               sizes="80px"
               className="object-cover"
             />

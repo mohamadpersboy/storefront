@@ -22,7 +22,7 @@ interface ProductForCart {
   slug: string;
   status: string;
   deletedAt: Date | null;
-  images: Array<{ url: string }>;
+  images: Array<{ url: string; blurDataUrl?: string | null }>;
   shippingMethod?: string | null;
   variants: Array<{
     _id: Types.ObjectId;
@@ -340,6 +340,7 @@ export function serializeCart(
               title: product.title,
               slug: product.slug,
               image: product.images[0]?.url ?? null,
+              imageBlurDataUrl: product.images[0]?.blurDataUrl ?? null,
             }
           : null,
         variantId: String(item.variantId),

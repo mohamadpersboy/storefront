@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { env } from "@/config/env";
+import { buildMeshPreview } from "@/lib/media/mesh-preview";
 import { mediaUrl, readMedia, removeMedia } from "@/lib/media/storage";
 import {
   REVIEW_IMAGE_ASPECT,
@@ -62,7 +63,14 @@ export async function validateReviewImages(
       if (format !== "webp" || !width || !height || !isAcceptableAspectRatio(width, height)) {
         return { ok: false, message: "نسبت تصویر باید ۳:۴ باشد" };
       }
-      images.push({ url: input.url, publicId: input.publicId, width, height });
+      images.push({
+        url: input.url,
+        publicId: input.publicId,
+        width,
+        height,
+        // از فایل ذخیره‌شده ساخته می‌شود، نه از مقدار ارسالی مرورگر.
+        blurDataUrl: await buildMeshPreview(bytes),
+      });
     } catch { return { ok: false, message: "تصویر معتبر نیست" }; }
   }
   return { ok: true, images };

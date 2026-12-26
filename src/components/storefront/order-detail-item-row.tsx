@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { ImageOff } from "lucide-react";
 import { formatTomanGlyph, toPersianDigits } from "@/lib/utils/format";
 import type { OrderDetailItem } from "@/lib/storefront/get-order-detail";
@@ -23,7 +23,13 @@ import type { OrderDetailItem } from "@/lib/storefront/get-order-detail";
 export function OrderDetailItemRow({ item }: { item: OrderDetailItem }) {
   const thumbnail = item.product ? (
     <div className="relative size-14 shrink-0 overflow-hidden rounded-[var(--radius-md)] bg-gray-100">
-      <Image src={item.product.imageUrl} alt={item.title} fill sizes="56px" className="object-cover" />
+      <MeshImage
+        src={item.product.imageUrl}
+        alt={item.title}
+        preview={item.product.imageBlurDataUrl}
+        sizes="56px"
+        className="object-cover"
+      />
     </div>
   ) : (
     <div className="flex size-14 shrink-0 items-center justify-center rounded-[var(--radius-md)] bg-gray-100 text-gray-300">

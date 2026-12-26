@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 
@@ -115,12 +115,10 @@ export function ProductCard({ item }: { item: ProductCardData }) {
       {/* عرض/ارتفاع تصویر عمداً پیکسل ثابت است (نه Aspect Ratio روی
           `w-full`) تا مستقل از Padding/عرض اطراف همیشه یکسان بماند. */}
       <div className="relative h-[171px] w-[128px] overflow-hidden rounded-lg bg-gray-100 tab:h-[192px] tab:w-[144px]">
-        <Image
+        <MeshImage
           src={item.product.imageUrl}
           alt={item.product.title}
-          fill
-          placeholder={item.product.imageBlurDataUrl ? "blur" : "empty"}
-          blurDataURL={item.product.imageBlurDataUrl ?? undefined}
+          preview={item.product.imageBlurDataUrl}
           sizes="170px"
           className="object-cover"
         />

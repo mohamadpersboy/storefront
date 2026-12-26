@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import {
   motion,
   useReducedMotion,
@@ -226,15 +226,13 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
                   }
                 }}
               >
-                <Image
+                <MeshImage
                   src={slide.imageUrl}
                   alt={slide.title}
-                  fill
                   priority={slideIndex === 0}
                   draggable={false}
                   className="object-cover"
-                  placeholder={slide.imageBlurDataUrl ? "blur" : "empty"}
-                  blurDataURL={slide.imageBlurDataUrl ?? undefined}
+                  preview={slide.imageBlurDataUrl}
                   sizes="100vw"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />

@@ -74,7 +74,7 @@ describe("getMyReviewState — review lookup", () => {
       recommendation: "recommend",
       text: "خوب",
       images: [
-        { url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800 },
+        { url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800, blurDataUrl: null },
       ],
       createdAt: "2026-10-01T10:00:00.000Z",
     });

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { Award } from "lucide-react";
 import { SectionHeader } from "@/components/storefront/section-header";
 
@@ -45,13 +45,11 @@ export function BrandsSection({ brands }: { brands: HomepageBrand[] }) {
             <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_2px_8px_rgba(3,23,37,0.06)]">
               {brand.imageUrl ? (
                 <div className="absolute inset-1.5 overflow-hidden rounded-xl">
-                  <Image
+                  <MeshImage
                     src={brand.imageUrl}
                     alt={brand.name}
-                    fill
                     className="object-cover"
-                    placeholder={brand.imageBlurDataUrl ? "blur" : "empty"}
-                    blurDataURL={brand.imageBlurDataUrl ?? undefined}
+                    preview={brand.imageBlurDataUrl}
                     sizes="96px"
                   />
                 </div>

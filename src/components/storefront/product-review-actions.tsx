@@ -79,6 +79,7 @@ export function ProductReviewActions({
         url: img.url,
         width: 0,
         height: 0,
+        blurDataUrl: null,
       })),
       createdAt: new Date().toISOString(),
     });

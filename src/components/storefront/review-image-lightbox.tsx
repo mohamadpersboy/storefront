@@ -3,7 +3,7 @@
 import { getOverlayRoot } from "@/lib/storefront/overlay-root";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { X } from "lucide-react";
 import { useScrollLock } from "@/components/storefront/use-scroll-lock";
 import type { PublicReviewImageDTO } from "@/lib/reviews/public-serialize";
@@ -55,15 +55,23 @@ export function ReviewImageLightbox({
       >
         <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
       </button>
-      <Image
-        src={image.url}
-        alt="تصویر نظر"
-        width={image.width}
-        height={image.height}
-        sizes="92vw"
-        className="h-auto max-h-[88vh] w-auto max-w-[92vw] object-contain"
+      {/* اندازه از ابعاد ذخیره‌شده می‌آید تا پیش‌نمایش قبل از رسیدن تصویر جا داشته باشد. */}
+      <div
+        className="relative overflow-hidden"
+        style={{
+          width: `min(100%, ${image.width}px, ${(88 * image.width) / image.height}vh)`,
+          aspectRatio: `${image.width} / ${image.height}`,
+        }}
         onClick={(e) => e.stopPropagation()}
-      />
+      >
+        <MeshImage
+          src={image.url}
+          alt="تصویر نظر"
+          preview={image.blurDataUrl}
+          sizes="92vw"
+          className="object-contain"
+        />
+      </div>
     </div>,
     getOverlayRoot(),
   );

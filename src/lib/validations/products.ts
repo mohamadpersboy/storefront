@@ -35,6 +35,12 @@ const technicalSpecSchema = z.object({
 const imageSchema = z.object({
   url: z.string().url(),
   publicId: z.string().min(1),
+  /** پیش‌نمایشی که `POST /api/v1/uploads` همراه تصویر برمی‌گرداند. */
+  blurDataUrl: z
+    .string()
+    .max(2000)
+    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/, "پیش‌نمایش تصویر معتبر نیست")
+    .nullish(),
 }).superRefine((image, ctx) => {
   if (!isMediaAssetForFolder(image.url, image.publicId, "products")) {
     ctx.addIssue({ code: "custom", path: ["publicId"], message: "تصویر باید از آپلودر محصولات باشد" });

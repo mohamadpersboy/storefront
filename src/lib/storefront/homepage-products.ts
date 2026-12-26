@@ -20,7 +20,7 @@ export type LeanProductForCard = {
   _id: Types.ObjectId;
   title: string;
   slug: string;
-  images: { url: string }[];
+  images: { url: string; blurDataUrl?: string | null }[];
   variants: IProductVariant[];
   /** محصولات قدیمی‌تر ممکن است این فیلد را نداشته باشند — همیشه با `?? 0` خوانده شود. */
   sortOrder?: number;
@@ -151,7 +151,7 @@ export function toProductCard(
       title: product.title,
       slug: product.slug,
       imageUrl: product.images[0]?.url ?? "",
-      imageBlurDataUrl: null,
+      imageBlurDataUrl: product.images[0]?.blurDataUrl ?? null,
     },
     colors: getProductColors(product.variants, colorsMap),
     basePrice,

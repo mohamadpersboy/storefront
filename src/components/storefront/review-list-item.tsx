@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { ReviewStars } from "@/components/storefront/review-stars";
 import type {
   PublicReviewDTO,
@@ -64,15 +64,14 @@ export function ReviewListItem({
               type="button"
               onClick={() => onImageClick(image)}
               aria-label="مشاهده تصویر بزرگ"
-              className="h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
+              className="relative h-16 w-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]"
             >
-              <Image
+              <MeshImage
                 src={image.url}
                 alt="تصویر نظر"
-                width={48}
-                height={64}
+                preview={image.blurDataUrl}
                 sizes="48px"
-                className="h-full w-full object-cover"
+                className="object-cover"
               />
             </button>
           ))}

@@ -11,6 +11,7 @@ export interface MyReviewImageDTO {
   url: string;
   width: number;
   height: number;
+  blurDataUrl: string | null;
 }
 
 /**
@@ -51,6 +52,7 @@ interface LeanMyReview {
     publicId?: string;
     width: number;
     height: number;
+    blurDataUrl?: string | null;
   }>;
   createdAt: Date | string;
 }
@@ -67,6 +69,7 @@ export function toMyReviewDTO(doc: LeanMyReview): MyReviewDTO {
       url: i.url,
       width: i.width,
       height: i.height,
+      blurDataUrl: i.blurDataUrl ?? null,
     })),
     createdAt: new Date(doc.createdAt).toISOString(),
   };

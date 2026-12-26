@@ -65,7 +65,7 @@ describe("GET /api/v1/reviews (public)", () => {
         recommendation: "recommend",
         text: "عالی",
         isVerifiedBuyer: true,
-        images: [{ url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800 }],
+        images: [{ url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800, blurDataUrl: null }],
         createdAt: "2026-09-30T10:00:00.000Z",
       },
     ]);

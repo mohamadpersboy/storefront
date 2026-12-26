@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
 
 const { readMedia, mediaBaseUrl } = vi.hoisted(() => ({
   readMedia: vi.fn(),
@@ -52,5 +53,13 @@ describe("review media ownership", () => {
   it("rejects a media object that no longer exists", async () => {
     readMedia.mockResolvedValue(null);
     expect((await validateReviewImages([input()], USER)).ok).toBe(false);
+  });
+
+  it("builds the mesh gradient preview from the stored file, not from the request (FIX-026)", async () => {
+    readMedia.mockResolvedValue(
+      await sharp({ create: { width: 60, height: 80, channels: 3, background: "#b91c1c" } }).webp().toBuffer(),
+    );
+    const result = await validateReviewImages([{ ...input(), blurDataUrl: "from-browser" } as never], USER);
+    expect(result.ok && result.images[0]!.blurDataUrl).toMatch(/^data:image\/webp;base64,/);
   });
 });

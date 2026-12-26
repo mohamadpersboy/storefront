@@ -98,6 +98,14 @@ describe("file validation", () => {
     expect((await sharp(stored).metadata()).format).toBe("webp");
   });
 
+  it.each(["product-image", "banner-image", "category-image", "brand-image"])(
+    "returns a mesh gradient preview for %s (FIX-026)",
+    async (target) => {
+      const res = await POST(uploadRequest({ target, file: await png() }));
+      expect((await res.json()).data.imageBlurDataUrl).toMatch(/^data:image\/webp;base64,/);
+    },
+  );
+
   it("strips EXIF metadata", async () => {
     const withExif = await sharp({ create: { width: 40, height: 30, channels: 3, background: "#369" } })
       .jpeg()

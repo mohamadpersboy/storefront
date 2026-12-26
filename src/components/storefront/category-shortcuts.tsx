@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { LayoutGrid } from "lucide-react";
 
 export type HomepageCategory = {
@@ -146,13 +146,11 @@ export function CategoryShortcuts({ categories }: { categories: HomepageCategory
             <div className="relative aspect-square w-full overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_2px_8px_rgba(3,23,37,0.06)]">
               {category.imageUrl ? (
                 <div className="absolute inset-1.5 overflow-hidden rounded-xl">
-                  <Image
+                  <MeshImage
                     src={category.imageUrl}
                     alt={category.name}
-                    fill
                     className="object-cover"
-                    placeholder={category.imageBlurDataUrl ? "blur" : "empty"}
-                    blurDataURL={category.imageBlurDataUrl ?? undefined}
+                    preview={category.imageBlurDataUrl}
                     sizes="96px"
                   />
                 </div>

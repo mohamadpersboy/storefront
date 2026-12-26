@@ -40,6 +40,8 @@ export interface ITechnicalSpec {
 export interface IProductImage {
   url: string;
   publicId: string;
+  /** پیش‌نمایش mesh gradient (`buildMeshPreview`)؛ در سندهای قدیمی نیست. */
+  blurDataUrl?: string | null;
 }
 
 export interface ISeo {
@@ -124,6 +126,7 @@ const ProductImageSchema = new Schema<IProductImage>(
   {
     url: { type: String, required: true },
     publicId: { type: String, required: true },
+    blurDataUrl: { type: String, default: null },
   },
   { _id: false },
 );

@@ -23,6 +23,8 @@ export interface IReviewImage {
   // ابعاد واقعی از پردازش سرور — نه از Client.
   width: number;
   height: number;
+  /** پیش‌نمایش mesh gradient (`buildMeshPreview`)؛ در سندهای قدیمی نیست. */
+  blurDataUrl?: string | null;
 }
 
 export interface IReview {
@@ -52,6 +54,7 @@ const ReviewImageSchema = new Schema<IReviewImage>(
     publicId: { type: String, required: true },
     width: { type: Number, required: true, min: 1 },
     height: { type: Number, required: true, min: 1 },
+    blurDataUrl: { type: String, default: null },
   },
   { _id: false },
 );

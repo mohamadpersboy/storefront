@@ -70,7 +70,7 @@ describe("toPublicReviewDTO", () => {
 
   it("strips publicId from images and keeps url + dimensions", () => {
     const dto = toPublicReviewDTO(doc, "x");
-    expect(dto.images).toEqual([{ url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800 }]);
+    expect(dto.images).toEqual([{ url: "https://media.saghatchi.ir/x/a.jpg", width: 600, height: 800, blurDataUrl: null }]);
     const json = JSON.stringify(dto);
     for (const leak of ["secret/a", "u1", "o1", "m1", "rejectionReason", "deletedAt", "status"]) {
       expect(json).not.toContain(leak);

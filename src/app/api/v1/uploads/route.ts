@@ -5,6 +5,7 @@ import { REVIEW_IMAGE_ASPECT, REVIEW_IMAGE_ASPECT_TOLERANCE } from "@/lib/review
 import { PERMISSIONS, type Permission } from "@/lib/constants/rbac";
 import { requireApiUser, requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
+import { buildMeshPreview } from "@/lib/media/mesh-preview";
 import { uploadMedia } from "@/lib/media/storage";
 import { takeUploadSlot } from "@/lib/media/upload-limit";
 
@@ -125,9 +126,8 @@ export async function POST(request: Request) {
         return apiError("نسبت تصویر باید ۳:۴ باشد", { status: 422 });
       }
     }
-    if (["category-image", "brand-image", "banner-image"].includes(target)) {
-      const blur = await sharp(image).resize(24, 24, { fit: "inside" }).blur(8).webp({ quality: 25 }).toBuffer();
-      blurDataUrl = `data:image/webp;base64,${blur.toString("base64")}`;
+    if (["product-image", "category-image", "brand-image", "banner-image"].includes(target)) {
+      blurDataUrl = await buildMeshPreview(image);
     }
   } catch {
     return apiError("فایل تصویر معتبر نیست", { status: 422 });

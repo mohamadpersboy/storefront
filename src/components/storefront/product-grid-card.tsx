@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 import { useOfferTimer, type ProductCardData } from "@/components/storefront/product-card";
@@ -42,12 +42,10 @@ export function ProductGridCard({ item }: { item: ProductCardData }) {
       </p>
 
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-gray-100">
-        <Image
+        <MeshImage
           src={item.product.imageUrl}
           alt={item.product.title}
-          fill
-          placeholder={item.product.imageBlurDataUrl ? "blur" : "empty"}
-          blurDataURL={item.product.imageBlurDataUrl ?? undefined}
+          preview={item.product.imageBlurDataUrl}
           sizes="(min-width: 1024px) 220px, 50vw"
           className="object-cover"
         />

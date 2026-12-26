@@ -21,7 +21,7 @@ export type OrderDetailItem = {
    * حالت لینک دادن به آن یعنی مشتری مستقیم به ۴۰۴ می‌خورد، پس اصلاً
    * لینک ساخته نمی‌شود.
    */
-  product: { slug: string; imageUrl: string } | null;
+  product: { slug: string; imageUrl: string; imageBlurDataUrl: string | null } | null;
 };
 
 export type OrderDetailStatusEntry = {
@@ -149,7 +149,7 @@ export async function getOrderDetailForCustomer(
   const productIds = [...new Set(order.items.map((item) => String(item.product)))];
   const products = (await Product.find({ _id: { $in: productIds }, status: "published" })
     .select("slug images")
-    .lean()) as unknown as { _id: unknown; slug: string; images: { url: string }[] }[];
+    .lean()) as unknown as { _id: unknown; slug: string; images: { url: string; blurDataUrl?: string | null }[] }[];
   const productById = new Map(products.map((p) => [String(p._id), p]));
 
   // رنگ روی خودِ سفارش فقط اسم (`colorName`) دارد، نه کدِ Hex —
@@ -181,7 +181,13 @@ export async function getOrderDetailForCustomer(
         unitPrice: item.unitPrice,
         quantity: item.quantity,
         lineTotal: item.lineTotal,
-        product: product ? { slug: product.slug, imageUrl: product.images[0]?.url ?? "" } : null,
+        product: product
+          ? {
+              slug: product.slug,
+              imageUrl: product.images[0]?.url ?? "",
+              imageBlurDataUrl: product.images[0]?.blurDataUrl ?? null,
+            }
+          : null,
       };
     }),
     shippingAddress: order.shippingAddress,

@@ -6,6 +6,7 @@ export interface PublicReviewImageDTO {
   url: string;
   width: number;
   height: number;
+  blurDataUrl: string | null;
 }
 
 /**
@@ -74,7 +75,7 @@ export interface LeanPublicReview {
   text: string;
   recommendation: ReviewRecommendation;
   isVerifiedBuyer?: boolean;
-  images?: Array<{ url: string; publicId?: string; width: number; height: number }>;
+  images?: Array<{ url: string; publicId?: string; width: number; height: number; blurDataUrl?: string | null }>;
   createdAt: Date | string;
 }
 
@@ -86,7 +87,12 @@ export function toPublicReviewDTO(doc: LeanPublicReview, fullName: string | null
     text: doc.text,
     isVerifiedBuyer: doc.isVerifiedBuyer === true,
     // فقط فیلدهای مجاز، یکی‌یکی (نه Spread) تا فیلد داخلی جدید ناخواسته نشت نکند.
-    images: (doc.images ?? []).map((i) => ({ url: i.url, width: i.width, height: i.height })),
+    images: (doc.images ?? []).map((i) => ({
+      url: i.url,
+      width: i.width,
+      height: i.height,
+      blurDataUrl: i.blurDataUrl ?? null,
+    })),
     createdAt: new Date(doc.createdAt).toISOString(),
   };
 }

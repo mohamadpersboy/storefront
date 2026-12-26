@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { ReviewStars } from "@/components/storefront/review-stars";
 import type { MyReviewDTO } from "@/lib/reviews/my-review";
 import {
@@ -62,10 +62,10 @@ export function MyReviewCard({ review }: { review: MyReviewDTO }) {
               key={img.url}
               className="relative h-16 w-12 overflow-hidden rounded-md bg-gray-200"
             >
-              <Image
+              <MeshImage
                 src={img.url}
                 alt=""
-                fill
+                preview={img.blurDataUrl}
                 sizes="48px"
                 className="object-cover"
               />

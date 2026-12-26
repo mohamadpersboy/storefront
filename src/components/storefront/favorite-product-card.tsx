@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { Heart } from "lucide-react";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { removeGuestFavorites } from "@/lib/storefront/guest-favorites";
@@ -79,13 +79,11 @@ export function FavoriteProductCard({
     <div className="flex gap-3 rounded-[var(--radius-lg)] border border-black/5 bg-white p-3">
       <Link href={`/products/${item.product.slug}`} className="shrink-0">
         <div className="relative size-24 overflow-hidden rounded-[var(--radius-md)] bg-gray-100">
-          <Image
+          <MeshImage
             src={item.product.imageUrl}
             alt={item.product.title}
-            fill
             sizes="96px"
-            placeholder={item.product.imageBlurDataUrl ? "blur" : "empty"}
-            blurDataURL={item.product.imageBlurDataUrl ?? undefined}
+            preview={item.product.imageBlurDataUrl}
             className="object-cover"
           />
         </div>

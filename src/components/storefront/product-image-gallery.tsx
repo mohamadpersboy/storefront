@@ -1,17 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
+import { MeshImage } from "@/components/storefront/mesh-image";
 import { animate, motion, useMotionValue, useReducedMotion, type PanInfo } from "framer-motion";
 import { cn } from "@/lib/utils/cn";
 import { getScrollTarget, getScrollTop } from "@/lib/storefront/scroll-container";
 
 export type ProductGalleryImage = {
   url: string;
-  /**
-   * فعلاً همیشه `null` است — مدل `Product` هنوز `imageBlurDataUrl`
-   * ندارد. فیلد برای آینده نگه داشته شده است.
-   */
+  /** پیش‌نمایش mesh gradient؛ `null` = تصویری که پیش‌نمایش ندارد. */
   blurDataUrl: string | null;
 };
 
@@ -77,7 +74,6 @@ export function ProductImageGallery({ images, productTitle }: ProductImageGaller
   const [zoomed, setZoomed] = useState(false);
   const [zoom, setZoom] = useState<ZoomState | null>(null);
   const [isLiveGesture, setIsLiveGesture] = useState(false);
-  const [loaded, setLoaded] = useState<boolean[]>(() => images.map(() => false));
 
   const pinchRef = useRef<{ index: number; startDistance: number; baseScale: number } | null>(null);
   const panRef = useRef<{ index: number; lastX: number; lastY: number } | null>(null);
@@ -274,15 +270,6 @@ export function ProductImageGallery({ images, productTitle }: ProductImageGaller
     }
   }
 
-  function markLoaded(i: number) {
-    setLoaded((current) => {
-      if (current[i]) return current;
-      const next = [...current];
-      next[i] = true;
-      return next;
-    });
-  }
-
   if (count === 0) {
     return (
       <section className="px-4 pt-4 tab:mx-auto tab:max-w-md tab:px-6">
@@ -334,32 +321,21 @@ export function ProductImageGallery({ images, productTitle }: ProductImageGaller
                   }
                 }}
               >
-                {!loaded[i] && (
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 animate-pulse bg-gradient-to-br from-gray-100 via-gray-50 to-gray-100"
-                  />
-                )}
-                <Image
+                <MeshImage
                   src={image.url}
                   alt={`${productTitle} — تصویر ${i + 1} از ${count}`}
-                  fill
                   priority={i === 0}
                   draggable={false}
-                  placeholder={image.blurDataUrl ? "blur" : "empty"}
-                  blurDataURL={image.blurDataUrl ?? undefined}
+                  preview={image.blurDataUrl}
+                  fallbackClassName="animate-pulse bg-gradient-to-br from-gray-100 via-gray-50 to-gray-100"
                   sizes="85vw"
-                  className={cn(
-                    "select-none object-cover transition-opacity duration-300",
-                    loaded[i] ? "opacity-100" : "opacity-0",
-                  )}
+                  className="select-none object-cover"
                   style={{
                     transform: `translate(${panX}px, ${panY}px) scale(${scale})`,
                     transition: `opacity 300ms ease${
                       isLiveGesture || reduceMotion ? "" : `, ${ZOOM_RETURN_CSS}`
                     }`,
                   }}
-                  onLoad={() => markLoaded(i)}
                 />
               </motion.div>
             );
