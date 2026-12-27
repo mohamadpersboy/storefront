@@ -39,4 +39,13 @@ function validateCategoryImage(
 }
 
 export const createCategorySchema = categoryFieldsSchema.superRefine(validateCategoryImage);
-export const updateCategorySchema = categoryFieldsSchema.partial().superRefine(validateCategoryImage);
+
+/**
+ * بدون مقدار پیش‌فرض: وگرنه ویرایشی که ترتیب یا وضعیت را نمی‌فرستد، ترتیب را
+ * صفر و دسته غیرفعال را فعال می‌کند (Zod پیش‌فرض را روی فیلد نفرستاده هم
+ * اعمال می‌کند). هم‌الگو با `updateBrandSchema`.
+ */
+export const updateCategorySchema = categoryFieldsSchema
+  .extend({ isActive: z.boolean(), sortOrder: z.number().int() })
+  .partial()
+  .superRefine(validateCategoryImage);

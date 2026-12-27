@@ -56,8 +56,7 @@ describe("updateCategorySchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts an empty object", () => {
-    const result = updateCategorySchema.safeParse({});
-    expect(result.success).toBe(true);
+  it("accepts an empty object and adds no defaults to it (FIX-039)", () => {
+    expect(updateCategorySchema.parse({})).toEqual({});
   });
 });
