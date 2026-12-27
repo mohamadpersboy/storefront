@@ -45,16 +45,17 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**درگاه سپهر، FIX-042 (دور ۱۷، 2026-12-27). NOT VERIFIED: خرید واقعی، برگشت به سایت و Advice؛ نصب این اصلاح روی VPS.**
+**درگاه سپهر، FIX-042 (دور ۱۷، 2026-12-27). روی VPS نصب شد: `5afe04d`. خرید واقعی موفق بود. NOT VERIFIED: تسویه بانکی.**
 
 - **VERIFIED (خروجی VPS):** ترمینال `99482044`، IP سرور و دامنه `saghatchi.ir` پذیرفته شده‌اند (GetToken با `Status 0`). آدرس درست `sepehr.shaparak.ir` است؛ `mabna.shaparak.ir` (پیش‌فرض کد) از سرور پیدا نمی‌شود، پس `SEPEHR_BASE_URL=https://sepehr.shaparak.ir:8081` و `SEPEHR_PAY_URL=https://sepehr.shaparak.ir:8080/Pay` لازم‌اند و در `.env.production` نوشته شده‌اند.
 - **FIX-042:** خرید آزمایشی اول با خطای `UrlReferrer` رد شد، چون صفحه انتقال `no-referrer` داشت. حالا `origin` است: دامنه سایت فرستاده می‌شود، نه Token. **قانون:** تگ `referrer` این صفحه (`payments/redirect/sepehr`) حذف یا `no-referrer` نشود؛ nginx هدر را عوض می‌کند و فقط تگ اثر دارد.
-- درگاه فعال با `PAYMENT_GATEWAY` عوض می‌شود. زرین‌پال روی سرور `ZARINPAL_MODE=production` است (خروجی VPS، 2026-12-27).
+- **خرید واقعی (عکس‌های مالک، 2026-12-27):** سفارش `10022`، ۱٬۰۰۰ تومان: برگشت به سایت، پیام موفقیت و وضعیت «پرداخت‌شده» با کد پیگیری درست بود.
+- درگاه فعال با `PAYMENT_GATEWAY` عوض می‌شود. الان `sepehr` است. زرین‌پال روی سرور `ZARINPAL_MODE=production` است (خروجی VPS، 2026-12-27).
 - تست: `sepehr-redirect-route.test.ts`.
 
 ---
 
-**محصول حذف‌شده در فهرست‌های سایت، FIX-041 (دور ۱۶، 2026-12-27). NOT VERIFIED: نصب روی VPS.**
+**محصول حذف‌شده در فهرست‌های سایت، FIX-041 (دور ۱۶، 2026-12-27). روی VPS نصب شد: `5afe04d`.**
 
 - صفحه «همه محصولات»، صفحه هر دسته و گزینه‌های فیلتر، محصول حذف‌شده را نشان نمی‌دهند (`src/lib/storefront/category-listing.ts`).
 - **قانون:** فیلتر خودکار حذف نرم در `Product` و `User` فقط روی `find` و `findOne` اجرا می‌شود. هر `aggregate` یا `countDocuments` روی این دو مدل باید خودش `deletedAt: null` بگذارد.
@@ -62,7 +63,7 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
-**ترتیب دسته‌بندی‌ها با فلش، FIX-039 و FIX-040 (دور ۱۵، 2026-12-27). NOT VERIFIED: نصب روی VPS.**
+**ترتیب دسته‌بندی‌ها با فلش، FIX-039 و FIX-040 (دور ۱۵، 2026-12-27). روی VPS نصب شد: `5afe04d`.**
 
 - **قانون (تصمیم مالک):** ترتیب دسته فقط با فلش بالا و پایین در `/dashboard/categories` عوض می‌شود. عدد اولویت از فرم حذف شد و API هم `sortOrder` را از فرم نمی‌پذیرد. هر دسته بین دسته‌های هم‌والد خودش جابه‌جا می‌شود. مسیر: `PATCH /api/v1/categories` (`CATEGORIES_UPDATE`). کد: `src/lib/categories/order.ts`.
 - دسته تازه، یا دسته‌ای که والدش عوض شده، آخر دسته‌های هم‌والد می‌آید.
