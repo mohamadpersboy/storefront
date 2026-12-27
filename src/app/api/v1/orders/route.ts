@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import type { Types } from "mongoose";
 import { connectToDatabase } from "@/lib/db/connect";
-import { Order, type IOrder } from "@/models/Order";
+import { Order, REGISTERED_ORDER_FILTER, type IOrder } from "@/models/Order";
 import { User } from "@/models/User";
 import { PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
@@ -36,7 +36,8 @@ export async function GET(request: NextRequest) {
   const { page, limit, search, status } = parsed.data;
   await connectToDatabase();
 
-  const filter: Record<string, unknown> = {};
+  // صریح، چون `paginate` با فیلتر خالی همه سندهای مجموعه را می‌شمارد.
+  const filter: Record<string, unknown> = { ...REGISTERED_ORDER_FILTER };
   if (status) filter.status = status;
 
   if (search) {

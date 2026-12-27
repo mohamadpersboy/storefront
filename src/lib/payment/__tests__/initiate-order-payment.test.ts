@@ -32,6 +32,7 @@ const q = <T,>(get: () => T | Promise<T>) => {
 
 vi.mock("@/config/env", () => ({ env: { NEXT_PUBLIC_APP_URL: "http://localhost:3000" } }));
 vi.mock("@/models/Order", () => ({
+  INCLUDE_UNREGISTERED: { includeUnregistered: true },
   Order: {
     findById: () => q(() => order),
     findOneAndUpdate: (filter: Doc, update: { $set: Doc }, opts: { returnDocument: string }) =>

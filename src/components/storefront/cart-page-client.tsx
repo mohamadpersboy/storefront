@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,10 +11,10 @@ import {
   CreditCard,
   Wallet as WalletIcon,
   Check,
-  ShoppingCart,
   Loader2,
   Truck,
   Info,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH, formatTomanGlyph } from "@/lib/utils/format";
@@ -61,7 +61,30 @@ type CartPageClientProps = {
   initialCart: CartState;
   initialAddress: AddressSummary;
   walletBalance: number;
+  /** نتیجه پرداخت ناموفقی که مشتری را از بانک به سبد برگردانده است. */
+  paymentReturn: "failed" | "refunded" | null;
 };
+
+const PAYMENT_RETURN_NOTICE = {
+  failed: "پرداخت ناموفق بود و سفارشی ثبت نشد. می‌توانید دوباره امتحان کنید.",
+  refunded:
+    "پرداخت شما دیر رسید و کالا دیگر موجود نبود، پس سفارشی ثبت نشد. کل مبلغ به کیف پول شما برگشت.",
+} as const;
+
+function CartAlert({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div
+      role="alert"
+      className={cn(
+        "flex items-start gap-2 rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-3 py-3 text-xs font-bold leading-6 text-danger",
+        className,
+      )}
+    >
+      <AlertTriangle className="mt-1 size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+      <span>{children}</span>
+    </div>
+  );
+}
 
 /** شکل استاندارد پاسخ همه Route های این پروژه (`apiSuccess`/`apiError`). */
 type ApiEnvelope<T> = { success: boolean; data?: T; message?: string };
@@ -103,7 +126,12 @@ async function parseJson<T>(response: Response): Promise<ApiEnvelope<T>> {
   return (await response.json().catch(() => ({ success: false }))) as ApiEnvelope<T>;
 }
 
-export function CartPageClient({ initialCart, initialAddress, walletBalance }: CartPageClientProps) {
+export function CartPageClient({
+  initialCart,
+  initialAddress,
+  walletBalance,
+  paymentReturn,
+}: CartPageClientProps) {
   const router = useRouter();
 
   const [cart, setCart] = useState(initialCart);
@@ -116,6 +144,12 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
   const [useWallet, setUseWallet] = useState(false);
   const [checkoutPending, setCheckoutPending] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  const paymentNotice = paymentReturn ? PAYMENT_RETURN_NOTICE[paymentReturn] : null;
+  // هشدار تا ترک صفحه می‌ماند، ولی با تازه کردن صفحه دوباره نمی‌آید.
+  useEffect(() => {
+    if (paymentReturn) window.history.replaceState(window.history.state, "", "/cart");
+  }, [paymentReturn]);
 
   const hasUnavailableItem = cart.items.some((item) => !item.isAvailable);
   const splitPreview = computeWalletSplitPreview(walletBalance, cart.grandTotal);
@@ -254,39 +288,26 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
 
       type CheckoutData = {
         order: { id: string; orderNumber: string; totalAmount: number };
-        payment: { paymentUrl: string | null; paidFromWallet: boolean } | null;
-        paymentError?: string;
+        payment: { paymentUrl: string | null; paidFromWallet: boolean };
       };
       const body = await parseJson<CheckoutData>(res);
 
       if (!res.ok || !body.success || !body.data) {
-        // قیمت، موجودی یا روش ارسال عوض شده: سفارشی ثبت نشده، سبد تازه شود.
-        if (res.status === 409) await refreshCart();
+        // سفارشی ثبت نشده است؛ سبد با وضعیت همین لحظه تازه شود.
+        await refreshCart();
         setCheckoutError(body.message ?? "ثبت سفارش ممکن نشد");
         return;
       }
 
-      const { order, payment, paymentError } = body.data;
+      const { order, payment } = body.data;
 
-      if (payment?.paymentUrl) {
+      if (payment.paymentUrl) {
         window.location.href = payment.paymentUrl;
         return;
       }
 
-      if (payment?.paidFromWallet) {
-        router.push(
-          `/payment/result?status=success&orderNumber=${encodeURIComponent(order.orderNumber)}&amount=${order.totalAmount}`,
-        );
-        return;
-      }
-
-      // سفارش ثبت شد اما شروع پرداخت آنلاین با خطا مواجه شد — سبد
-      // خرید سمت Backend همین الان خالی شده (checkout همیشه بعد از
-      // ساخت سفارش سبد را پاک می‌کند)، پس این‌جا هم باید هم‌راستا
-      // خالی نشان داده شود.
-      setCart((prev) => ({ ...prev, items: [], cartTotal: 0, discountAmount: 0, paymentReward: null, shipping: null, grandTotal: 0, itemCount: 0, appliedCoupon: null }));
-      setCheckoutError(
-        paymentError ?? "سفارش شما ثبت شد اما شروع پرداخت با خطا مواجه شد؛ لطفاً بعداً دوباره تلاش کنید.",
+      router.push(
+        `/payment/result?status=success&orderNumber=${encodeURIComponent(order.orderNumber)}&amount=${order.totalAmount}`,
       );
     } finally {
       setCheckoutPending(false);
@@ -298,24 +319,14 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
     return (
       <>
         <div className="pb-[76px] tab:pb-0">
-          {checkoutError ? (
-            // سفارش ثبت شده ولی شروع پرداخت خطا داده: سبد خالی است، اما خطا باید دیده شود.
-            <EmptyState
-              icon={ShoppingCart}
-              title="سفارش ثبت شد، اما پرداخت شروع نشد"
-              description={checkoutError}
-              actionLabel="مشاهده سفارش‌ها"
-              actionHref="/orders"
-            />
-          ) : (
-            <EmptyState
-              illustration="cart"
-              title="سبد خرید شما خالی است"
-              description="قالی موردعلاقه‌تان را به سبد اضافه کنید."
-              actionLabel="مشاهده محصولات"
-              actionHref="/"
-            />
-          )}
+          {paymentNotice ? <CartAlert className="mx-4 mt-4 tab:mx-6">{paymentNotice}</CartAlert> : null}
+          <EmptyState
+            illustration="cart"
+            title="سبد خرید شما خالی است"
+            description="قالی موردعلاقه‌تان را به سبد اضافه کنید."
+            actionLabel="مشاهده محصولات"
+            actionHref="/"
+          />
         </div>
         <MobileBottomBar />
       </>
@@ -325,6 +336,7 @@ export function CartPageClient({ initialCart, initialAddress, walletBalance }: C
   return (
     <div className="pb-[calc(env(safe-area-inset-bottom)+96px)]">
       <div className="space-y-4 px-4 py-4 tab:px-6">
+        {paymentNotice ? <CartAlert>{paymentNotice}</CartAlert> : null}
         {/* آدرس تحویل */}
         <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-4">
           {initialAddress ? (

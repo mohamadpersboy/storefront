@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { connectToDatabase } from "@/lib/db/connect";
 import { User } from "@/models/User";
-import "@/models/Order"; // registers "Order" for the $lookup below
+import { REGISTERED_ORDER_FILTER } from "@/models/Order"; // also registers "Order" for the $lookup below
 import { ROLES, PERMISSIONS } from "@/lib/constants/rbac";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
@@ -61,6 +61,7 @@ export async function GET(request: NextRequest) {
           from: "orders",
           localField: "_id",
           foreignField: "customer",
+          pipeline: [{ $match: REGISTERED_ORDER_FILTER }],
           as: "orders",
         },
       },

@@ -3,6 +3,7 @@ import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { addCartItemSchema } from "@/lib/validations/cart";
 import { getOrCreateCart, recalculateCart, serializeCart } from "@/lib/cart/cart-service";
+import { getOwnHolds } from "@/lib/orders/checkout-order";
 import { ROLES } from "@/lib/constants/rbac";
 import { recordProductStatSafe } from "@/lib/product-stats/record";
 import { Product } from "@/models/Product";
@@ -50,11 +51,13 @@ export async function POST(request: Request) {
   );
   const requestedQuantity = (existingItem?.quantity ?? 0) + quantity;
 
-  if (requestedQuantity > variant.stock) {
+  // کالایی که برای پرداخت ناتمام خود مشتری کنار است هنوز مال سبد اوست.
+  const stock = variant.stock + ((await getOwnHolds(guard.user.id)).stock.get(variantId) ?? 0);
+  if (requestedQuantity > stock) {
     return apiError(
-      variant.stock === 0
+      stock === 0
         ? "این کالا موجود نیست"
-        : `موجودی کافی نیست (حداکثر ${variant.stock} عدد موجود است)`,
+        : `موجودی کافی نیست (حداکثر ${stock} عدد موجود است)`,
       { status: 409 },
     );
   }

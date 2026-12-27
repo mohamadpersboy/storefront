@@ -3,6 +3,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { processGatewayCallback } from "@/lib/payment/process-gateway-callback";
 import { readCallbackData } from "@/lib/payment/gateways/callback-data";
 import { getPaymentLinkReturnPath } from "@/lib/payment/payment-links";
+import { callbackRedirectUrl } from "@/lib/payment/callback-redirect";
 import { env } from "@/config/env";
 
 /**
@@ -21,11 +22,7 @@ async function handle(request: NextRequest) {
       gateway: "sepehr",
       callbackData,
     });
-    const back = await getPaymentLinkReturnPath(callbackData.invoiceid ?? null);
-    if (back) resultUrl = new URL(back, env.NEXT_PUBLIC_APP_URL);
-    resultUrl.searchParams.set("status", result.outcome);
-    if (result.orderNumber !== undefined) resultUrl.searchParams.set("orderNumber", String(result.orderNumber));
-    if (result.amount !== undefined) resultUrl.searchParams.set("amount", String(result.amount));
+    resultUrl = callbackRedirectUrl(result, await getPaymentLinkReturnPath(callbackData.invoiceid ?? null));
   } catch (error) {
     console.error("[payments/callback/sepehr] processing failed:", (error as Error)?.name);
     resultUrl.searchParams.set("status", "pending");

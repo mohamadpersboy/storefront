@@ -40,6 +40,12 @@ describe("GET /api/v1/payments/callback", () => {
     expect(u.searchParams.get("status")).toBe("failed");
   });
 
+  it.each(["failed", "refunded"])("پرداخت ناتمام سبد (%s) مشتری را به سبد برمی‌گرداند", async (cartNotice) => {
+    processFn.mockResolvedValue({ outcome: "failed", cartNotice });
+    const u = loc(await call("Authority=A"));
+    expect(u.pathname + u.search).toBe(`/cart?payment=${cartNotice}`);
+  });
+
   it("maps pending/failed/error outcomes to the result page", async () => {
     for (const o of ["pending", "failed", "error"]) {
       processFn.mockResolvedValue({ outcome: o });

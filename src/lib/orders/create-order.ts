@@ -1,4 +1,4 @@
-import { Order } from "@/models/Order";
+import { Order, type OrderDocument } from "@/models/Order";
 import { Product } from "@/models/Product";
 import { User, type UserDocument } from "@/models/User";
 import { Coupon, type CouponDocument } from "@/models/Coupon";
@@ -72,6 +72,11 @@ export interface CreateOrderParams {
   prepaymentPercent?: number;
   couponCode?: string;
   notes?: string;
+  /**
+   * فقط سبد مشتری: سفارش تا رسیدن پول ثبت‌شده حساب نمی‌شود و بعد از این زمان
+   * آزاد می‌شود (`src/lib/orders/checkout-order.ts`).
+   */
+  awaitPaymentUntil?: Date;
   /** کاربری که این سفارش را ایجاد می‌کند — ادمین (Dashboard) یا خود مشتری (Checkout) */
   actorId: string;
 }
@@ -98,6 +103,7 @@ export async function createOrder(params: CreateOrderParams) {
     couponCode,
     notes,
     actorId,
+    awaitPaymentUntil,
   } = params;
 
   const customer = await User.findById(customerId);
@@ -313,6 +319,9 @@ export async function createOrder(params: CreateOrderParams) {
       prepaymentAmount,
       remainingAmount,
       notes,
+      ...(awaitPaymentUntil
+        ? { checkoutState: "awaiting_payment" as const, checkoutExpiresAt: awaitPaymentUntil }
+        : {}),
       statusHistory: [
         {
           status: "pending",
@@ -329,41 +338,41 @@ export async function createOrder(params: CreateOrderParams) {
     throw error;
   }
 
-  if (couponDoc) {
+  if (!awaitPaymentUntil) await runAfterOrderRegistered(order, customer);
+
+  return { order, customer: customer as UserDocument, resolvedDiscount };
+}
+
+/**
+ * کارهایی که فقط برای سفارش ثبت‌شده انجام می‌شوند: سفارش دستی پنل همان لحظه، و
+ * سفارش سبد مشتری بعد از رسیدن پول. همه Best-effort هستند و سفارش را خراب نمی‌کنند.
+ */
+export async function runAfterOrderRegistered(
+  order: OrderDocument,
+  customer: UserDocument,
+): Promise<void> {
+  if (order.discount?.coupon) {
     try {
       await recordCouponRedemption({
-        couponId: String(couponDoc._id),
+        couponId: String(order.discount.coupon),
         userId: String(customer._id),
         orderId: order.id,
-        discountAmount: resolvedDiscount.amount,
+        discountAmount: order.discount.amount,
       });
     } catch (error) {
-      // Best-effort audit row — the order and the usage-count reservation
-      // already succeeded, so a failure here shouldn't fail the request.
       console.error("Failed to record coupon redemption:", error);
     }
   }
 
-  // یادداشت: پیامک تأیید ثبت سفارش قبلاً اینجا به‌صورت خودکار ارسال
-  // می‌شد. طبق درخواست کارفرما، ارسال خودکار پیامک وضعیت (چه در ثبت
-  // سفارش و چه در تغییر وضعیت) حذف شد؛ ارسال اکنون فقط با دکمهٔ
-  // دستی «ارسال وضعیت به مشتری» در صفحهٔ جزئیات سفارش انجام می‌شود.
-
   try {
     await processReferralEventsAfterOrder(customer);
   } catch (error) {
-    // Best-effort — دقیقاً هم‌الگو با ثبت Coupon Redemption بالا: سفارش
-    // که تازه با موفقیت ثبت شده هرگز نباید به‌خاطر این مرحله Fail شود.
     console.error("Failed to process referral events:", error);
   }
 
-  // اعلان درون‌برنامه‌ای «سفارش ثبت شد» — Best-effort و بعد از موفقیت
-  // کامل سفارش؛ شکست آن هرگز سفارش ثبت‌شده را Fail/Rollback نمی‌کند.
   await notifyOrderCreated({
     orderId: order.id,
     orderNumber: order.orderNumber,
     customerId: customer._id,
   });
-
-  return { order, customer: customer as UserDocument, resolvedDiscount };
 }

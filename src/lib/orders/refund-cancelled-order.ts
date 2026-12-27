@@ -10,6 +10,8 @@ export interface RefundCancelledOrderParams {
   customerId: string;
   /** ادمینی که لغو کرده، یا خود مشتری وقتی پرداخت بعد از لغو رسیده است. */
   performedBy: string;
+  /** متن تراکنش کیف پول؛ پیش‌فرض «لغو سفارش». */
+  reason?: string;
 }
 
 interface RefundablePayment {
@@ -64,7 +66,7 @@ export async function refundPaymentsInSession(
       userId: params.customerId,
       type: "credit",
       amount,
-      reason: `بازگشت وجه لغو سفارش #${params.orderNumber}`,
+      reason: params.reason ?? `بازگشت وجه لغو سفارش #${params.orderNumber}`,
       performedBy: params.performedBy,
       idempotencyKey: paymentRefundKey(payment._id),
       session,

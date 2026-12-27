@@ -1,6 +1,6 @@
 import { Payment } from "@/models/Payment";
 import { WalletTopup } from "@/models/WalletTopup";
-import { Order } from "@/models/Order";
+import { INCLUDE_UNREGISTERED, Order } from "@/models/Order";
 import { User } from "@/models/User";
 
 /**
@@ -162,7 +162,7 @@ export async function listManualReviews(q: ManualReviewQuery): Promise<ManualRev
   const userIds = [...new Set(slice.filter((t) => t.kind === "topup").map((t) => idOf(t.row.user)))];
   const [orders, users] = await Promise.all([
     orderIds.length
-      ? Order.find({ _id: { $in: orderIds } }).select("orderNumber").lean<{ _id: unknown; orderNumber?: number }[]>()
+      ? Order.find({ _id: { $in: orderIds } }, null, INCLUDE_UNREGISTERED).select("orderNumber").lean<{ _id: unknown; orderNumber?: number }[]>()
       : Promise.resolve([]),
     userIds.length
       ? User.find({ _id: { $in: userIds } })

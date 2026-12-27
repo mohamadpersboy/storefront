@@ -2,16 +2,21 @@ import { randomUUID } from "node:crypto";
 import { paymentRefundKey } from "@/lib/payment/payment-keys";
 import type { Types } from "mongoose";
 import { Payment, type PaymentStatus } from "@/models/Payment";
-import { Order } from "@/models/Order";
+import { INCLUDE_UNREGISTERED, Order, type CheckoutState } from "@/models/Order";
+import { PROCESSING_CLAIM_TTL_MS } from "@/lib/payment/claim-ttl";
 import { getGateway, type OnlineGatewayId } from "@/lib/payment/gateways";
 import { isDigitalReceiptUsed } from "@/lib/payment/digital-receipt";
 import { adjustWalletBalance } from "@/lib/wallet/wallet-service";
 import { refundCancelledOrder } from "@/lib/orders/refund-cancelled-order";
+import {
+  PAID_NOT_REGISTERED_NOTE,
+  registerPaidCheckout,
+  settleCheckoutOrder,
+} from "@/lib/orders/checkout-order";
 import { runInTransaction } from "@/lib/db/transaction";
 import { notifyPaymentResult } from "@/lib/notifications/events";
 
-/** عمر یک Claim پردازش؛ بعد از آن Claim «کهنه» است و قابل تصاحب. */
-export const PROCESSING_CLAIM_TTL_MS = 2 * 60 * 1000;
+export { PROCESSING_CLAIM_TTL_MS };
 
 /** شکل Authority زرین‌پال — ورودی غیرمعتبر قبل از هر Query رد می‌شود. */
 const AUTHORITY_PATTERN = /^[A-Za-z0-9]{10,64}$/;
@@ -22,6 +27,11 @@ export interface GatewayCallbackResult {
   outcome: GatewayCallbackOutcome;
   orderNumber?: number;
   amount?: number;
+  /**
+   * پرداخت سبد خرید به سفارش نرسید و مشتری باید به سبدش برگردد: `failed` یعنی
+   * پولی گرفته نشد، `refunded` یعنی پول به کیف پولش رفت چون کالا تمام شده بود.
+   */
+  cartNotice?: "failed" | "refunded";
 }
 
 interface PaymentRow {
@@ -38,6 +48,7 @@ interface OrderRow {
   orderNumber: number;
   customer: unknown;
   prepaymentAmount: number;
+  checkoutState?: CheckoutState | null;
 }
 
 function toResult(
@@ -124,6 +135,52 @@ async function refundIfOrderCancelled(payment: PaymentRow): Promise<void> {
 }
 
 /**
+ * نتیجه نهایی پرداخت را به سفارش سبد مشتری می‌رساند (FIX-043): پرداخت موفق
+ * سفارش را ثبت می‌کند و پرداخت ناموفق کالاها را آزاد می‌کند. برای سفارش دستی پنل
+ * کاری نمی‌کند. تکرارپذیر است.
+ */
+async function finishCheckout(
+  payment: PaymentRow,
+  order: OrderRow | null,
+  outcome: GatewayCallbackOutcome,
+): Promise<GatewayCallbackResult> {
+  if (!order?.checkoutState || outcome === "pending" || outcome === "error") {
+    return toResult(outcome, payment, order);
+  }
+
+  if (outcome === "failed") {
+    try {
+      await settleCheckoutOrder(order._id);
+    } catch (error) {
+      // مهلت پرداخت که تمام شود، آزادسازی دوباره انجام می‌شود.
+      console.error("[payment] releasing checkout failed:", String(payment._id), (error as Error)?.name);
+    }
+    const refunded = payment.status === "refunded";
+    return { outcome: "failed", cartNotice: refunded ? "refunded" : "failed" };
+  }
+
+  try {
+    if ((await registerPaidCheckout(order._id)) === "refunded") {
+      return { outcome: "failed", cartNotice: "refunded" };
+    }
+    return toResult("success", payment, order);
+  } catch (error) {
+    // پول گرفته شده ولی سفارش ثبت نشد: مدیر باید آن را ببیند.
+    console.error("[payment] registering paid order failed:", String(payment._id), (error as Error)?.name);
+    await Payment.updateOne(
+      { _id: payment._id, status: "paid" },
+      {
+        $set: {
+          needsManualReview: true,
+          reconciliationNote: PAID_NOT_REGISTERED_NOTE,
+        },
+      },
+    );
+    return { outcome: "pending" };
+  }
+}
+
+/**
  * پردازش امن و Idempotent بازگشت مشتری از درگاه (Security Phase 1).
  *
  * اصل‌ها:
@@ -155,12 +212,12 @@ export async function processGatewayCallback(params: {
     .lean<PaymentRow | null>();
   if (!payment) return { outcome: "error" };
 
-  const order = await Order.findById(payment.order)
-    .select("orderNumber customer prepaymentAmount")
+  const order = await Order.findById(payment.order, null, INCLUDE_UNREGISTERED)
+    .select("orderNumber customer prepaymentAmount checkoutState")
     .lean<OrderRow | null>();
 
   const settled = resolveSettled(payment.status);
-  if (settled) return toResult(settled, payment, order);
+  if (settled) return finishCheckout(payment, order, settled);
 
   // ── Claim اتمیک ──
   const token = randomUUID();
@@ -241,9 +298,12 @@ export async function processGatewayCallback(params: {
       .lean();
 
     if (finalized) {
-      await refundIfOrderCancelled(payment);
-      await notifySafely(payment, order, true);
-      return toResult("success", payment, order);
+      const result = await finishCheckout(payment, order, "success");
+      if (result.outcome === "success") {
+        await refundIfOrderCancelled(payment);
+        await notifySafely(payment, order, true);
+      }
+      return result;
     }
     // Claim از دست رفته: نتیجه را از وضعیت فعلی بخوان.
     const current = await Payment.findById(payment._id)
@@ -299,7 +359,11 @@ export async function processGatewayCallback(params: {
       .lean();
   });
 
-  if (finalized) await notifySafely(payment, order, false);
+  if (finalized) {
+    // سفارش سبد ثبت نشده است؛ اعلانی با لینک آن معنا ندارد و هشدار در سبد می‌آید.
+    if (order?.checkoutState) return finishCheckout(payment, order, "failed");
+    await notifySafely(payment, order, false);
+  }
   const current = finalized
     ? { status: "failed" as PaymentStatus }
     : await Payment.findById(payment._id).select("status").lean<{ status: PaymentStatus } | null>();

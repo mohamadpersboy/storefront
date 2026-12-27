@@ -38,9 +38,11 @@ const item = {
   unavailableReason: null,
 } as unknown as Cart["items"][number];
 
-function render(cart: Cart) {
+type PaymentReturn = ComponentProps<typeof CartPageClient>["paymentReturn"];
+
+function render(cart: Cart, paymentReturn: PaymentReturn = null) {
   return renderToStaticMarkup(
-    createElement(CartPageClient, { initialCart: cart, initialAddress: null, walletBalance: 0 }),
+    createElement(CartPageClient, { initialCart: cart, initialAddress: null, walletBalance: 0, paymentReturn }),
   );
 }
 
@@ -55,5 +57,20 @@ describe("نوار پایین صفحه سبد خرید", () => {
     const html = render({ ...emptyCart, items: [item], cartTotal: 1000, grandTotal: 1000, itemCount: 1 });
     expect(html).toContain("ثبت نهایی سفارش");
     expect(html).not.toContain('href="/favorites"');
+  });
+});
+
+describe("برگشت از پرداخت ناموفق (FIX-043)", () => {
+  const cart = { ...emptyCart, items: [item], cartTotal: 1000, grandTotal: 1000, itemCount: 1 };
+
+  it("هشدار بالای سبد پر و سبد خالی دیده می‌شود", () => {
+    for (const c of [cart, emptyCart]) {
+      expect(render(c, "failed")).toContain("پرداخت ناموفق بود و سفارشی ثبت نشد");
+      expect(render(c, "refunded")).toContain("به کیف پول شما برگشت");
+    }
+  });
+
+  it("بدون برگشت از پرداخت هشداری نیست", () => {
+    expect(render(cart)).not.toContain('role="alert"');
   });
 });

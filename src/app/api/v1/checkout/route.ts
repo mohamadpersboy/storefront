@@ -4,18 +4,20 @@ import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { checkoutSchema } from "@/lib/validations/checkout";
 import { getOrCreateCart, recalculateCart } from "@/lib/cart/cart-service";
 import { createOrder, OrderCreationError } from "@/lib/orders/create-order";
+import {
+  CHECKOUT_HOLD_MS,
+  registerPaidCheckout,
+  settleCheckoutOrder,
+  settleOwnCheckouts,
+} from "@/lib/orders/checkout-order";
 import { initiateOrderPayment, PaymentInitiationError } from "@/lib/payment/initiate-order-payment";
 
+const PAYMENT_NOT_STARTED_MESSAGE =
+  "پرداخت شروع نشد و سفارشی ثبت نشد. سبد خرید شما سر جایش است؛ می‌توانید دوباره امتحان کنید.";
+
 /**
- * اولین Checkout واقعی پروژه — Cart کاربر Login‌شده را (بعد از یک
- * بازمحاسبه کامل، دقیقاً مثل `POST /api/v1/cart/validate`) به یک
- * سفارش واقعی تبدیل می‌کند و در همان درخواست، پرداخت را هم شروع
- * می‌کند (شامل پرداخت ترکیبی با Wallet در صورت درخواست).
- *
- * برخلاف `POST /api/v1/orders` (که فقط Staff با `ORDERS_UPDATE"
- * می‌تواند صدا بزند)، این Route با `requireAuthenticatedUser` باز
- * است — چون خود مشتری صاحب سفارش است، نه یک ادمین که از طرف او کار
- * می‌کند.
+ * سبد مشتری را به صفحه بانک می‌فرستد. سفارش همین‌جا ساخته می‌شود، ولی تا رسیدن
+ * پول ثبت‌شده نیست و سبد خالی نمی‌شود (FIX-043، `checkout-order.ts`).
  */
 export async function POST(request: Request) {
   const guard = await requireAuthenticatedUser();
@@ -39,6 +41,13 @@ export async function POST(request: Request) {
   }
 
   await connectToDatabase();
+
+  // تلاش قبلی همین مشتری نباید کالا یا کد تخفیف را از خودش دریغ کند.
+  if ((await settleOwnCheckouts(guard.user.id)).includes("busy")) {
+    return apiError("پرداخت قبلی شما در حال بررسی است. چند لحظه بعد دوباره امتحان کنید.", {
+      status: 409,
+    });
+  }
 
   const cart = await getOrCreateCart(guard.user.id);
   const { discount } = await recalculateCart(cart);
@@ -72,6 +81,7 @@ export async function POST(request: Request) {
       couponCode: discount?.code,
       notes: parsed.data.notes,
       actorId: guard.user.id,
+      awaitPaymentUntil: new Date(Date.now() + CHECKOUT_HOLD_MS),
     });
   } catch (error) {
     if (error instanceof OrderCreationError) {
@@ -82,41 +92,37 @@ export async function POST(request: Request) {
 
   const { order } = orderResult;
 
-  // سفارش با موفقیت ثبت شد — سبد خرید دیگر لازم نیست (کد تخفیف
-  // اعمال‌شده هم پاک می‌شود، چون مصرفش همین الان روی همین سفارش ثبت شد).
-  cart.items = [];
-  cart.cartTotal = 0;
-  cart.appliedCoupon = null;
-  await cart.save();
-
+  let payment;
   try {
-    const payment = await initiateOrderPayment({
+    payment = await initiateOrderPayment({
       orderId: order.id,
       initiatedByUserId: guard.user.id,
       useWallet: parsed.data.useWallet,
+      fromCheckout: true,
     });
-
-    return apiSuccess(
-      {
-        order: { id: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount },
-        payment,
-      },
-      { status: 201, message: "سفارش ثبت شد" },
-    );
   } catch (error) {
-    // سفارش با موفقیت ثبت شده، فقط شروع پرداخت ناموفق بوده — سفارش
-    // را از دست نمی‌دهیم؛ مشتری می‌تواند بعداً از صفحه سفارش دوباره
-    // برای پرداخت اقدام کند (همان `POST /api/v1/payments/initiate`).
+    try {
+      await settleCheckoutOrder(order.id);
+    } catch (releaseError) {
+      // مهلت پرداخت که تمام شود، آزادسازی دوباره انجام می‌شود.
+      console.error("[checkout] releasing order failed:", order.id, (releaseError as Error)?.name);
+    }
     if (error instanceof PaymentInitiationError) {
-      return apiSuccess(
-        {
-          order: { id: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount },
-          payment: null,
-          paymentError: error.message,
-        },
-        { status: 201, message: "سفارش ثبت شد اما شروع پرداخت با خطا مواجه شد" },
-      );
+      return apiError(PAYMENT_NOT_STARTED_MESSAGE, { status: error.status });
     }
     throw error;
   }
+
+  // کل مبلغ از کیف پول پرداخت شد؛ برگشتی از بانک در کار نیست.
+  if (payment.paidFromWallet && (await registerPaidCheckout(order.id)) !== "registered") {
+    return apiError(PAYMENT_NOT_STARTED_MESSAGE, { status: 409 });
+  }
+
+  return apiSuccess(
+    {
+      order: { id: order.id, orderNumber: order.orderNumber, totalAmount: order.totalAmount },
+      payment,
+    },
+    { status: 201 },
+  );
 }

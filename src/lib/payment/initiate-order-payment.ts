@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
-import { Order } from "@/models/Order";
+import { INCLUDE_UNREGISTERED, Order, type CheckoutState } from "@/models/Order";
 import { Payment } from "@/models/Payment";
-import { WalletTransaction } from "@/models/WalletTransaction";
 import { computeRemainingOnlineAmount } from "@/lib/utils/pricing";
 import { computeWalletPortion } from "@/lib/payment/wallet-split";
 import { getActiveGateway, getGateway, isOnlineGatewayId } from "@/lib/payment/gateways";
@@ -10,10 +9,10 @@ import { env } from "@/config/env";
 import {
   getOrCreateWallet,
   adjustWalletBalance,
-  isWalletOperationApplied,
   WalletAdjustmentError,
 } from "@/lib/wallet/wallet-service";
 import { refundCancelledOrder } from "@/lib/orders/refund-cancelled-order";
+import { refundOrphanWalletDebit } from "@/lib/payment/orphan-wallet-debit";
 import { paymentWalletDebitKey, paymentRefundKey } from "@/lib/payment/payment-keys";
 
 /**
@@ -44,6 +43,8 @@ export interface InitiateOrderPaymentParams {
   useWallet?: boolean;
   /** لینک پرداخت منبع (اختیاری) — روی Payment ثبت می‌شود تا بازگشت از درگاه به همان صفحه برگردد. */
   paymentLinkId?: string;
+  /** فقط Checkout سبد: سفارش هنوز ثبت نشده و بدون این گزینه پیدا نمی‌شود. */
+  fromCheckout?: boolean;
 }
 
 /**
@@ -64,12 +65,13 @@ export interface InitiateOrderPaymentParams {
  *  - «پرداخت‌شده تاکنون» شامل `walletAmount` هم هست (قبلاً فقط `amount`).
  */
 export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
-  const { orderId, initiatedByUserId, useWallet = false, paymentLinkId } = params;
+  const { orderId, initiatedByUserId, useWallet = false, paymentLinkId, fromCheckout = false } = params;
+  const readOptions = fromCheckout ? INCLUDE_UNREGISTERED : undefined;
 
   if (!mongoose.isValidObjectId(orderId)) {
     throw new PaymentInitiationError("سفارش یافت نشد", 404);
   }
-  const order = await Order.findById(orderId).populate("customer", "phoneNumber");
+  const order = await Order.findById(orderId, null, readOptions).populate("customer", "phoneNumber");
   if (!order) {
     throw new PaymentInitiationError("سفارش یافت نشد", 404);
   }
@@ -123,24 +125,13 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
 
   try {
     // بازیابی: Claim کهنه‌ی قبلی ممکن است بعد از کسر کیف پول و قبل از ساخت Payment قطع شده باشد.
-    if (previous.paymentInitiationToken && previous.paymentInitiationPaymentId && customerId) {
-      const orphanId = previous.paymentInitiationPaymentId;
-      const orphanPayment = await Payment.exists({ _id: orphanId });
-      if (!orphanPayment && (await isWalletOperationApplied(customerId, paymentWalletDebitKey(orphanId)))) {
-        const debitRow = await WalletTransaction.findOne({ idempotencyKey: paymentWalletDebitKey(orphanId) })
-          .select("amount")
-          .lean<{ amount: number } | null>();
-        if (debitRow) {
-          await adjustWalletBalance({
-            userId: customerId,
-            type: "credit",
-            amount: debitRow.amount,
-            reason: `استرداد کسر یتیم کیف پول — شروع پرداخت سفارش #${order.orderNumber} ناتمام ماند`,
-            performedBy: initiatedByUserId,
-            idempotencyKey: paymentRefundKey(orphanId),
-          });
-        }
-      }
+    if (previous.paymentInitiationToken && customerId) {
+      await refundOrphanWalletDebit({
+        paymentId: previous.paymentInitiationPaymentId,
+        customerId,
+        performedBy: initiatedByUserId,
+        orderNumber: order.orderNumber,
+      });
     }
 
     if (previous.status === "cancelled" || previous.status === "returned") {
@@ -227,8 +218,11 @@ export async function initiateOrderPayment(params: InitiateOrderPaymentParams) {
 
     // سفارش ممکن است بین Claim و ثبت Payment لغو شده باشد؛ پول کسرشده باید برگردد.
     const rejectIfCancelledMeanwhile = async () => {
-      const latest = await Order.findById(order._id).select("status").lean<{ status?: string } | null>();
-      if (latest?.status !== "cancelled" || !customerId) return;
+      const latest = await Order.findById(order._id, null, readOptions)
+        .select("status checkoutState")
+        .lean<{ status?: string; checkoutState?: CheckoutState | null } | null>();
+      const stopped = latest?.status === "cancelled" || latest?.checkoutState === "released";
+      if (!stopped || !customerId) return;
       await refundCancelledOrder({
         orderId: order._id,
         orderNumber: order.orderNumber,

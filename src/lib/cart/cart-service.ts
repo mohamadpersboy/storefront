@@ -4,6 +4,7 @@ import { Product } from "@/models/Product";
 import { Coupon } from "@/models/Coupon";
 import { CouponRedemption } from "@/models/CouponRedemption";
 import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
+import { getOwnHolds, type OwnHolds } from "@/lib/orders/checkout-order";
 import { recomputeCartItem } from "@/lib/cart/recompute-cart-item";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
 import { computeCouponDiscount, computePaymentReward } from "@/lib/discounts/engine";
@@ -113,6 +114,7 @@ export async function getOrCreateCart(userId: string): Promise<CartDocument> {
  */
 async function refreshCartCoupon(
   cart: CartDocument,
+  holds: OwnHolds,
 ): Promise<{ amount: number; code: string; discountPercentage: number } | null> {
   if (!cart.appliedCoupon) return null;
 
@@ -136,7 +138,7 @@ async function refreshCartCoupon(
       startsAt: couponDoc.startsAt,
       expiresAt: couponDoc.expiresAt,
       usageLimit: couponDoc.usageLimit,
-      usedCount: couponDoc.usedCount,
+      usedCount: couponDoc.usedCount - (holds.coupons.get(String(couponDoc._id)) ?? 0),
       perUserLimit: couponDoc.perUserLimit,
       allowedUserIds: couponDoc.allowedUsers.map(String),
     },
@@ -200,6 +202,8 @@ export async function recalculateCart(
   // Query برای همه محصولات Cart (نه یکی به ازای هر Item).
   const amazingOfferMap = await getLiveOffersByVariant(productIds);
 
+  const holds = await getOwnHolds(cart.user);
+
   let cartTotal = 0;
   const itemMethods: ItemShippingMethod[] = [];
 
@@ -216,7 +220,7 @@ export async function recalculateCart(
             price: variant.price,
             discountPercent: variant.discountPercent,
             discountAmount: variant.discountAmount,
-            stock: variant.stock,
+            stock: variant.stock + (holds.stock.get(String(variant._id)) ?? 0),
             isActive: variant.isActive,
             unit: variant.unit,
           }
@@ -245,7 +249,7 @@ export async function recalculateCart(
   // کد تخفیف باید *بعد* از نهایی‌شدن cartTotal دوباره اعتبارسنجی شود
   // (اگر Itemها تغییر کرده باشند، حداقل مبلغ ممکن است دیگر برقرار
   // نباشد).
-  const discount = await refreshCartCoupon(cart);
+  const discount = await refreshCartCoupon(cart, holds);
 
   // سبد فقط پرداخت آنلاین دارد (با یا بدون کیف پول)، پس همان پاداشی
   // محاسبه می‌شود که `createOrder` برای سفارش آنلاین کم می‌کند.

@@ -17,6 +17,11 @@ interface StockProduct {
   variants: StockVariant[];
 }
 
+interface AnnounceOptions {
+  now?: Date;
+  alertsOnly?: boolean;
+}
+
 /** هر اندازه محصول و این‌که مشتری همین حالا می‌تواند آن را بخرد یا نه. */
 export type VariantAvailability = Map<string, boolean>;
 
@@ -45,11 +50,12 @@ export function restockedVariantIds(
  * به علاقه‌مندان محصول (همه اندازه‌ها) و کسانی که «خبرم کن» زده‌اند (فقط همان
  * اندازه) خبر می‌دهد؛ هر کاربر یک اعلان. درخواست جواب‌داده‌شده حذف می‌شود. بعد از ذخیرهٔ موفق صدا
  * زده می‌شود و Best-effort است: شکست آن ذخیرهٔ محصول یا لغو سفارش را خراب نمی‌کند.
+ * با `alertsOnly` فقط کسانی که «خبرم کن» زده‌اند خبر می‌گیرند.
  */
 export async function announceBackInStock(
   productId: Types.ObjectId,
   before: VariantAvailability,
-  now = new Date(),
+  { now = new Date(), alertsOnly = false }: AnnounceOptions = {},
 ): Promise<void> {
   try {
     if (![...before.values()].includes(false)) return;
@@ -62,7 +68,7 @@ export async function announceBackInStock(
     if (restocked.size === 0) return;
 
     const [favoriteUsers, alerts] = await Promise.all([
-      Favorite.distinct("user", { product: productId }),
+      alertsOnly ? [] : Favorite.distinct("user", { product: productId }),
       StockAlert.find({ product: productId, variantId: { $in: [...restocked] } }).lean(),
     ]);
     if (favoriteUsers.length + alerts.length === 0) return;
@@ -104,7 +110,7 @@ export async function announceBackInStock(
 /** بعد از لغو یا مرجوعی: موجودی همین حالا به انبار برگشته و ثبت شده است. */
 export async function announceReturnedStock(
   items: Array<{ product: Types.ObjectId; variantId: unknown; quantity: number }>,
-  now = new Date(),
+  options: AnnounceOptions = {},
 ): Promise<void> {
   try {
     const returned = new Map<string, number>();
@@ -123,7 +129,7 @@ export async function announceReturnedStock(
           stock: (v.stock ?? 0) - (returned.get(String(v._id)) ?? 0),
         })),
       });
-      await announceBackInStock(product._id, before, now);
+      await announceBackInStock(product._id, before, options);
     }
   } catch (error) {
     console.error("[notifications] returned stock announcement failed:", error);

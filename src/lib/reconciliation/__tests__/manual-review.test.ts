@@ -86,7 +86,8 @@ vi.mock("@/lib/db/connect", () => ({ connectToDatabase: async () => undefined })
 vi.mock("@/lib/auth/current-user", () => ({ getCurrentUser: async () => db.viewer }));
 vi.mock("@/models/Payment", () => ({ Payment: fakeModel(() => db.payments) }));
 vi.mock("@/models/WalletTopup", () => ({ WalletTopup: fakeModel(() => db.topups) }));
-vi.mock("@/models/Order", () => ({ Order: fakeModel(() => db.orders) }));
+vi.mock("@/models/Order", () => ({
+  INCLUDE_UNREGISTERED: { includeUnregistered: true }, Order: fakeModel(() => db.orders) }));
 vi.mock("@/models/User", () => ({ User: fakeModel(() => db.users) }));
 
 import * as route from "@/app/api/v1/reconciliation/manual-review/route";

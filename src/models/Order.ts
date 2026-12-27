@@ -62,6 +62,14 @@ export interface IOrderDiscount {
   rewardType: "online" | "mixed" | null;
 }
 
+/**
+ * سفارشی که از سبد مشتری ساخته شده ولی هنوز پولش نرسیده است (FIX-043):
+ *  - `awaiting_payment`: مشتری در صفحه بانک است؛ کالا و کد تخفیف برایش کنار است.
+ *  - `released`: پرداخت نشد؛ کالا و کد تخفیف آزاد شده‌اند.
+ * نبود فیلد (یا `null`) یعنی سفارش واقعی و ثبت‌شده.
+ */
+export type CheckoutState = "awaiting_payment" | "released";
+
 export interface IOrder {
   orderNumber: number;
   customer: Types.ObjectId;
@@ -96,6 +104,9 @@ export interface IOrder {
   paymentInitiationStartedAt?: Date | null;
   /** شناسه Payment در حال ساخت؛ برای بازیابی کسر یتیم کیف پول بعد از کرش. */
   paymentInitiationPaymentId?: Types.ObjectId | null;
+  checkoutState?: CheckoutState | null;
+  /** پایان مهلت پرداخت؛ فقط برای `awaiting_payment`. */
+  checkoutExpiresAt?: Date | null;
   status: OrderStatus;
   statusHistory: IOrderStatusHistoryEntry[];
   notes: string;
@@ -196,6 +207,8 @@ const OrderSchema = new Schema<IOrder>(
     paymentInitiationToken: { type: String, default: null },
     paymentInitiationStartedAt: { type: Date, default: null },
     paymentInitiationPaymentId: { type: Schema.Types.ObjectId, default: null },
+    checkoutState: { type: String, enum: ["awaiting_payment", "released", null], default: null },
+    checkoutExpiresAt: { type: Date, default: null },
     status: {
       type: String,
       enum: ORDER_STATUSES,
@@ -207,6 +220,28 @@ const OrderSchema = new Schema<IOrder>(
   },
   { timestamps: true },
 );
+
+/**
+ * گزینه خواندن برای کد پرداخت، تا سفارش پرداخت‌نشده سبد را هم ببیند. هیچ
+ * صفحه یا گزارشی نباید از آن استفاده کند.
+ */
+export const INCLUDE_UNREGISTERED = { includeUnregistered: true } as const;
+
+/** فقط سفارش ثبت‌شده؛ سند قدیمی بدون فیلد هم با `null` پیدا می‌شود. */
+export const REGISTERED_ORDER_FILTER = { checkoutState: null } as const;
+
+// سفارش پرداخت‌نشده سبد به‌طور پیش‌فرض در هیچ خواندنی دیده نمی‌شود، تا صفحه یا
+// گزارش تازه هم آن را ناخواسته نشان ندهد. `$lookup` از مجموعه دیگر و
+// `findOneAndUpdate`/`updateOne` از این فیلتر رد نمی‌شوند. `paginate` با فیلتر خالی هم تعداد را بدون
+// آن می‌شمارد؛ `REGISTERED_ORDER_FILTER` را صریح بدهید.
+OrderSchema.pre(["find", "findOne", "countDocuments", "distinct"], function () {
+  if (!this.getOptions().includeUnregistered) this.where(REGISTERED_ORDER_FILTER);
+});
+OrderSchema.pre("aggregate", function () {
+  if (!(this.options as { includeUnregistered?: boolean }).includeUnregistered) {
+    this.pipeline().unshift({ $match: REGISTERED_ORDER_FILTER });
+  }
+});
 
 OrderSchema.plugin(mongoosePaginate);
 

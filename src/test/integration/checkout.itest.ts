@@ -28,7 +28,7 @@ import { Coupon } from "@/models/Coupon";
 import { CouponRedemption } from "@/models/CouponRedemption";
 import { CouponUserUsage } from "@/models/CouponUserUsage";
 import { Notification } from "@/models/Notification";
-import { Order } from "@/models/Order";
+import { INCLUDE_UNREGISTERED, Order } from "@/models/Order";
 import { Payment } from "@/models/Payment";
 import { Product } from "@/models/Product";
 import { ShippingSettings } from "@/models/ShippingSettings";
@@ -158,7 +158,7 @@ describe("Mongo واقعی: قیمت شگفت‌انگیز در سفارش مش�
 
     const { status } = await submit();
     expect(status).toBe(201);
-    const order = await Order.findOne({ customer: session.userId }).lean();
+    const order = await Order.findOne({ customer: session.userId }, null, INCLUDE_UNREGISTERED).lean();
     expect(order!.items[0].unitPrice).toBe(700_000);
     expect(order!.subtotal).toBe(1_400_000);
   });
@@ -170,7 +170,7 @@ describe("Mongo واقعی: قیمت شگفت‌انگیز در سفارش مش�
     await fillCart([{ product, quantity: 1 }]);
 
     await submit();
-    const order = await Order.findOne({ customer: session.userId }).lean();
+    const order = await Order.findOne({ customer: session.userId }, null, INCLUDE_UNREGISTERED).lean();
     expect(order!.subtotal).toBe(1_000_000);
   });
 
@@ -199,7 +199,7 @@ describe("Mongo واقعی: قیمت شگفت‌انگیز در سفارش مش�
       }),
     );
     expect(response.status).toBe(201);
-    const order = await Order.findOne({ customer: session.userId }).lean();
+    const order = await Order.findOne({ customer: session.userId }, null, INCLUDE_UNREGISTERED).lean();
     expect(order!.items[0].unitPrice).toBe(price);
     expect(order!.subtotal).toBe(price * 2);
   });
@@ -223,7 +223,7 @@ describe("Mongo واقعی: قانون هزینه ارسال (FIX-004)", () => {
     expect(response.status).toBe(200);
   }
 
-  const orderOfCustomer = () => Order.findOne({ customer: session.userId }).lean();
+  const orderOfCustomer = () => Order.findOne({ customer: session.userId }, null, INCLUDE_UNREGISTERED).lean();
 
   beforeEach(async () => {
     await loginNewCustomer();
@@ -470,7 +470,11 @@ describe("Mongo واقعی: قانون هزینه ارسال (FIX-004)", () => {
     expect((await submit()).status).toBe(201);
 
     const order = await orderOfCustomer();
-    await Order.collection.updateOne({ _id: order!._id }, { $unset: { shippingMethod: "" } });
+    // سفارش قدیمی وضعیت پرداخت سبد هم ندارد و باید دیده شود (FIX-043).
+    await Order.collection.updateOne(
+      { _id: order!._id },
+      { $unset: { shippingMethod: "", checkoutState: "", checkoutExpiresAt: "" } },
+    );
     const detail = await getOrderDetailForCustomer(String(order!._id), session.userId);
     expect(detail).toMatchObject({ shippingMethod: null, shippingCost: 0, totalAmount: 1_000_000 });
   });

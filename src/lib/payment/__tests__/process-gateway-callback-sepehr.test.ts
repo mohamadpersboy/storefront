@@ -41,6 +41,7 @@ vi.mock("@/models/Payment", () => ({
   },
 }));
 vi.mock("@/models/Order", () => ({
+  INCLUDE_UNREGISTERED: { includeUnregistered: true },
   Order: { findById: () => chain(() => ({ _id: "o1", orderNumber: 7, customer: "u1", prepaymentAmount: 5000 })) },
 }));
 vi.mock("@/lib/payment/gateways/sepehr-gateway", () => ({

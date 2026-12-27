@@ -34,12 +34,17 @@ export const metadata = { title: "سبد خرید" };
  * همین Server Component خوانده می‌شود (نه یک Fetch به API خودش) —
  * هم‌الگوی بقیه صفحات Storefront (مثل Hero Slider/صفحه کیف پول).
  */
-export default async function CartPage() {
+export default async function CartPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ payment?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login?redirect=/cart");
   }
 
+  const { payment } = await searchParams;
   await connectToDatabase();
 
   const userId = String(user._id);
@@ -90,6 +95,7 @@ export default async function CartPage() {
         }}
         initialAddress={address}
         walletBalance={wallet.balance}
+        paymentReturn={payment === "failed" || payment === "refunded" ? payment : null}
       />
     </div>
   );

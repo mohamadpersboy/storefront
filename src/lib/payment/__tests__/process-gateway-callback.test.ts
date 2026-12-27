@@ -48,6 +48,10 @@ vi.mock("@/models/Payment", () => ({
       }),
     findById: (id: string) => chain(() => (payments.get(String(id)) ? { ...payments.get(String(id)) } : null)),
     find: (f: Doc) => chain(() => [...payments.values()].filter((x) => matches(x, f)).map((x) => ({ ...x }))),
+    updateOne: async (f: Doc, u: { $set: Doc }) => {
+      const d = [...payments.values()].find((x) => matches(x, f));
+      if (d) Object.assign(d, u.$set);
+    },
     findOneAndUpdate: (f: Doc, u: { $set: Doc }, o?: { new?: boolean }) =>
       chain(() => {
         if (failFinalize && (u.$set.status === "failed" || u.$set.status === "paid")) {
@@ -62,10 +66,18 @@ vi.mock("@/models/Payment", () => ({
   },
 }));
 vi.mock("@/models/Order", () => ({
+  INCLUDE_UNREGISTERED: { includeUnregistered: true },
   Order: { findById: (id: string) => chain(() => (orders.get(String(id)) ? { ...orders.get(String(id)) } : null)) },
 }));
 vi.mock("@/lib/payment/zarinpal", () => ({ verifyZarinpalPayment: (...a: unknown[]) => verify(...a) }));
 vi.mock("@/lib/notifications/events", () => ({ notifyPaymentResult: (...a: unknown[]) => notify(...a) }));
+const registerCheckout = vi.fn();
+const settleCheckout = vi.fn();
+vi.mock("@/lib/orders/checkout-order", () => ({
+  PAID_NOT_REGISTERED_NOTE: "manual_review_required: paid_order_not_registered",
+  registerPaidCheckout: (...a: unknown[]) => registerCheckout(...a),
+  settleCheckoutOrder: (...a: unknown[]) => settleCheckout(...a),
+}));
 vi.mock("@/lib/db/transaction", () => ({
   runInTransaction: async (fn: (s: null) => unknown) => fn(null),
 }));
@@ -116,6 +128,8 @@ beforeEach(() => {
   failFinalize = false;
   failFlag = false;
   verify.mockReset();
+  registerCheckout.mockReset();
+  settleCheckout.mockReset();
   notify.mockReset();
   notify.mockResolvedValue(undefined);
 });
@@ -425,5 +439,56 @@ describe("processGatewayCallback — ورودی نامعتبر", () => {
     seed({ provider: "manual" });
     expect((await run()).outcome).toBe("error");
     expect(verify).not.toHaveBeenCalled();
+  });
+});
+
+describe("processGatewayCallback — سفارش سبد خرید (FIX-043)", () => {
+  const fromCart = { checkoutState: "awaiting_payment" };
+
+  it("پرداخت ناموفق: کالا آزاد می‌شود، مشتری به سبد برمی‌گردد و اعلانی با لینک سفارش نمی‌گیرد", async () => {
+    seed({}, fromCart);
+    verify.mockResolvedValue(fail(false));
+    expect(await run()).toEqual({ outcome: "failed", cartNotice: "failed" });
+    expect(settleCheckout).toHaveBeenCalledWith("o1");
+    expect(notify).not.toHaveBeenCalled();
+    expect(await run()).toEqual({ outcome: "failed", cartNotice: "failed" });
+  });
+
+  it("پرداخت موفق: اول سفارش ثبت می‌شود، بعد اعلان می‌رود", async () => {
+    seed({}, fromCart);
+    verify.mockResolvedValue(ok);
+    registerCheckout.mockImplementation(async () => {
+      expect(notify).not.toHaveBeenCalled();
+      return "registered";
+    });
+    expect((await run()).outcome).toBe("success");
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("پول دیر رسیده و کالا تمام شده: پیام برگشت پول به کیف پول", async () => {
+    seed({}, fromCart);
+    verify.mockResolvedValue(ok);
+    registerCheckout.mockResolvedValue("refunded");
+    expect(await run()).toEqual({ outcome: "failed", cartNotice: "refunded" });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("پول رسیده ولی ثبت سفارش خطا داد: هرگز «ناموفق» گفته نمی‌شود و مدیر آن را می‌بیند", async () => {
+    seed({}, fromCart);
+    verify.mockResolvedValue(ok);
+    registerCheckout.mockRejectedValueOnce(new Error("db down"));
+    expect(await run()).toEqual({ outcome: "pending" });
+    expect(pay()).toMatchObject({ status: "paid", needsManualReview: true });
+    // بار بعد بدون تماس دوباره با درگاه ثبت می‌شود.
+    registerCheckout.mockResolvedValue("registered");
+    expect((await run()).outcome).toBe("success");
+    expect(verify).toHaveBeenCalledTimes(1);
+  });
+
+  it("نتیجه نامعلوم: کالا کنار می‌ماند", async () => {
+    seed({}, fromCart);
+    verify.mockResolvedValue(fail(true));
+    expect((await run()).outcome).toBe("pending");
+    expect(settleCheckout).not.toHaveBeenCalled();
   });
 });
