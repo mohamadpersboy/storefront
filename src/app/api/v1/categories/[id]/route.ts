@@ -2,6 +2,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { Category } from "@/models/Category";
 import { Product } from "@/models/Product";
 import { PERMISSIONS } from "@/lib/constants/rbac";
+import { nextSortOrder } from "@/lib/categories/order";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { keysToRelease, releaseMedia } from "@/lib/media/cleanup";
@@ -89,6 +90,7 @@ export async function PATCH(
   }
 
   const previousKey = category.imagePublicId;
+  const previousParent = category.parentId ? String(category.parentId) : null;
   Object.assign(category, {
     ...parsed.data,
     ...(parsed.data.parentId !== undefined
@@ -105,6 +107,9 @@ export async function PATCH(
     category.imageBlurDataUrl = null;
     category.showOnHomepage = false;
   }
+
+  const parentId = category.parentId ? String(category.parentId) : null;
+  if (parentId !== previousParent) category.sortOrder = await nextSortOrder(parentId);
 
   try {
     await category.save();

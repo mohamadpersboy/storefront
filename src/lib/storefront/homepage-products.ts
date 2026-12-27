@@ -388,30 +388,29 @@ export function buildCategoryIdGroups(
 }
 
 /**
- * دسته‌بندی‌های سطح اول که در Dashboard هم «نمایش در صفحه اصلی» را
- * دارند و هم «اولویت نمایش» (`sortOrder`) آن‌ها دقیقاً صفر تنظیم
- * شده — طبق درخواست صریح کارفرما، هرکدام یک ردیف/کروسل محصول
+ * دسته‌بندی‌های سطح اول که در Dashboard «نمایش در صفحه اصلی» را
+ * دارند (FIX-040؛ دیگر به اولویت صفر وابسته نیست)، به ترتیب پنل
+ * — طبق درخواست صریح کارفرما، هرکدام یک ردیف/کروسل محصول
  * مستقل مثل «پرفروش‌ترین‌ها»/«جدیدترین‌ها» به صفحه اصلی اضافه
  * می‌کند (محصولات آن دسته + زیردسته‌هایش، جدیدترین‌ها اول).
  * دسته‌ای که فعلاً هیچ محصول قابل‌نمایشی ندارد از خروجی حذف
  * می‌شود تا یک ردیف خالی رندر نشود.
  */
-export async function getPriorityCategorySections(
+export async function getHomepageCategorySections(
   limitPerCategory = 8,
 ): Promise<CategoryProductSection[]> {
-  const priorityCategories = (await Category.find({
+  const homepageCategories = (await Category.find({
     parentId: null,
     isActive: true,
     showOnHomepage: true,
-    sortOrder: 0,
   })
-    .sort({ createdAt: 1 })
+    .sort({ sortOrder: 1, createdAt: 1 })
     .select("name slug")
     .lean()) as unknown as LeanCategory[];
 
-  if (priorityCategories.length === 0) return [];
+  if (homepageCategories.length === 0) return [];
 
-  const rootIds = priorityCategories.map((c) => c._id);
+  const rootIds = homepageCategories.map((c) => c._id);
   const children = (await Category.find({ parentId: { $in: rootIds } })
     .select("parentId")
     .lean()) as unknown as LeanCategoryRef[];
@@ -419,7 +418,7 @@ export async function getPriorityCategorySections(
   const categoryIdGroups = buildCategoryIdGroups(rootIds, children);
 
   const sections = await Promise.all(
-    priorityCategories.map(async (category) => {
+    homepageCategories.map(async (category) => {
       const categoryIds = categoryIdGroups.get(String(category._id)) ?? [String(category._id)];
       const products = (await Product.find({
         category: { $in: categoryIds },

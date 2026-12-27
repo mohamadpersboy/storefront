@@ -16,7 +16,6 @@ const categoryFieldsSchema = z.object({
     .nullable()
     .optional(),
   isActive: z.boolean().optional().default(true),
-  sortOrder: z.number().int().optional().default(0),
   imageUrl: z.string().trim().url("آدرس تصویر معتبر نیست").nullable().optional(),
   imagePublicId: z.string().trim().nullable().optional(),
   imageBlurDataUrl: z.string().trim().nullable().optional(),
@@ -41,11 +40,21 @@ function validateCategoryImage(
 export const createCategorySchema = categoryFieldsSchema.superRefine(validateCategoryImage);
 
 /**
- * بدون مقدار پیش‌فرض: وگرنه ویرایشی که ترتیب یا وضعیت را نمی‌فرستد، ترتیب را
- * صفر و دسته غیرفعال را فعال می‌کند (Zod پیش‌فرض را روی فیلد نفرستاده هم
- * اعمال می‌کند). هم‌الگو با `updateBrandSchema`.
+ * بدون مقدار پیش‌فرض: وگرنه ویرایشی که وضعیت را نمی‌فرستد، دسته غیرفعال را
+ * فعال می‌کند (Zod پیش‌فرض را روی فیلد نفرستاده هم اعمال می‌کند). هم‌الگو با
+ * `updateBrandSchema`. ترتیب از این مسیر عوض نمی‌شود.
  */
 export const updateCategorySchema = categoryFieldsSchema
-  .extend({ isActive: z.boolean(), sortOrder: z.number().int() })
+  .extend({ isActive: z.boolean() })
   .partial()
   .superRefine(validateCategoryImage);
+
+/** ترتیب تازه دسته‌های یک والد، از اول به آخر. `null` یعنی دسته‌های اصلی. */
+export const reorderCategoriesSchema = z.object({
+  parentId: z.string().regex(objectIdRegex, "شناسه دسته والد معتبر نیست").nullable(),
+  categoryIds: z
+    .array(z.string().regex(objectIdRegex, "شناسه دسته‌بندی معتبر نیست"))
+    .min(1)
+    .max(1000)
+    .refine((ids) => new Set(ids).size === ids.length, "یک دسته‌بندی دو بار آمده است"),
+});

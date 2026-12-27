@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  ArrowDown,
+  ArrowUp,
   ChevronDown,
   ChevronLeft,
   FolderTree,
@@ -32,6 +34,59 @@ export interface ApiCategory {
   showOnHomepage: boolean;
 }
 
+/** دکمه‌های یک ردیف؛ برای دسته اصلی و زیردسته یکی است. */
+function CategoryActions({
+  isFirst,
+  isLast,
+  busy,
+  onMove,
+  onEdit,
+  onDelete,
+}: {
+  isFirst: boolean;
+  isLast: boolean;
+  busy: boolean;
+  onMove: (step: 1 | -1) => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const button =
+    "flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-subtle disabled:opacity-30";
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      <button
+        type="button"
+        onClick={() => onMove(-1)}
+        disabled={busy || isFirst}
+        aria-label="جابه‌جایی به بالا"
+        className={button}
+      >
+        <ArrowUp className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={() => onMove(1)}
+        disabled={busy || isLast}
+        aria-label="جابه‌جایی به پایین"
+        className={button}
+      >
+        <ArrowDown className="size-4" />
+      </button>
+      <button type="button" onClick={onEdit} aria-label="ویرایش" className={button}>
+        <Pencil className="size-4" />
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label="حذف"
+        className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-red-50"
+      >
+        <Trash2 className="size-4" />
+      </button>
+    </div>
+  );
+}
+
 export function CategoriesTree() {
   const router = useRouter();
   const [categories, setCategories] = useState<ApiCategory[]>([]);
@@ -42,6 +97,8 @@ export function CategoriesTree() {
   const [pendingDelete, setPendingDelete] = useState<ApiCategory | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +138,31 @@ export function CategoriesTree() {
     });
   }
 
+  /** جابه‌جایی فقط بین دسته‌های هم‌والد. */
+  async function move(siblings: ApiCategory[], index: number, step: 1 | -1) {
+    const categoryIds = siblings.map((c) => c.id);
+    [categoryIds[index], categoryIds[index + step]] = [categoryIds[index + step], categoryIds[index]];
+    setMoving(true);
+    setMoveError(null);
+    try {
+      const res = await fetch("/api/v1/categories", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parentId: siblings[index].parentId, categoryIds }),
+      });
+      const body = await res.json();
+      if (!res.ok || !body.success) {
+        setMoveError(body.message ?? "ترتیب ذخیره نشد");
+        return;
+      }
+      setCategories(body.data);
+    } catch {
+      setMoveError("ارتباط با سرور برقرار نشد");
+    } finally {
+      setMoving(false);
+    }
+  }
+
   async function handleDelete() {
     if (!pendingDelete) return;
     setDeleting(true);
@@ -116,6 +198,15 @@ export function CategoriesTree() {
         </Link>
       </div>
 
+      {moveError ? (
+        <div
+          role="alert"
+          className="rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-danger"
+        >
+          {moveError}
+        </div>
+      ) : null}
+
       <Card>
         {loading ? (
           <div className="p-5">
@@ -133,7 +224,7 @@ export function CategoriesTree() {
           />
         ) : (
           <ul className="divide-y divide-border">
-            {topLevel.map((parent) => {
+            {topLevel.map((parent, parentIndex) => {
               const children = childrenOf(parent.id);
               const isOpen = expanded.has(parent.id);
               return (
@@ -152,65 +243,43 @@ export function CategoriesTree() {
                       )}
                     </button>
 
-                    <span className="flex-1 text-sm font-medium text-foreground">
+                    <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
                       {parent.name}
                     </span>
 
                     {!parent.isActive ? <Badge tone="danger">غیرفعال</Badge> : null}
 
-                    <div className="flex items-center gap-1">
-                      <button
-                        onClick={() =>
-                          router.push(`/dashboard/categories/${parent.id}/edit`)
-                        }
-                        aria-label="ویرایش"
-                        className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-subtle"
-                      >
-                        <Pencil className="size-4" />
-                      </button>
-                      <button
-                        onClick={() => setPendingDelete(parent)}
-                        aria-label="حذف"
-                        className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-red-50"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
+                    <CategoryActions
+                      isFirst={parentIndex === 0}
+                      isLast={parentIndex === topLevel.length - 1}
+                      busy={moving}
+                      onMove={(step) => move(topLevel, parentIndex, step)}
+                      onEdit={() => router.push(`/dashboard/categories/${parent.id}/edit`)}
+                      onDelete={() => setPendingDelete(parent)}
+                    />
                   </div>
 
                   {isOpen && children.length > 0 ? (
                     <ul className="border-t border-dashed border-border bg-surface-subtle/50">
-                      {children.map((child) => (
+                      {children.map((child, childIndex) => (
                         <li
                           key={child.id}
-                          className="flex items-center gap-2 border-b border-dashed border-border py-2.5 pl-5 pr-14 last:border-0"
+                          className="flex items-center gap-2 border-b border-dashed border-border py-2.5 pl-5 pr-9 sm:pr-14 last:border-0"
                         >
-                          <span className="flex-1 text-sm text-foreground/80">
+                          <span className="min-w-0 flex-1 text-sm text-foreground/80">
                             {child.name}
                           </span>
                           {!child.isActive ? (
                             <Badge tone="danger">غیرفعال</Badge>
                           ) : null}
-                          <div className="flex items-center gap-1">
-                            <button
-                              onClick={() =>
-                                router.push(
-                                  `/dashboard/categories/${child.id}/edit`,
-                                )
-                              }
-                              aria-label="ویرایش"
-                              className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-muted hover:bg-surface-subtle"
-                            >
-                              <Pencil className="size-4" />
-                            </button>
-                            <button
-                              onClick={() => setPendingDelete(child)}
-                              aria-label="حذف"
-                              className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] text-danger hover:bg-red-50"
-                            >
-                              <Trash2 className="size-4" />
-                            </button>
-                          </div>
+                          <CategoryActions
+                            isFirst={childIndex === 0}
+                            isLast={childIndex === children.length - 1}
+                            busy={moving}
+                            onMove={(step) => move(children, childIndex, step)}
+                            onEdit={() => router.push(`/dashboard/categories/${child.id}/edit`)}
+                            onDelete={() => setPendingDelete(child)}
+                          />
                         </li>
                       ))}
                     </ul>

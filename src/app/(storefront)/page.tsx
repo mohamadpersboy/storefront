@@ -29,7 +29,7 @@ import {
   getAmazingOfferProductCards,
   getBestSellerProductCards,
   getLatestProductCards,
-  getPriorityCategorySections,
+  getHomepageCategorySections,
   type CategoryProductSection,
 } from "@/lib/storefront/homepage-products";
 import { getSellerPickCards } from "@/lib/seller-picks/store";
@@ -257,16 +257,16 @@ async function getLatestProductsSafe(): Promise<ProductCardData[]> {
 }
 
 /**
- * دسته‌بندی‌های سطح اول با «اولویت نمایش» (`sortOrder`) دقیقاً صفر
+ * دسته‌بندی‌های سطح اول با تیک «نمایش در صفحه اصلی»
  * — طبق درخواست صریح کارفرما، هرکدام یک ردیف/کروسل محصول مستقل مثل
  * «پرفروش‌ترین‌ها»/«جدیدترین‌ها» می‌گیرند. تعدادشان از قبل مشخص
  * نیست (صفر تا چند دسته)، پس در JSX پایین با `.map` رندر می‌شوند،
  * نه یک Prop ثابت مثل بقیهٔ ردیف‌ها.
  */
-async function getPriorityCategorySectionsSafe(): Promise<CategoryProductSection[]> {
+async function getHomepageCategorySectionsSafe(): Promise<CategoryProductSection[]> {
   try {
     await connectToDatabase();
-    return await getPriorityCategorySections();
+    return await getHomepageCategorySections();
   } catch (error) {
     rethrowIfIsrStrictDbError(error);
     return [];
@@ -286,7 +286,7 @@ export default async function StorefrontHomePage() {
     sellerPicks,
     bestSellers,
     latestProducts,
-    priorityCategorySections,
+    homepageCategorySections,
   ] = await Promise.all([
     getActiveBanners(),
     getHomepageCategories(),
@@ -299,7 +299,7 @@ export default async function StorefrontHomePage() {
     getSellerPicksSafe(),
     getBestSellersSafe(),
     getLatestProductsSafe(),
-    getPriorityCategorySectionsSafe(),
+    getHomepageCategorySectionsSafe(),
   ]);
 
   return (
@@ -315,7 +315,7 @@ export default async function StorefrontHomePage() {
       <SellerPicksSection items={sellerPicks} />
       <BestSellersSection items={bestSellers} />
       <LatestProductsSection items={latestProducts} />
-      {priorityCategorySections.map((section) => (
+      {homepageCategorySections.map((section) => (
         <CategoryProductsSection
           key={section.id}
           title={section.name}

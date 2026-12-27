@@ -1,9 +1,10 @@
 import { connectToDatabase } from "@/lib/db/connect";
 import { Category } from "@/models/Category";
 import { PERMISSIONS } from "@/lib/constants/rbac";
+import { listCategories, nextSortOrder, reorderCategories } from "@/lib/categories/order";
 import { requireApiUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
-import { createCategorySchema } from "@/lib/validations/categories";
+import { createCategorySchema, reorderCategoriesSchema } from "@/lib/validations/categories";
 import { validateCategoryParent } from "@/lib/validations/category-depth";
 
 export async function GET() {
@@ -11,23 +12,25 @@ export async function GET() {
   if (guard.response) return guard.response;
 
   await connectToDatabase();
-  const categories = await Category.find()
-    .sort({ sortOrder: 1, createdAt: 1 })
-    .lean();
+  return apiSuccess(await listCategories());
+}
 
-  return apiSuccess(
-    categories.map((c) => ({
-      id: String(c._id),
-      name: c.name,
-      slug: c.slug,
-      parentId: c.parentId ? String(c.parentId) : null,
-      isActive: c.isActive,
-      sortOrder: c.sortOrder,
-      imageUrl: c.imageUrl,
-      imageBlurDataUrl: c.imageBlurDataUrl,
-      showOnHomepage: c.showOnHomepage,
-    })),
-  );
+/** ترتیب تازه دسته‌های یک والد. */
+export async function PATCH(request: Request) {
+  const guard = await requireApiUser(PERMISSIONS.CATEGORIES_UPDATE);
+  if (guard.response) return guard.response;
+
+  const parsed = reorderCategoriesSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) {
+    return apiError("ترتیب ارسالی معتبر نیست", {
+      status: 422,
+      errors: parsed.error.flatten().fieldErrors,
+    });
+  }
+
+  await connectToDatabase();
+  await reorderCategories(parsed.data.parentId, parsed.data.categoryIds);
+  return apiSuccess(await listCategories(), { message: "ترتیب ذخیره شد" });
 }
 
 export async function POST(request: Request) {
@@ -80,6 +83,7 @@ export async function POST(request: Request) {
     const category = await Category.create({
       ...parsed.data,
       parentId: parsed.data.parentId || null,
+      sortOrder: await nextSortOrder(parsed.data.parentId || null),
       ...imageFields,
     });
 
