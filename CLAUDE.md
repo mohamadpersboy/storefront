@@ -30,6 +30,14 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
+**محصول حذف‌شده در فهرست‌های سایت، FIX-041 (دور ۱۶، 2026-12-27). NOT VERIFIED: نصب روی VPS.**
+
+- صفحه «همه محصولات»، صفحه هر دسته و گزینه‌های فیلتر، محصول حذف‌شده را نشان نمی‌دهند (`src/lib/storefront/category-listing.ts`).
+- **قانون:** فیلتر خودکار حذف نرم در `Product` و `User` فقط روی `find` و `findOne` اجرا می‌شود. هر `aggregate` یا `countDocuments` روی این دو مدل باید خودش `deletedAt: null` بگذارد.
+- تست: `category-listing-deleted.itest.ts`.
+
+---
+
 **جداکننده مبلغ در فرم‌ها، FIX-034 (دور ۱۴، 2026-12-26). NOT VERIFIED: نصب روی VPS و کیبورد گوشی واقعی.**
 
 - **قانون:** هر فیلد ورود مبلغ فقط با `MoneyInput` (`src/components/ui/money-input.tsx`) ساخته می‌شود، نه با `Input type="number"`. هنگام تایپ، سه‌رقم سه‌رقم جدا می‌کند و رقم فارسی هم می‌پذیرد.

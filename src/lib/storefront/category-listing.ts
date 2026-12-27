@@ -178,6 +178,8 @@ const faCollator = new Intl.Collator("fa");
 export async function getCategoryFacets(categoryIds: string[] | null): Promise<CategoryFacets> {
   const baseMatch: Record<string, unknown> = {
     status: "published",
+    // فیلتر خودکار Soft Delete در `Product` فقط روی `find` اجرا می‌شود، نه `aggregate`.
+    deletedAt: null,
     "images.0": { $exists: true },
   };
   // برخلاف `.find()` (که Mongoose خودش رشته را به ObjectId Cast می‌کند)،
@@ -272,6 +274,7 @@ export async function getCategoryProducts(
 
   const match: Record<string, unknown> = {
     status: "published",
+    deletedAt: null, // نگاه کنید `getCategoryFacets`
     "images.0": { $exists: true },
   };
   // نگاه کنید توضیح مشابه در `getCategoryFacets`: `.aggregate()` رشته را
