@@ -14,7 +14,7 @@ export async function GET() {
 
   await connectToDatabase();
   const cart = await getOrCreateCart(guard.user.id);
-  const totals = await recalculateCart(cart);
+  const totals = await recalculateCart(cart, { review: true });
   await cart.save();
 
   return apiSuccess(serializeCart(cart, totals));

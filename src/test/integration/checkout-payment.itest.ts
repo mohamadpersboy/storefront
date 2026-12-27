@@ -14,6 +14,7 @@ vi.mock("@/lib/auth/api-guard", () => ({
   }),
 }));
 
+import { POST as addToCart } from "@/app/api/v1/cart/items/route";
 import { GET as readCart } from "@/app/api/v1/cart/route";
 import { POST as checkout } from "@/app/api/v1/checkout/route";
 import { GET as listCustomers } from "@/app/api/v1/customers/route";
@@ -399,5 +400,97 @@ describe("Mongo واقعی: پرداخت سبد خرید (FIX-043)", () => {
     await settleExpiredCheckouts(afterHold());
     expect(await stockOf(product)).toBe(0);
     expect(await visibleEverywhere(orderId, customer.phone)).toEqual(EVERYWHERE);
+  });
+});
+
+describe("Mongo واقعی: تغییر قیمت یا تعداد در سبد (FIX-044)", () => {
+  beforeEach(async () => {
+    Object.assign(gateway, { requestCode: 100, verifyCode: 100, verifyCalls: 0 });
+    await login();
+  });
+
+  const change = (product: TestProduct, fields: Record<string, unknown>) =>
+    Product.updateOne(
+      { _id: product._id },
+      { $set: Object.fromEntries(Object.entries(fields).map(([k, v]) => [`variants.0.${k}`, v])) },
+    );
+
+  it("سبد تغییر قیمت و کم شدن تعداد را یک بار اعلام می‌کند", async () => {
+    const product = await makeProduct(5);
+    await fillCart(product, 3);
+    expect((await viewCart()).changes).toEqual([]);
+
+    await change(product, { price: 120_000, stock: 2 });
+    const seen = await viewCart();
+    expect(seen.items[0]).toMatchObject({ quantity: 2, isAvailable: true, finalUnitPrice: 120_000 });
+    expect(seen.grandTotal).toBe(240_000);
+    expect(seen.changes).toEqual([
+      { itemId: seen.items[0].id, previousPrice: PRICE, previousQuantity: 3 },
+    ]);
+    expect((await viewCart()).changes).toEqual([]);
+  });
+
+  it("تغییر بعد از دیدن سبد: پرداخت شروع نمی‌شود و سبد تغییر را نشان می‌دهد", async () => {
+    const product = await makeProduct(5);
+    await fillCart(product, 1);
+    const seen = await viewCart();
+    await change(product, { price: 120_000 });
+    const cart = await Cart.findOne({ user: session.userId }).lean();
+    expect(cart!.items[0].finalUnitPrice).toBe(PRICE);
+
+    const response = await checkout(
+      new Request("http://localhost/api/v1/checkout", {
+        method: "POST",
+        body: JSON.stringify({
+          shippingAddress: {
+            recipientName: "تست",
+            phoneNumber: "09120000000",
+            province: "تهران",
+            city: "تهران",
+            addressLine: "آدرس آزمایشی",
+            plaque: "5",
+            postalCode: "1234567890",
+          },
+          paymentMethod: "online",
+          expectedTotal: seen.grandTotal,
+          expectedShippingMethod: seen.shipping.method,
+        }),
+      }),
+    );
+    expect(response.status).toBe(409);
+    expect((await response.json()).message).toContain("بعد از بررسی مجدد");
+    expect(await stockOf(product)).toBe(5);
+    expect((await viewCart()).changes).toMatchObject([{ previousPrice: PRICE }]);
+    expect((await pay()).status).toBe(201);
+  });
+
+  it("افزودن کالای دیگر، تغییر قیمت دیده‌نشده را گم نمی‌کند", async () => {
+    const product = await makeProduct(5);
+    const other = await makeProduct(5);
+    await fillCart(product, 1);
+    await change(product, { price: 80_000 });
+    const added = await addToCart(
+      new Request("http://localhost/api/v1/cart/items", {
+        method: "POST",
+        body: JSON.stringify({
+          productId: other.id,
+          variantId: String(other.variants[0]._id),
+          quantity: 1,
+        }),
+      }),
+    );
+    expect((await added.json()).data.cartTotal).toBe(80_000 + PRICE);
+    const seen = await viewCart();
+    expect(seen.changes).toEqual([{ itemId: seen.items[0].id, previousPrice: PRICE }]);
+    expect(seen.cartTotal).toBe(80_000 + PRICE);
+  });
+
+  it("کالای ناموجودشده هم اعلام می‌شود و حذف نمی‌شود", async () => {
+    const product = await makeProduct(5);
+    await fillCart(product, 1);
+    await change(product, { stock: 0 });
+    const seen = await viewCart();
+    expect(seen.changes).toEqual([{ itemId: seen.items[0].id, becameUnavailable: true }]);
+    expect(seen.items[0].isAvailable).toBe(false);
   });
 });

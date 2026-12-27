@@ -55,7 +55,7 @@ export default async function CartPage({
     getOrCreateWallet(userId),
   ]);
 
-  const totals = await recalculateCart(cartDoc);
+  const totals = await recalculateCart(cartDoc, { review: true });
   await cartDoc.save();
   const cart = serializeCart(cartDoc, totals);
 
@@ -92,6 +92,7 @@ export default async function CartPage({
           shipping: cart.shipping,
           grandTotal: cart.grandTotal,
           itemCount: cart.itemCount,
+          changes: cart.changes,
         }}
         initialAddress={address}
         walletBalance={wallet.balance}

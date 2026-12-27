@@ -2,7 +2,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { addCartItemSchema } from "@/lib/validations/cart";
-import { getOrCreateCart, recalculateCart, serializeCart } from "@/lib/cart/cart-service";
+import { getOrCreateCart, recalculateCart, saveCartKeepingSeenPrices, serializeCart } from "@/lib/cart/cart-service";
 import { getOwnHolds } from "@/lib/orders/checkout-order";
 import { ROLES } from "@/lib/constants/rbac";
 import { recordProductStatSafe } from "@/lib/product-stats/record";
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
   }
 
   const totals = await recalculateCart(cart);
-  await cart.save();
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   if (guard.user.role === ROLES.CUSTOMER) {
     await recordProductStatSafe({ productId, variantId, field: "cartAdds" });

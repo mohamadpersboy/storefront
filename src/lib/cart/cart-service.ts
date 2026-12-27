@@ -5,6 +5,7 @@ import { Coupon } from "@/models/Coupon";
 import { CouponRedemption } from "@/models/CouponRedemption";
 import { getLiveOffersByVariant, liveOfferKey } from "@/lib/cart/live-offers";
 import { getOwnHolds, type OwnHolds } from "@/lib/orders/checkout-order";
+import { diffCartLine, type CartItemChange } from "@/lib/cart/cart-changes";
 import { recomputeCartItem } from "@/lib/cart/recompute-cart-item";
 import { validateCouponEligibility } from "@/lib/discounts/validate-coupon";
 import { computeCouponDiscount, computePaymentReward } from "@/lib/discounts/engine";
@@ -171,6 +172,8 @@ export interface CartTotals {
   paymentReward: { amount: number; discountPercentage: number } | null;
   /** `null` فقط وقتی هیچ کالای در دسترسی در سبد نیست. */
   shipping: ShippingQuote | null;
+  /** تغییرهایی که مشتری هنوز ندیده است. */
+  changes: CartItemChange[];
 }
 
 /**
@@ -184,9 +187,14 @@ export interface CartTotals {
  *
  * خروجی Map محصولات را هم برمی‌گرداند تا لایه Serialize مجبور به
  * Query دوباره برای گرفتن عنوان/تصویر محصول نباشد.
+ *
+ * `review` فقط برای وقتی است که خود سبد به مشتری نشان داده می‌شود (صفحه سبد و
+ * شروع پرداخت): تعدادِ بیشتر از موجودی، به اندازه موجودی کم می‌شود. جاهای دیگر
+ * باید با `saveCartKeepingSeenPrices` ذخیره کنند تا تغییر قیمت دیده‌نشده گم نشود.
  */
 export async function recalculateCart(
   cart: CartDocument,
+  { review = false }: { review?: boolean } = {},
 ): Promise<CartTotals> {
   const productIds = [...new Set(cart.items.map((item) => String(item.product)))];
 
@@ -206,12 +214,25 @@ export async function recalculateCart(
 
   let cartTotal = 0;
   const itemMethods: ItemShippingMethod[] = [];
+  const changes: CartItemChange[] = [];
 
   for (const item of cart.items) {
     const product = productMap.get(String(item.product));
     const variant = product?.variants.find((v) => String(v._id) === String(item.variantId));
     const productIsAvailable = product ? product.status === "published" && !product.deletedAt : false;
     const amazingOffer = amazingOfferMap.get(liveOfferKey(item.product, item.variantId)) ?? null;
+
+    const stock = variant
+      ? variant.stock + (holds.stock.get(String(variant._id)) ?? 0)
+      : 0;
+    const before = {
+      quantity: item.quantity,
+      finalUnitPrice: item.finalUnitPrice,
+      isAvailable: item.isAvailable,
+    };
+    if (review && productIsAvailable && variant?.isActive && stock > 0) {
+      item.quantity = Math.min(item.quantity, stock);
+    }
 
     const recomputed = recomputeCartItem(
       item.quantity,
@@ -220,7 +241,7 @@ export async function recalculateCart(
             price: variant.price,
             discountPercent: variant.discountPercent,
             discountAmount: variant.discountAmount,
-            stock: variant.stock + (holds.stock.get(String(variant._id)) ?? 0),
+            stock,
             isActive: variant.isActive,
             unit: variant.unit,
           }
@@ -237,6 +258,14 @@ export async function recalculateCart(
     item.itemTotal = recomputed.itemTotal;
     item.isAvailable = recomputed.isAvailable;
     item.unavailableReason = recomputed.unavailableReason;
+
+    const change = diffCartLine(String(item._id), before, {
+      quantity: item.quantity,
+      finalUnitPrice: recomputed.finalUnitPrice,
+      // خارج از مرور سبد، شاید خود مشتری تعداد را بیشتر از موجودی کرده باشد.
+      isAvailable: review ? recomputed.isAvailable : before.isAvailable,
+    });
+    if (change) changes.push(change);
 
     if (recomputed.isAvailable) {
       cartTotal += recomputed.itemTotal;
@@ -273,7 +302,28 @@ export async function recalculateCart(
         })
       : null;
 
-  return { productMap, discount, paymentReward, shipping };
+  return { productMap, discount, paymentReward, shipping, changes };
+}
+
+/**
+ * سبد را ذخیره می‌کند، ولی قیمت عوض‌شده‌ای را که مشتری هنوز در سبد ندیده «دیده‌شده»
+ * حساب نمی‌کند تا صفحه سبد هشدار بدهد. قیمت ذخیره‌شده هرگز مبنای پرداخت نیست.
+ */
+export async function saveCartKeepingSeenPrices(
+  cart: CartDocument,
+  changes: CartItemChange[],
+): Promise<void> {
+  const current = new Map<string, number>();
+  for (const { itemId, previousPrice } of changes) {
+    const item = cart.items.find((i) => String(i._id) === itemId);
+    if (!item || previousPrice === undefined) continue;
+    current.set(itemId, item.finalUnitPrice);
+    item.finalUnitPrice = previousPrice;
+  }
+  await cart.save();
+  for (const item of cart.items) {
+    item.finalUnitPrice = current.get(String(item._id)) ?? item.finalUnitPrice;
+  }
 }
 
 export interface ApplyCouponResult {
@@ -329,7 +379,7 @@ export async function applyCouponToCart(
 
 export function serializeCart(
   cart: CartDocument,
-  { productMap, discount, paymentReward, shipping }: CartTotals,
+  { productMap, discount, paymentReward, shipping, changes }: CartTotals,
 ) {
   const discountAmount = discount?.amount ?? 0;
   return {
@@ -370,5 +420,6 @@ export function serializeCart(
     ),
     itemCount: cart.items.reduce((sum, item) => sum + item.quantity, 0),
     updatedAt: cart.updatedAt,
+    changes,
   };
 }

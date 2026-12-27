@@ -2,7 +2,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { updateCartItemSchema } from "@/lib/validations/cart";
-import { getOrCreateCart, recalculateCart, serializeCart } from "@/lib/cart/cart-service";
+import { getOrCreateCart, recalculateCart, saveCartKeepingSeenPrices, serializeCart } from "@/lib/cart/cart-service";
 
 export async function PATCH(
   request: Request,
@@ -37,7 +37,7 @@ export async function PATCH(
   // برمی‌گرداند (نه یک خطای HTTP سخت) — چون این خیلی رایج‌تر از حالت
   // Add است و کاربر باید بتواند همچنان Item را ببیند/کم کند.
   const totals = await recalculateCart(cart);
-  await cart.save();
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   return apiSuccess(serializeCart(cart, totals));
 }
@@ -62,7 +62,7 @@ export async function DELETE(
   }
 
   const totals = await recalculateCart(cart);
-  await cart.save();
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   return apiSuccess(serializeCart(cart, totals), { message: "از سبد خرید حذف شد" });
 }

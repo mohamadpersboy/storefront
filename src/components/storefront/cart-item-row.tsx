@@ -1,6 +1,7 @@
 import { MeshImage } from "@/components/storefront/mesh-image";
 import Link from "next/link";
 import { Minus, Plus, Trash2, ImageOff } from "lucide-react";
+import type { CartItemChange } from "@/lib/cart/cart-changes";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 
@@ -18,6 +19,7 @@ export type CartItemData = {
 
 type CartItemRowProps = {
   item: CartItemData;
+  change?: CartItemChange;
   pending: boolean;
   onQuantityChange: (itemId: string, quantity: number) => void;
   onRemove: (itemId: string) => void;
@@ -30,7 +32,7 @@ type CartItemRowProps = {
  * `unavailableReason` واقعی Backend می‌آید (بند ۱۵-۱۶ سند Audit) —
  * نه یک حدس سمت Client.
  */
-export function CartItemRow({ item, pending, onQuantityChange, onRemove }: CartItemRowProps) {
+export function CartItemRow({ item, change, pending, onQuantityChange, onRemove }: CartItemRowProps) {
   const hasDiscount = item.finalUnitPrice < item.unitPrice;
 
   return (
@@ -123,6 +125,21 @@ export function CartItemRow({ item, pending, onQuantityChange, onRemove }: CartI
           </div>
         </div>
       </div>
+
+      {change?.previousPrice !== undefined || change?.previousQuantity !== undefined ? (
+        <div className="space-y-0.5 border-t border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-medium leading-5 text-amber-900">
+          {change.previousPrice !== undefined ? (
+            <p>
+              قیمت هر عدد تغییر کرده است. قبلاً {formatNumber(change.previousPrice)} {TOMAN_GLYPH} بود.
+            </p>
+          ) : null}
+          {change.previousQuantity !== undefined ? (
+            <p>
+              تعداد به اندازه موجودی کم شد. قبلاً {change.previousQuantity.toLocaleString("fa-IR")} عدد بود.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
 
       {!item.isAvailable && item.unavailableReason ? (
         <p className="border-t border-red-100 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-600">

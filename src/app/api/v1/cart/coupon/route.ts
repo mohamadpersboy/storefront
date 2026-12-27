@@ -6,6 +6,7 @@ import {
   applyCouponToCart,
   getOrCreateCart,
   recalculateCart,
+  saveCartKeepingSeenPrices,
   serializeCart,
 } from "@/lib/cart/cart-service";
 
@@ -40,15 +41,16 @@ export async function POST(request: Request) {
   // ابتدا Item ها را با آخرین وضعیت DB به‌روز می‌کنیم تا اعتبارسنجی
   // حداقل مبلغ سفارش روی یک `cartTotal` تازه انجام شود، نه یک عدد
   // قدیمی احتمالاً نادرست.
-  await recalculateCart(cart);
+  const { changes } = await recalculateCart(cart);
 
   const result = await applyCouponToCart(cart, parsed.data.code);
   if (!result.success) {
     return apiError(result.reason ?? "این کد تخفیف قابل استفاده نیست", { status: 422 });
   }
 
-  const totals = await recalculateCart(cart);
-  await cart.save();
+  // تغییر قیمت در محاسبه اول دیده شده است و محاسبه دوم آن را دیگر نمی‌بیند.
+  const totals = { ...(await recalculateCart(cart)), changes };
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   return apiSuccess(serializeCart(cart, totals), {
     message: "کد تخفیف اعمال شد",
@@ -64,7 +66,7 @@ export async function DELETE() {
   cart.appliedCoupon = null;
 
   const totals = await recalculateCart(cart);
-  await cart.save();
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   return apiSuccess(serializeCart(cart, totals), {
     message: "کد تخفیف حذف شد",

@@ -1,7 +1,7 @@
 import { connectToDatabase } from "@/lib/db/connect";
 import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiSuccess } from "@/lib/utils/api-response";
-import { getOrCreateCart, recalculateCart, serializeCart } from "@/lib/cart/cart-service";
+import { getOrCreateCart, recalculateCart, saveCartKeepingSeenPrices, serializeCart } from "@/lib/cart/cart-service";
 
 /**
  * بررسی/محاسبه مجدد کامل Cart (بند ۷ سند Audit) — باید قبل از
@@ -19,7 +19,7 @@ export async function POST() {
   await connectToDatabase();
   const cart = await getOrCreateCart(guard.user.id);
   const totals = await recalculateCart(cart);
-  await cart.save();
+  await saveCartKeepingSeenPrices(cart, totals.changes);
 
   const isValid = cart.items.length > 0 && cart.items.every((item) => item.isAvailable);
 

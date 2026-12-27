@@ -20,6 +20,7 @@ const emptyCart: Cart = {
   shipping: null,
   grandTotal: 0,
   itemCount: 0,
+  changes: [],
 };
 
 const item = {
@@ -72,5 +73,23 @@ describe("برگشت از پرداخت ناموفق (FIX-043)", () => {
 
   it("بدون برگشت از پرداخت هشداری نیست", () => {
     expect(render(cart)).not.toContain('role="alert"');
+  });
+});
+
+describe("هشدار تغییر قیمت یا تعداد (FIX-044)", () => {
+  const cart = { ...emptyCart, items: [item], cartTotal: 1000, grandTotal: 1000, itemCount: 1 };
+
+  it("پیام کلی و مقدار قبلی همان کالا دیده می‌شود", () => {
+    const html = render({
+      ...cart,
+      changes: [{ itemId: "i1", previousPrice: 900, previousQuantity: 3 }],
+    });
+    expect(html).toContain("لطفاً بعد از بررسی مجدد، برای پرداخت اقدام نمایید");
+    expect(html).toContain("۹۰۰");
+    expect(html).toContain("قبلاً ۳ عدد بود");
+  });
+
+  it("بدون تغییر پیامی نیست", () => {
+    expect(render(cart)).not.toContain("بررسی مجدد");
   });
 });

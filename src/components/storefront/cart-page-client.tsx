@@ -19,6 +19,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH, formatTomanGlyph } from "@/lib/utils/format";
 import { computeWalletSplitPreview } from "@/lib/cart/wallet-split-preview";
+import { CART_CHANGED_MESSAGE, type CartItemChange } from "@/lib/cart/cart-changes";
 import { CartItemRow, type CartItemData } from "@/components/storefront/cart-item-row";
 import { MobileBottomBar } from "@/components/storefront/mobile-bottom-bar";
 import { EmptyState } from "@/components/storefront/empty-state";
@@ -39,6 +40,7 @@ type CartState = {
   shipping: ShippingQuote | null;
   grandTotal: number;
   itemCount: number;
+  changes: CartItemChange[];
 };
 
 type AddressSummary = {
@@ -71,12 +73,23 @@ const PAYMENT_RETURN_NOTICE = {
     "پرداخت شما دیر رسید و کالا دیگر موجود نبود، پس سفارشی ثبت نشد. کل مبلغ به کیف پول شما برگشت.",
 } as const;
 
-function CartAlert({ children, className }: { children: React.ReactNode; className?: string }) {
+function CartAlert({
+  children,
+  tone = "danger",
+  className,
+}: {
+  children: React.ReactNode;
+  tone?: "danger" | "warning";
+  className?: string;
+}) {
   return (
     <div
       role="alert"
       className={cn(
-        "flex items-start gap-2 rounded-[var(--radius-md)] border border-red-200 bg-red-50 px-3 py-3 text-xs font-bold leading-6 text-danger",
+        "flex items-start gap-2 rounded-[var(--radius-md)] border px-3 py-3 text-xs font-bold leading-6",
+        tone === "danger"
+          ? "border-red-200 bg-red-50 text-danger"
+          : "border-amber-200 bg-amber-50 text-amber-900",
         className,
       )}
     >
@@ -134,7 +147,19 @@ export function CartPageClient({
 }: CartPageClientProps) {
   const router = useRouter();
 
-  const [cart, setCart] = useState(initialCart);
+  const [cart, setCartState] = useState(initialCart);
+  // تا ترک صفحه می‌ماند، چون سرور هر تغییر را فقط یک بار اعلام می‌کند.
+  const [changes, setChanges] = useState(initialCart.changes);
+
+  function setCart(next: CartState) {
+    setCartState(next);
+    if (next.changes.length > 0) {
+      setChanges((prev) => [
+        ...prev.filter((old) => next.changes.every((c) => c.itemId !== old.itemId)),
+        ...next.changes,
+      ]);
+    }
+  }
   const [itemPending, setItemPending] = useState<Record<string, boolean>>({});
 
   const [couponInput, setCouponInput] = useState("");
@@ -337,6 +362,7 @@ export function CartPageClient({
     <div className="pb-[calc(env(safe-area-inset-bottom)+96px)]">
       <div className="space-y-4 px-4 py-4 tab:px-6">
         {paymentNotice ? <CartAlert>{paymentNotice}</CartAlert> : null}
+        {changes.length > 0 ? <CartAlert tone="warning">{CART_CHANGED_MESSAGE}</CartAlert> : null}
         {/* آدرس تحویل */}
         <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-4">
           {initialAddress ? (
@@ -381,6 +407,7 @@ export function CartPageClient({
             <CartItemRow
               key={item.id}
               item={item}
+              change={changes.find((c) => c.itemId === item.id)}
               pending={Boolean(itemPending[item.id])}
               onQuantityChange={updateItemQuantity}
               onRemove={removeItem}

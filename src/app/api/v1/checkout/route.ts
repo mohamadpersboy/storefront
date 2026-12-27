@@ -2,6 +2,7 @@ import { connectToDatabase } from "@/lib/db/connect";
 import { requireAuthenticatedUser } from "@/lib/auth/api-guard";
 import { apiError, apiSuccess } from "@/lib/utils/api-response";
 import { checkoutSchema } from "@/lib/validations/checkout";
+import { CART_CHANGED_MESSAGE } from "@/lib/cart/cart-changes";
 import { getOrCreateCart, recalculateCart } from "@/lib/cart/cart-service";
 import { createOrder, OrderCreationError } from "@/lib/orders/create-order";
 import {
@@ -50,7 +51,11 @@ export async function POST(request: Request) {
   }
 
   const cart = await getOrCreateCart(guard.user.id);
-  const { discount } = await recalculateCart(cart);
+  const { discount, changes } = await recalculateCart(cart, { review: true });
+  if (changes.length > 0) {
+    // عمداً ذخیره نمی‌شود: مشتری باید تغییر را در صفحه سبد ببیند.
+    return apiError(CART_CHANGED_MESSAGE, { status: 409 });
+  }
   await cart.save();
 
   if (cart.items.length === 0) {
