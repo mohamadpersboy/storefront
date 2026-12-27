@@ -127,6 +127,14 @@ test("OTP register/login, add to cart, checkout, online payment, account and ord
     expect(authority).toMatch(/^[A-Za-z0-9]{10,64}$/);
   });
 
+  await test.step("before the payment there is no order and the cart is kept (FIX-043)", async () => {
+    await page.goto("/orders");
+    await expect(page.getByRole("heading", { name: "سفارش‌های من" })).toBeVisible();
+    await expect(page.getByText(new RegExp(`${orderNumber}|${toFa(orderNumber)}`))).toHaveCount(0);
+    await page.goto("/cart");
+    await expect(page.getByText("E2E Test Rug").first()).toBeVisible();
+  });
+
   await test.step("customer returns from the gateway: callback verifies and marks the order paid", async () => {
     await page.goto(`/api/v1/payments/callback?Authority=${authority}&Status=OK`);
     await page.waitForURL(/\/payment\/result/);
