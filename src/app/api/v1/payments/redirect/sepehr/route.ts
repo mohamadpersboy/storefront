@@ -6,6 +6,9 @@ import { getSepehrPayUrl, getSepehrTerminalId } from "@/lib/payment/gateways/sep
  * (GET) می‌آید. این Route یک صفحه‌ی کوچک با فرم POST خودکار به صفحه‌ی پرداخت
  * بانک برمی‌گرداند. Token فقط یک شناسه‌ی کوتاه‌عمرِ همان تراکنش است و هیچ
  * اطلاعات شخصی/مالی ندارد؛ مبلغ و شماره‌ی کارت روی خود بانک نمایش داده می‌شود.
+ *
+ * سپهر بدون Referer خطای «UrlReferrer» می‌دهد. سیاست `origin` فقط دامنه سایت
+ * را می‌فرستد، نه آدرس کامل را؛ پس Token در Referer نیست.
  */
 const TOKEN_PATTERN = /^[A-Za-z0-9._~+/=-]{8,2048}$/;
 
@@ -34,7 +37,7 @@ export async function GET(request: NextRequest) {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="origin">
 <title>انتقال به درگاه پرداخت</title>
 <style>body{font-family:system-ui,sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;background:#f3f4f6;color:#111827}p{font-size:15px}</style>
 </head>
@@ -54,7 +57,7 @@ export async function GET(request: NextRequest) {
     headers: {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "no-store",
-      "Referrer-Policy": "no-referrer",
+      "Referrer-Policy": "origin",
       "X-Robots-Tag": "noindex",
     },
   });

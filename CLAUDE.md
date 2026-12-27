@@ -30,6 +30,15 @@ Variant/موجودی/سفارش/پرداخت/تخفیف. Full specification در
 
 ---
 
+**درگاه سپهر، FIX-042 (دور ۱۷، 2026-12-27). NOT VERIFIED: خرید واقعی، برگشت به سایت و Advice؛ نصب این اصلاح روی VPS.**
+
+- **VERIFIED (خروجی VPS):** ترمینال `99482044`، IP سرور و دامنه `saghatchi.ir` پذیرفته شده‌اند (GetToken با `Status 0`). آدرس درست `sepehr.shaparak.ir` است؛ `mabna.shaparak.ir` (پیش‌فرض کد) از سرور پیدا نمی‌شود، پس `SEPEHR_BASE_URL=https://sepehr.shaparak.ir:8081` و `SEPEHR_PAY_URL=https://sepehr.shaparak.ir:8080/Pay` لازم‌اند و در `.env.production` نوشته شده‌اند.
+- **FIX-042:** خرید آزمایشی اول با خطای `UrlReferrer` رد شد، چون صفحه انتقال `no-referrer` داشت. حالا `origin` است: دامنه سایت فرستاده می‌شود، نه Token. **قانون:** تگ `referrer` این صفحه (`payments/redirect/sepehr`) حذف یا `no-referrer` نشود؛ nginx هدر را عوض می‌کند و فقط تگ اثر دارد.
+- درگاه فعال با `PAYMENT_GATEWAY` عوض می‌شود. زرین‌پال روی سرور `ZARINPAL_MODE=production` است (خروجی VPS، 2026-12-27).
+- تست: `sepehr-redirect-route.test.ts`.
+
+---
+
 **محصول حذف‌شده در فهرست‌های سایت، FIX-041 (دور ۱۶، 2026-12-27). NOT VERIFIED: نصب روی VPS.**
 
 - صفحه «همه محصولات»، صفحه هر دسته و گزینه‌های فیلتر، محصول حذف‌شده را نشان نمی‌دهند (`src/lib/storefront/category-listing.ts`).
