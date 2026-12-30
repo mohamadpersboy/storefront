@@ -8,7 +8,10 @@ import { DELETE } from "@/app/api/v1/seller-picks/[productId]/route";
 import { GET, PATCH, POST } from "@/app/api/v1/seller-picks/route";
 import { connectToDatabase } from "@/lib/db/connect";
 import { getSellerPickCards } from "@/lib/seller-picks/store";
+import { getProductCardsByIds } from "@/lib/storefront/get-favorite-products";
+import { getAmazingOfferProductCards } from "@/lib/storefront/homepage-products";
 import { ActivityLog } from "@/models/ActivityLog";
+import { AmazingOffer } from "@/models/AmazingOffer";
 import { Product } from "@/models/Product";
 import { SellerPick } from "@/models/SellerPick";
 import { User } from "@/models/User";
@@ -63,6 +66,7 @@ beforeEach(async () => {
 afterAll(async () => {
   if (mongoose.connection.readyState === 1) {
     await SellerPick.deleteMany({});
+    await AmazingOffer.deleteMany({ productId: { $in: products } });
     await ActivityLog.collection.deleteMany({ actor: { $in: users } });
     await Product.collection.deleteMany({ slug: { $regex: `^${tag}` } });
     await User.collection.deleteMany({ _id: { $in: users } });
@@ -102,6 +106,35 @@ describe("Mongo واقعی: پیشنهاد فروشنده", () => {
       ["سالم", null],
     ]);
     expect(await siteTitles()).toEqual(["سالم"]);
+  });
+
+  it("کارت‌ها علامت پیشنهاد فروشنده دارند و قیمت شگفت‌انگیز عوض نمی‌شود (FIX-050)", async () => {
+    const [both, offerOnly, plain] = [await makeProduct("هر دو"), await makeProduct("فقط شگفت‌انگیز"), await makeProduct("ساده")];
+    await add(both);
+    for (const productId of [both, offerOnly]) {
+      const product = await Product.findById(productId).orFail();
+      await AmazingOffer.create({
+        productId,
+        variantId: product.variants[0]!._id,
+        discountType: "percent",
+        discountValue: 20,
+        startAt: new Date(Date.now() - 60_000),
+        endAt: new Date(Date.now() + 3_600_000),
+      });
+    }
+    const pick = (card: { id: string; isSellerPick?: boolean; finalPrice: number; amazingOffer?: unknown }) => [
+      card.id, card.isSellerPick === true, Boolean(card.amazingOffer), card.finalPrice,
+    ];
+
+    expect((await getProductCardsByIds([both, offerOnly, plain])).map(pick)).toEqual([
+      [both, true, true, 800],
+      [offerOnly, false, true, 800],
+      [plain, false, false, 1000],
+    ]);
+    expect((await getSellerPickCards(1, 8)).items.map(pick)).toEqual([[both, true, true, 800]]);
+    const flash = (await getAmazingOfferProductCards(100)).map(pick);
+    expect(flash).toContainEqual([both, true, true, 800]);
+    expect(flash).toContainEqual([offerOnly, false, true, 800]);
   });
 
   it("محصول پنهان جای صفحه‌بندی را نمی‌گیرد", async () => {

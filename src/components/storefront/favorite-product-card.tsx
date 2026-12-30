@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { MeshImage } from "@/components/storefront/mesh-image";
 import { Heart } from "lucide-react";
+import { cn } from "@/lib/utils/cn";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
+import { getOfferLabel } from "@/components/storefront/product-offer-label";
 import { removeGuestFavorites } from "@/lib/storefront/guest-favorites";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 import {
@@ -44,6 +46,7 @@ export function FavoriteProductCard({
     offer?.startAt ?? NO_OFFER_FALLBACK,
     offer?.endAt ?? NO_OFFER_FALLBACK,
   );
+  const offerLabel = getOfferLabel(item);
   const hasRealDiscount = item.finalPrice < item.basePrice;
   const discountPercent = computeDisplayDiscountPercent(
     item.basePrice,
@@ -102,27 +105,29 @@ export function FavoriteProductCard({
       </Link>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* برچسب «شگفت‌انگیز» + تایمر همیشه بالای عنوان، در یک ردیف؛
-            نوار Progress فضای خالی بین برچسب و تایمر را پر می‌کند —
-            وقتی Offer فعالی نیست با `invisible` پنهان می‌شود اما فضا
-            رزرو می‌ماند (هم‌الگو با `ProductCard`). */}
-        {offer ? (
+        {/* برچسب بالای عنوان؛ نوار و تایمر فقط برای شگفت‌انگیز است.
+            بدون برچسب، این ردیف اصلاً نیست. */}
+        {offerLabel ? (
           <div className="mb-1.5 flex items-center gap-2">
-            <span className="shrink-0 text-[11px] font-bold text-[var(--sf-cherry)]">
-              پیشنهاد شگفت‌انگیز
+            <span className={cn("shrink-0 text-[11px] font-bold", offerLabel.color)}>
+              {offerLabel.text}
             </span>
-            <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--sf-cherry-soft)]">
-              <div
-                className="h-full rounded-full bg-[var(--sf-cherry)] transition-[width]"
-                style={{ width: `${elapsedPercent}%` }}
-              />
-            </div>
-            <span
-              dir="ltr"
-              className="shrink-0 text-[11px] font-semibold tracking-widest text-[var(--sf-cherry)] tabular-nums"
-            >
-              {label}
-            </span>
+            {offer ? (
+              <>
+                <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--sf-cherry-soft)]">
+                  <div
+                    className="h-full rounded-full bg-[var(--sf-cherry)] transition-[width]"
+                    style={{ width: `${elapsedPercent}%` }}
+                  />
+                </div>
+                <span
+                  dir="ltr"
+                  className="shrink-0 text-[11px] font-semibold tracking-widest text-[var(--sf-cherry)] tabular-nums"
+                >
+                  {label}
+                </span>
+              </>
+            ) : null}
           </div>
         ) : null}
 

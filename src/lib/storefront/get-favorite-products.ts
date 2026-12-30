@@ -7,6 +7,7 @@ import {
   buildColorsMap,
   getActiveAmazingOffersByProductId,
   isDisplayable,
+  markSellerPicks,
   pickRepresentativeVariant,
   toProductCard,
   type LeanProductForCard,
@@ -91,7 +92,7 @@ export async function getProductCardsByIds(orderedProductIds: string[]): Promise
   // `toDisplayableCards` هم برای بقیه صفحات از آن استفاده می‌کند.
   const offerByProductId = await getActiveAmazingOffersByProductId(orderedProducts.map((p) => p._id));
 
-  return orderedProducts
+  const cards = orderedProducts
     .map((product) => {
       const offer = offerByProductId.get(String(product._id));
       const offerVariant = offer
@@ -115,4 +116,6 @@ export async function getProductCardsByIds(orderedProductIds: string[]): Promise
       return variant ? toProductCard(product, variant, colorsMap, null) : null;
     })
     .filter((card): card is ProductCardData => card !== null);
+
+  return markSellerPicks(cards);
 }

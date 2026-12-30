@@ -3,6 +3,7 @@ import { Product, type IProductVariant } from "@/models/Product";
 import { Category } from "@/models/Category";
 import { Color } from "@/models/Color";
 import { AmazingOffer, type IAmazingOffer } from "@/models/AmazingOffer";
+import { SellerPick } from "@/models/SellerPick";
 import { Order } from "@/models/Order";
 import { computeFinalPrice } from "@/lib/utils/pricing";
 import { computeAmazingOfferPrice } from "@/lib/utils/amazing-offer";
@@ -200,6 +201,16 @@ export async function getActiveAmazingOffersByProductId(
   return new Map(offers.map((o) => [String(o.productId), o]));
 }
 
+/** کارت محصول‌های «پیشنهاد فروشنده» را علامت می‌زند (یک Query برای همه کارت‌ها). */
+export async function markSellerPicks(cards: ProductCardData[]): Promise<ProductCardData[]> {
+  if (cards.length === 0) return cards;
+  const picks = await SellerPick.find({ product: { $in: cards.map((card) => card.id) } })
+    .select("product")
+    .lean();
+  const picked = new Set(picks.map((pick) => String(pick.product)));
+  return cards.map((card) => (picked.has(card.id) ? { ...card, isSellerPick: true } : card));
+}
+
 /**
  * تبدیل دسته‌ای محصولات به کارت — منطق مشترک همه ردیف‌ها/بخش‌های
  * محصول در کل Storefront (صفحه اصلی، دسته‌بندی‌ها، محصولات مرتبط،
@@ -213,7 +224,7 @@ export async function toDisplayableCards(
 ): Promise<ProductCardData[]> {
   const offerByProductId = await getActiveAmazingOffersByProductId(products.map((p) => p._id));
 
-  return products
+  const cards = products
     .map((p) => {
       const offer = offerByProductId.get(String(p._id));
       const offerVariant = offer ? p.variants.find((v) => String(v._id) === String(offer.variantId)) : undefined;
@@ -231,6 +242,8 @@ export async function toDisplayableCards(
       return variant ? toProductCard(p, variant, colorsMap, null) : null;
     })
     .filter((card): card is ProductCardData => card !== null);
+
+  return markSellerPicks(cards);
 }
 
 /**
@@ -337,7 +350,7 @@ export async function getAmazingOfferProductCards(limit = 8): Promise<ProductCar
 
   const colorsMap = await buildColorsMap(displayableOffers.map((o) => o.productId));
 
-  return displayableOffers
+  const cards = displayableOffers
     .map((offer) => {
       const product = offer.productId;
       const variant = product.variants.find((v) => String(v._id) === String(offer.variantId));
@@ -356,6 +369,8 @@ export async function getAmazingOfferProductCards(limit = 8): Promise<ProductCar
       });
     })
     .filter((card): card is ProductCardData => card !== null);
+
+  return markSellerPicks(cards);
 }
 
 export type CategoryProductSection = {

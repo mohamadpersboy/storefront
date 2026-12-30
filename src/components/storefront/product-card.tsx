@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { MeshImage } from "@/components/storefront/mesh-image";
+import { ProductOfferLabel } from "@/components/storefront/product-offer-label";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 
@@ -33,6 +34,8 @@ export type ProductCardData = {
    * ردیف محصولات مخلوط (بعضی Offer دارند بعضی ندارند) هم‌تراز بماند.
    */
   amazingOffer?: ProductCardAmazingOffer | null;
+  /** در فهرست «پیشنهاد فروشنده» است؛ برچسبش بر «شگفت‌انگیز» مقدم است. */
+  isSellerPick?: boolean;
 };
 
 /**
@@ -106,11 +109,7 @@ export function ProductCard({ item }: { item: ProductCardData }) {
       href={`/products/${item.product.slug}`}
       className="block w-[152px] shrink-0 border-e border-gray-200 px-3 last:border-e-0 tab:w-[168px]"
     >
-      <p
-        className={`mb-2 text-center text-[11px] font-bold text-[var(--sf-cherry)] ${offer ? "" : "invisible"}`}
-      >
-        پیشنهاد شگفت‌انگیز
-      </p>
+      <ProductOfferLabel item={item} />
 
       {/* عرض/ارتفاع تصویر عمداً پیکسل ثابت است (نه Aspect Ratio روی
           `w-full`) تا مستقل از Padding/عرض اطراف همیشه یکسان بماند. */}

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { MeshImage } from "@/components/storefront/mesh-image";
+import { ProductOfferLabel } from "@/components/storefront/product-offer-label";
 import { toPersianDigits, formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeDisplayDiscountPercent } from "@/lib/utils/pricing";
 import { useOfferTimer, type ProductCardData } from "@/components/storefront/product-card";
@@ -37,9 +38,7 @@ export function ProductGridCard({ item }: { item: ProductCardData }) {
 
   return (
     <Link href={`/products/${item.product.slug}`} className="block">
-      <p className={`mb-2 text-center text-[11px] font-bold text-[var(--sf-cherry)] ${offer ? "" : "invisible"}`}>
-        پیشنهاد شگفت‌انگیز
-      </p>
+      <ProductOfferLabel item={item} />
 
       <div className="relative aspect-[3/4] w-full overflow-hidden rounded-lg bg-gray-100">
         <MeshImage
