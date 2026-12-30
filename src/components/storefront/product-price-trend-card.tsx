@@ -1,38 +1,73 @@
 "use client";
 
-import { useState, type PointerEvent } from "react";
-import { ChartLine } from "lucide-react";
+import { useId, useState, type PointerEvent } from "react";
+import { ChartLine, ChevronDown } from "lucide-react";
 
 import type { PriceChartData } from "@/lib/price-history/view";
+import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
 
 type ProductPriceTrendCardProps = {
   unit: string;
   /** `null` = خواندن تاریخچه شکست خورد. کارت پنهان نمی‌شود (تصمیم مالک). */
   data: PriceChartData | null;
+  open: boolean;
+  onToggle: () => void;
 };
 
 /**
  * نمودار قیمت واقعی اندازه انتخاب‌شده (FIX-022): مبلغی که مشتری در هر زمان
  * می‌پرداخت، با تخفیف و شگفت‌انگیز. قیمت پله‌ای عوض می‌شود، پس خط هم پله‌ای است.
+ * کارت همیشه هست ولی بسته شروع می‌شود و با زدن عنوان باز و بسته می‌شود (FIX-047).
  */
-export function ProductPriceTrendCard({ unit, data }: ProductPriceTrendCardProps) {
+export function ProductPriceTrendCard({ unit, data, open, onToggle }: ProductPriceTrendCardProps) {
+  const panelId = useId();
+
   return (
     <section className="px-4 pt-3 tab:mx-auto tab:max-w-md tab:px-6">
-      <div className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center gap-2">
+      <div className="rounded-2xl bg-white shadow-sm">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full items-center gap-2 rounded-2xl p-4 text-start"
+        >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-primary-soft)] text-[var(--color-primary)]">
             <ChartLine className="h-4 w-4" strokeWidth={1.9} aria-hidden="true" />
           </span>
-          <p className="text-sm font-semibold text-[var(--sf-ink)]">نمودار قیمت {unit}</p>
+          <span className="min-w-0 flex-1 text-sm font-semibold text-[var(--sf-ink)]">
+            نمودار قیمت {unit}
+          </span>
+          <ChevronDown
+            className={cn(
+              "h-5 w-5 shrink-0 text-gray-400 transition-transform duration-300 motion-reduce:transition-none",
+              open && "rotate-180",
+            )}
+            strokeWidth={1.9}
+            aria-hidden="true"
+          />
+        </button>
+        <div
+          id={panelId}
+          inert={!open}
+          className={cn(
+            "grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none",
+            open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+          )}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="px-4 pb-4">
+              {data ? (
+                <PriceTrend data={data} />
+              ) : (
+                <p className="py-6 text-center text-xs text-gray-500">
+                  نمودار قیمت الان بارگذاری نشد. کمی بعد دوباره صفحه را باز کنید.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
-        {data ? (
-          <PriceTrend data={data} />
-        ) : (
-          <p className="py-6 text-center text-xs text-gray-500">
-            نمودار قیمت الان بارگذاری نشد. کمی بعد دوباره صفحه را باز کنید.
-          </p>
-        )}
       </div>
     </section>
   );

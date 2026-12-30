@@ -102,6 +102,8 @@ export function ProductPurchasePanel({
   // مقدار اولیه از سبد *واقعی* سرور می‌آید (نگاه کنید مستندات بالا
   // و `getCartAdditionsForProduct`) — از اینجا به بعد فقط با
   // Add/Remove‌های همین بازدید به‌روز می‌شود (بدون Poll/Refetch).
+  // این‌جاست، نه داخل کارت، تا با عوض کردن اندازه باز یا بسته بماند.
+  const [priceChartOpen, setPriceChartOpen] = useState(false);
   const [additions, setAdditions] = useState<CartAddition[]>(initialCartAdditions);
   const [stockAlerts, setStockAlerts] = useState(initialStockAlerts);
 
@@ -224,6 +226,8 @@ export function ProductPurchasePanel({
         key={selectedVariant.id}
         unit={selectedVariant.unit}
         data={priceCharts[selectedVariant.id] ?? null}
+        open={priceChartOpen}
+        onToggle={() => setPriceChartOpen((value) => !value)}
       />
 
       <ProductAddToCartBar
