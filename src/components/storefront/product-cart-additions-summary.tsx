@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, Minus, ShoppingCart, Trash2 } from "lucide-react";
+import { notifyCartChanged } from "@/components/storefront/cart-indicator";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, toPersianDigits, TOMAN_GLYPH } from "@/lib/utils/format";
 import { computeCartAdditionsTotal, type CartAddition } from "@/lib/storefront/product-purchase-math";
@@ -93,7 +94,10 @@ export function ProductCartAdditionsSummary({ additions, onRemoved, onUpdated }:
     try {
       if (item.quantity <= 1) {
         const response = await fetch(`/api/v1/cart/items/${item.itemId}`, { method: "DELETE" });
-        if (response.ok) onRemoved(item.variantId);
+        if (response.ok) {
+          onRemoved(item.variantId);
+          notifyCartChanged();
+        }
         return;
       }
 

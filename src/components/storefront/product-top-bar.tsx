@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Share2 } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
+import { CartPopup } from "@/components/storefront/cart-popup";
 import { ProductFavoriteButton } from "@/components/storefront/product-favorite-button";
 
 type ProductTopBarProps = {
@@ -19,7 +20,7 @@ const COPIED_FEEDBACK_MS = 1500;
 /**
  * Top Bar صفحه جزئیات محصول.
  *
- * سه اکشن دارد:
+ * چهار اکشن دارد:
  *
  * ۱. بازگشت — هم‌الگو با `PageHeader` (`router.back()`، نه یک
  *    مقصد ثابت، چون کاربر ممکن است از مسیرهای مختلف رسیده باشد).
@@ -29,7 +30,7 @@ const COPIED_FEEDBACK_MS = 1500;
  * ۳. افزودن/حذف از علاقه‌مندی‌ها (`ProductFavoriteButton`) — به
  *    درخواست صریح کارفرما.
  *
- * نمودار قیمت عمداً نیست: تاریخچه واقعی قیمت ذخیره نمی‌شود (FIX-001).
+ * ۴. سبد خرید — پاپ‌آپ کالاهای سبد (`CartPopup`، FIX-049).
  */
 export function ProductTopBar({
   shareTitle,
@@ -98,6 +99,7 @@ export function ProductTopBar({
               <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             )}
           </button>
+          <CartPopup isAuthenticated={isAuthenticated} />
         </div>
       </div>
     </div>

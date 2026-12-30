@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Check, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import { formatNumber, TOMAN_GLYPH } from "@/lib/utils/format";
+import { notifyCartChanged } from "@/components/storefront/cart-indicator";
 import { StockAlertButton } from "@/components/storefront/stock-alert-button";
 import { computeSelectionTotal } from "@/lib/storefront/product-purchase-math";
 
@@ -91,6 +92,7 @@ export function ProductAddToCartBar({
       }
 
       setSuccess(true);
+      notifyCartChanged();
       // شناسه واقعی همان Item را از پاسخ خودِ سبد پیدا کن (نه حدس
       // بزن) — اگر به هر دلیلی در پاسخ نبود (نباید پیش بیاید)، این
       // افزودن فقط در `ProductCartAdditionsSummary` نمایش داده
