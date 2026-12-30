@@ -83,7 +83,7 @@ export function MobileTopBar({ support }: { support: SupportContactData }) {
               فرش سَقَطچی
             </span>
             <span className="mt-1 block truncate text-xs text-[var(--sf-ink)]/50">
-              انتخاب از شما، اعتماد از ما
+              خونه با فرش، خونه میشه!
             </span>
           </span>
         </Link>
