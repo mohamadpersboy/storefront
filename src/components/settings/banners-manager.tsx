@@ -16,7 +16,7 @@ import {
 
 interface ApiBanner {
   id: string;
-  title: string;
+  title: string | null;
   subtitle: string | null;
   ctaLabel: string | null;
   href: string;
@@ -137,14 +137,14 @@ export function BannersManager() {
                   <div className="relative aspect-[16/9] w-20 shrink-0 overflow-hidden rounded-[var(--radius-md)] border border-border bg-white">
                     <Image
                       src={banner.imageUrl}
-                      alt={banner.title}
+                      alt={banner.title ?? ""}
                       fill
                       className="object-cover"
                     />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">
-                      {banner.title}
+                      {banner.title || "بدون عنوان"}
                     </p>
                     <p className="truncate text-xs text-muted">{banner.href}</p>
                   </div>

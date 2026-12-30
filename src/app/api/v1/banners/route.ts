@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   const nextSortOrder = (lastBanner?.sortOrder ?? -1) + 1;
 
   const banner = await Banner.create({
-    title: parsed.data.title,
+    title: parsed.data.title || null,
     subtitle: parsed.data.subtitle ?? null,
     ctaLabel: parsed.data.ctaLabel ?? null,
     href: parsed.data.href,

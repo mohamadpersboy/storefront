@@ -2,7 +2,8 @@ import { z } from "zod";
 import { isMediaAssetForFolder } from "@/lib/media/validation";
 
 const bannerFieldsSchema = z.object({
-  title: z.string().trim().min(2, "عنوان باید حداقل ۲ حرف باشد").max(80),
+  // خالی یعنی اسلاید بدون عنوان. مقدار پیش‌فرض عمداً نیست تا ویرایش جزئی عنوان را پاک نکند.
+  title: z.string().trim().max(80, "عنوان حداکثر ۸۰ حرف").nullable().optional(),
   subtitle: z.string().trim().max(160, "توضیح کوتاه حداکثر ۱۶۰ حرف").nullable().optional(),
   ctaLabel: z.string().trim().max(30, "متن دکمه حداکثر ۳۰ حرف").nullable().optional(),
   href: z

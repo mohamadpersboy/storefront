@@ -13,7 +13,7 @@ import {
 
 export type HeroBannerSlide = {
   id: string;
-  title: string;
+  title: string | null;
   subtitle: string | null;
   ctaLabel: string | null;
   href: string;
@@ -196,6 +196,7 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
               <MotionLink
                 key={slide.id}
                 href={slide.href}
+                aria-label={slide.title || slide.subtitle || slide.ctaLabel ? undefined : `اسلاید ${slideIndex + 1}`}
                 dir="rtl"
                 draggable={false}
                 aria-hidden={!isActive}
@@ -228,24 +229,29 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
               >
                 <MeshImage
                   src={slide.imageUrl}
-                  alt={slide.title}
+                  alt={slide.title ?? ""}
                   priority={slideIndex === 0}
                   draggable={false}
                   className="object-cover"
                   preview={slide.imageBlurDataUrl}
                   sizes="100vw"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+                {/* سایه فقط برای خوانا شدن نوشته است؛ اسلاید بدون نوشته، تصویر خالص است. */}
+                {(slide.title || slide.subtitle || slide.ctaLabel) && (
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent" />
+                )}
                 <motion.div
                   className="absolute inset-0 flex flex-col items-start justify-end gap-2 p-5 tab:p-8"
                   variants={captionVariants}
                 >
-                  <motion.h2
-                    variants={captionItemVariants}
-                    className="text-xl font-bold text-white tab:text-2xl"
-                  >
-                    {slide.title}
-                  </motion.h2>
+                  {slide.title && (
+                    <motion.h2
+                      variants={captionItemVariants}
+                      className="text-xl font-bold text-white tab:text-2xl"
+                    >
+                      {slide.title}
+                    </motion.h2>
+                  )}
                   {slide.subtitle && (
                     <motion.p
                       variants={captionItemVariants}

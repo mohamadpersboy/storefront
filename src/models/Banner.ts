@@ -14,7 +14,8 @@ import mongoose, { Schema, type Model, type HydratedDocument } from "mongoose";
  * (Image Loading — Mesh Blur اجباری).
  */
 export interface IBanner {
-  title: string;
+  /** اختیاری (FIX-046)؛ `null` یا خالی = اسلاید بدون عنوان. */
+  title: string | null;
   subtitle: string | null;
   ctaLabel: string | null;
   href: string;
@@ -31,7 +32,7 @@ export type BannerDocument = HydratedDocument<IBanner>;
 
 const BannerSchema = new Schema<IBanner>(
   {
-    title: { type: String, required: true, trim: true, minlength: 2, maxlength: 80 },
+    title: { type: String, trim: true, maxlength: 80, default: null },
     subtitle: { type: String, trim: true, maxlength: 160, default: null },
     ctaLabel: { type: String, trim: true, maxlength: 30, default: null },
     href: { type: String, required: true, trim: true },

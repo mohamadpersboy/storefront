@@ -9,7 +9,7 @@ import { uploadImage } from "@/lib/media/upload-client";
 
 export interface BannerFormValues {
   id?: string;
-  title: string;
+  title: string | null;
   subtitle: string | null;
   ctaLabel: string | null;
   href: string;
@@ -63,10 +63,6 @@ export function BannerFormModal({
     e.preventDefault();
     setError(null);
 
-    if (title.trim().length < 2) {
-      setError("عنوان باید حداقل ۲ حرف باشد");
-      return;
-    }
     if (!href.trim()) {
       setError("لینک مقصد الزامی است");
       return;
@@ -88,7 +84,7 @@ export function BannerFormModal({
         method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title,
+          title: title.trim() || null,
           subtitle: subtitle.trim() || null,
           ctaLabel: ctaLabel.trim() || null,
           href,
@@ -169,7 +165,7 @@ export function BannerFormModal({
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-foreground/80">
-              عنوان
+              عنوان (اختیاری)
             </label>
             <Input
               value={title}

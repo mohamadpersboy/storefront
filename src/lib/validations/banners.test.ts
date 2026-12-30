@@ -16,8 +16,15 @@ describe("createBannerSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects a title shorter than 2 characters", () => {
-    const result = createBannerSchema.safeParse({ ...validPayload, title: "ج" });
+  it("accepts a banner without title and subtitle (FIX-046)", () => {
+    const withoutTitle = { ...validPayload, title: undefined };
+    expect(createBannerSchema.safeParse(withoutTitle).success).toBe(true);
+    expect(createBannerSchema.safeParse({ ...withoutTitle, title: null, subtitle: null }).success).toBe(true);
+    expect(createBannerSchema.parse({ ...withoutTitle, title: "  " }).title).toBe("");
+  });
+
+  it("rejects a title longer than 80 characters", () => {
+    const result = createBannerSchema.safeParse({ ...validPayload, title: "ج".repeat(81) });
     expect(result.success).toBe(false);
   });
 
@@ -60,8 +67,8 @@ describe("createBannerSchema", () => {
 
 describe("updateBannerSchema", () => {
   it("accepts a partial payload with only isActive", () => {
-    const result = updateBannerSchema.safeParse({ isActive: false });
-    expect(result.success).toBe(true);
+    // عنوان نباید با ویرایش جزئی پاک شود.
+    expect(updateBannerSchema.parse({ isActive: false })).toEqual({ isActive: false });
   });
 
   it("accepts a partial payload with only sortOrder", () => {
