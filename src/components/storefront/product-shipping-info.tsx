@@ -21,7 +21,7 @@ export function ProductShippingInfo({ method, rules }: ProductShippingInfoProps)
       ? fixedCost
         ? `${formatShipping("prepaid", fixedCost, formatTomanGlyph)} برای کل سفارش`
         : "پیش‌کرایه"
-      : formatShipping("postpaid", 0, formatTomanGlyph);
+      : "هزینه ارسال پس‌کرایه است؛ یعنی فقط هزینه ارسال را هنگام تحویل می‌پردازید."; // FIX-048
 
   return (
     <section className="px-4 pt-3 tab:mx-auto tab:max-w-md tab:px-6">
@@ -32,6 +32,11 @@ export function ProductShippingInfo({ method, rules }: ProductShippingInfoProps)
         <div className="min-w-0">
           <p className="text-sm font-semibold text-[var(--sf-ink)]">روش ارسال</p>
           <p className="mt-1 text-xs leading-6 text-gray-600">{text}</p>
+          {method === "postpaid" ? (
+            <p className="text-xs leading-6 text-gray-600">
+              مبلغ خود کالا هنگام ثبت سفارش، آنلاین پرداخت می‌شود.
+            </p>
+          ) : null}
           {rules?.freeShippingEnabled ? (
             <p className="text-xs leading-6 text-[var(--color-success)]">
               خرید از {formatTomanGlyph(rules.freeShippingThreshold)} به بالا، ارسال رایگان دارد.
