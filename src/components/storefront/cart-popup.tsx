@@ -16,8 +16,8 @@ const POPUP_VISIBLE_ITEMS = 3;
 /**
  * دکمه سبد خرید هدر صفحه محصول + پاپ‌آپ کالاهای سبد (FIX-049).
  *
- * رفتار و اندازه‌ها هم‌الگو با `NotificationBell` است. باید آخرین دکمه گروه چپ هدر
- * باشد، چون فلش پاپ‌آپ (`left: 14`) زیر چپ‌ترین دکمه می‌افتد.
+ * رفتار و اندازه‌ها هم‌الگو با `NotificationBell` است. باید دکمه وسط گروه سه‌تایی
+ * هدر باشد، چون فلش پاپ‌آپ (`left: 66`) زیر دکمه وسط می‌افتد.
  */
 export function CartPopup({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [open, setOpen] = useState(false);
@@ -118,7 +118,7 @@ export function CartPopup({ isAuthenticated }: { isAuthenticated: boolean }) {
           <span
             aria-hidden="true"
             className="absolute -top-2 h-0 w-0 border-x-8 border-b-8 border-x-transparent border-b-white"
-            style={{ left: 14 }}
+            style={{ left: 66 }}
           />
 
           <div className="overflow-hidden rounded-2xl">

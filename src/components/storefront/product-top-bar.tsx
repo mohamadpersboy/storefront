@@ -81,12 +81,14 @@ export function ProductTopBar({
           <ArrowRight className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
         </button>
 
+        {/* از چپ به راست: اشتراک‌گذاری، سبد خرید، علاقه‌مندی (در RTL برعکس ترتیب کد). */}
         <div className="flex items-center gap-2">
           <ProductFavoriteButton
             productId={productId}
             isAuthenticated={isAuthenticated}
             initialIsFavorite={initialIsFavorite}
           />
+          <CartPopup isAuthenticated={isAuthenticated} />
           <button
             type="button"
             onClick={handleShare}
@@ -99,7 +101,6 @@ export function ProductTopBar({
               <Share2 className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
             )}
           </button>
-          <CartPopup isAuthenticated={isAuthenticated} />
         </div>
       </div>
     </div>
