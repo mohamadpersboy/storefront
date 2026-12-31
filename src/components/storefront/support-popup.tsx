@@ -13,10 +13,10 @@ export type { SupportContactData };
 /**
  * دکمه پشتیبانی + پاپ‌آپ — هم‌الگو با `NotificationBell` (بستن با
  * کلیک بیرون/Escape، همان شل بصری Card/فلش/موقعیت‌دهی Fixed)، اما
- * به‌جای فهرست اعلان، فهرست راه‌های تماس (تلفن + لینک ادمین
- * پشتیبانی + پیام‌رسان‌هایی که کارفرما در «تنظیمات ← تماس با ما»
+ * به‌جای فهرست اعلان، فهرست راه‌های تماس (تلفن + پیامک
+ * + پیام‌رسان‌هایی که کارفرما در «تنظیمات ← تماس با ما»
  * پر کرده) را نشان می‌دهد — هر ردیف با آیکون رنگی (رنگ رسمی/تقریبیِ
- * همان پیام‌رسان) + عنوان + توضیح، نه فقط یک آیکون تنها.
+ * همان پیام‌رسان) + عنوان + توضیح، در دو ستون و بدون خط جداکننده (FIX-054).
  *
  * موقعیت فلش: Support سومین (آخرین) دکمه در گروه آیکون‌های Top Bar
  * است، یعنی یک عرض دکمه + Gap (۴۴+۸=۵۲px) از فلش Bell
@@ -75,7 +75,8 @@ export function SupportPopup({ support }: { support: SupportContactData }) {
           />
 
           <div className="overflow-hidden rounded-2xl">
-            <div className="border-b border-black/5 px-4 py-3">
+            <div className="flex items-center gap-2 border-b border-black/5 px-4 py-3">
+              <Headphones className="h-5 w-5 text-[var(--color-primary)]" strokeWidth={1.75} aria-hidden="true" />
               <p className="text-sm font-semibold text-[var(--sf-ink)]">ارتباط با پشتیبانی</p>
             </div>
 
@@ -85,17 +86,17 @@ export function SupportPopup({ support }: { support: SupportContactData }) {
                 <p className="text-sm text-gray-400">راه ارتباطی ثبت نشده است</p>
               </div>
             ) : (
-              <ul className="max-h-[60vh] overflow-y-auto">
+              <ul className="grid max-h-[60vh] grid-cols-2 gap-1 overflow-y-auto p-2">
                 {items.map((item) => {
                   const Icon = item.icon;
                   return (
-                    <li key={item.key} className="border-b border-black/5 last:border-b-0">
+                    <li key={item.key} className="min-w-0">
                       <a
                         href={item.href}
                         onClick={() => setOpen(false)}
                         {...(item.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
                         className={cn(
-                          "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-gray-50 active:bg-gray-100",
+                          "flex items-center gap-2 rounded-xl px-2 py-3 transition-colors hover:bg-gray-50 active:bg-gray-100",
                         )}
                       >
                         <span
@@ -105,7 +106,7 @@ export function SupportPopup({ support }: { support: SupportContactData }) {
                           <Icon className="h-4.5 w-4.5" aria-hidden="true" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-[var(--sf-ink)]">{item.title}</p>
+                          <p className="truncate text-[13px] font-medium text-[var(--sf-ink)]">{item.title}</p>
                           <p
                             dir={item.key === "phone" ? "ltr" : undefined}
                             className={cn(
