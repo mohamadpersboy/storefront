@@ -337,7 +337,7 @@ export function OrderDetailCard({ order }: { order: OrderDetailData }) {
               </div>
             ) : null}
             <div className="flex justify-between text-foreground/80">
-              <span>ارسال</span>
+              <span>هزینه ارسال</span>
               <span className="tabular-nums">{formatShipping(order.shippingMethod, order.shippingCost, formatToman)}</span>
             </div>
             <div className="flex justify-between font-medium text-foreground">

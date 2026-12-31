@@ -13,7 +13,7 @@ type ProductShippingInfoProps = {
   rules: ShippingRules | null;
 };
 
-/** روش ارسال همین محصول. مبلغ نهایی ارسال برای کل سبد حساب می‌شود. */
+/** هزینه ارسال همین محصول. مبلغ نهایی ارسال برای کل سبد حساب می‌شود. */
 export function ProductShippingInfo({ method, rules }: ProductShippingInfoProps) {
   const fixedCost = rules?.prepaidShippingCost ?? null;
   const text =
@@ -21,7 +21,7 @@ export function ProductShippingInfo({ method, rules }: ProductShippingInfoProps)
       ? fixedCost
         ? `${formatShipping("prepaid", fixedCost, formatTomanGlyph)} برای کل سفارش`
         : "پیش‌کرایه"
-      : "هزینه ارسال پس‌کرایه است؛ یعنی فقط هزینه ارسال را هنگام تحویل می‌پردازید."; // FIX-048
+      : "پس‌کرایه است؛ یعنی فقط هزینه ارسال را هنگام تحویل می‌پردازید."; // FIX-048
 
   return (
     <section className="px-4 pt-3 tab:mx-auto tab:max-w-md tab:px-6">
@@ -30,7 +30,7 @@ export function ProductShippingInfo({ method, rules }: ProductShippingInfoProps)
           <Truck className="h-4 w-4 -scale-x-100" strokeWidth={1.9} aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-[var(--sf-ink)]">روش ارسال</p>
+          <p className="text-sm font-semibold text-[var(--sf-ink)]">هزینه ارسال</p>
           <p className="mt-1 text-xs leading-6 text-gray-600">{text}</p>
           {method === "postpaid" ? (
             <p className="text-xs leading-6 text-gray-600">

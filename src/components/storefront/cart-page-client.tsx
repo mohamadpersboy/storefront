@@ -102,7 +102,7 @@ function CartAlert({
 /** شکل استاندارد پاسخ همه Route های این پروژه (`apiSuccess`/`apiError`). */
 type ApiEnvelope<T> = { success: boolean; data?: T; message?: string };
 
-/** روش ارسال کل سفارش، توضیح سبد ترکیبی و مبلغ مانده تا ارسال رایگان. */
+/** هزینه ارسال کل سفارش، توضیح سبد ترکیبی و مبلغ مانده تا ارسال رایگان. */
 function CartShippingCard({ shipping }: { shipping: ShippingQuote }) {
   return (
     <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-4">
@@ -111,8 +111,15 @@ function CartShippingCard({ shipping }: { shipping: ShippingQuote }) {
           <Truck className="size-5 -scale-x-100" strokeWidth={1.75} aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p className="text-xs font-bold text-[var(--sf-ink)]">روش ارسال</p>
-          <p className="mt-1 text-[11px] leading-5 text-[var(--sf-ink)]/60">
+          <p className="text-xs font-bold text-[var(--sf-ink)]">هزینه ارسال</p>
+          <p
+            className={cn(
+              "mt-1 leading-5",
+              shipping.method === "free"
+                ? "text-sm font-bold text-[var(--color-success)]"
+                : "text-[11px] text-[var(--sf-ink)]/60",
+            )}
+          >
             {formatShipping(shipping.method, shipping.cost, formatTomanGlyph)}
           </p>
         </div>
@@ -415,7 +422,7 @@ export function CartPageClient({
           ))}
         </div>
 
-        {/* روش ارسال */}
+        {/* هزینه ارسال */}
         {cart.shipping ? <CartShippingCard shipping={cart.shipping} /> : null}
 
         {/* کد تخفیف */}
@@ -557,7 +564,7 @@ export function CartPageClient({
             ) : null}
             {cart.shipping ? (
               <div className="flex items-center justify-between gap-3 text-[var(--sf-ink)]/60">
-                <span className="shrink-0">ارسال</span>
+                <span className="shrink-0">هزینه ارسال</span>
                 <span
                   className={cn(
                     "text-left",

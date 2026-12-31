@@ -510,7 +510,7 @@ export function OrderForm({
             ) : null}
             {items.length > 0 ? (
               <div className="flex justify-between gap-3 text-muted">
-                <span>ارسال</span>
+                <span>هزینه ارسال</span>
                 <span className="tabular-nums">
                   {formatShipping(shipping.method, shipping.cost, formatToman)}
                 </span>

@@ -137,7 +137,7 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
               </div>
             ) : null}
             <div className="flex items-center justify-between text-[var(--sf-ink)]/60">
-              <span className="shrink-0">ارسال</span>
+              <span className="shrink-0">هزینه ارسال</span>
               <span
                 className={
                   shippingMethod === "free" ? "font-bold text-[var(--color-success)]" : "text-left"
