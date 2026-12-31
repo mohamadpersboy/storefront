@@ -3,13 +3,13 @@ import { cn } from "@/lib/utils/cn";
 
 /**
  * برچسب بالای کارت محصول. اگر محصول هم «پیشنهاد فروشنده» و هم «شگفت‌انگیز» باشد،
- * «پیشنهاد فروشنده» نوشته می‌شود (تصمیم مالک، FIX-050)؛ قیمت و تایمر شگفت‌انگیز می‌مانند.
+ * برچسب و قیمت شگفت‌انگیز را می‌گیرد (تصمیم مالک، FIX-051).
  */
 export function getOfferLabel(
   item: Pick<ProductCardData, "isSellerPick" | "amazingOffer">,
 ): { text: string; color: string } | null {
-  if (item.isSellerPick) return { text: "پیشنهاد فروشنده", color: "text-[var(--color-primary)]" };
   if (item.amazingOffer) return { text: "پیشنهاد شگفت‌انگیز", color: "text-[var(--sf-cherry)]" };
+  if (item.isSellerPick) return { text: "پیشنهاد فروشنده", color: "text-[var(--color-primary)]" };
   return null;
 }
 
