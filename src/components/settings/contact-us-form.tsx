@@ -17,7 +17,7 @@ interface ContactUsData {
   workingHours: string;
   latitude: number | null;
   longitude: number | null;
-  supportAdminLink: string;
+  supportSmsNumber: string;
   telegramLink: string;
   whatsappLink: string;
   rubikaLink: string;
@@ -202,22 +202,26 @@ export function ContactUsForm() {
 
       <Card>
         <CardHeader
-          title="لینک‌های پشتیبانی"
-          description="برای استفاده در دکمه‌های تماس سریع Storefront (مثلاً چت با ادمین یا آیکون‌های پیام‌رسان در فوتر/صفحه تماس با ما)"
+          title="راه‌های پشتیبانی"
+          description="در پاپ‌آپ «ارتباط با پشتیبانی» و صفحه «تماس با ما» دیده می‌شوند. هر کدام خالی باشد، نمایش داده نمی‌شود."
         />
         <CardContent className="flex flex-col gap-4">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-foreground/80">
-              لینک ادمین پشتیبانی
+              شماره پیامک پشتیبانی
             </label>
             <Input
               dir="ltr"
-              value={data.supportAdminLink}
-              onChange={(e) => setData({ ...data, supportAdminLink: e.target.value })}
-              placeholder="https://t.me/username"
+              value={data.supportSmsNumber}
+              onChange={(e) => setData({ ...data, supportSmsNumber: e.target.value })}
+              inputMode="tel"
+              placeholder="09xxxxxxxxx"
             />
-            {fieldErrors.supportAdminLink ? (
-              <p className="mt-1 text-xs text-danger">{fieldErrors.supportAdminLink[0]}</p>
+            <p className="mt-1 text-xs text-muted">
+              مشتری با زدن «پشتیبانی پیامکی» به برنامه پیامک گوشی می‌رود و این شماره آماده است.
+            </p>
+            {fieldErrors.supportSmsNumber ? (
+              <p className="mt-1 text-xs text-danger">{fieldErrors.supportSmsNumber[0]}</p>
             ) : null}
           </div>
 

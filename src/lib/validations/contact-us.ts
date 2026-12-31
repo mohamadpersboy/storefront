@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { digitsOnly } from "@/lib/utils/format";
 
 export const updateContactUsSchema = z.object({
   phone: z.string().trim().max(20).optional().default(""),
@@ -8,8 +9,10 @@ export const updateContactUsSchema = z.object({
   workingHours: z.string().trim().max(300).optional().default(""),
   latitude: z.number().min(-90).max(90).nullable().optional().default(null),
   longitude: z.number().min(-180).max(180).nullable().optional().default(null),
-  supportAdminLink: z
-    .union([z.string().trim().url("آدرس معتبر نیست"), z.literal("")])
+  supportSmsNumber: z
+    .string()
+    .transform(digitsOnly)
+    .refine((value) => value === "" || /^\d{4,15}$/.test(value), "شماره پیامک باید ۴ تا ۱۵ رقم باشد")
     .optional()
     .default(""),
   telegramLink: z

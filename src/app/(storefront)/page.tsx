@@ -184,7 +184,7 @@ async function getAboutUsContent(): Promise<{ title: string; content: string }> 
 async function getSupportContactSafe(): Promise<SupportContactData> {
   const empty: SupportContactData = {
     phone: "",
-    supportAdminLink: "",
+    supportSmsNumber: "",
     telegramLink: "",
     whatsappLink: "",
     rubikaLink: "",
@@ -195,7 +195,7 @@ async function getSupportContactSafe(): Promise<SupportContactData> {
     const contact = await getContactUs();
     return {
       phone: contact.phone,
-      supportAdminLink: contact.supportAdminLink,
+      supportSmsNumber: contact.supportSmsNumber ?? "",
       telegramLink: contact.telegramLink,
       whatsappLink: contact.whatsappLink,
       rubikaLink: contact.rubikaLink,

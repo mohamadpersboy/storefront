@@ -15,7 +15,7 @@ function serialize(doc: Awaited<ReturnType<typeof getContactUs>>) {
     workingHours: doc.workingHours,
     latitude: doc.latitude,
     longitude: doc.longitude,
-    supportAdminLink: doc.supportAdminLink,
+    supportSmsNumber: doc.supportSmsNumber ?? "",
     telegramLink: doc.telegramLink,
     whatsappLink: doc.whatsappLink,
     rubikaLink: doc.rubikaLink,

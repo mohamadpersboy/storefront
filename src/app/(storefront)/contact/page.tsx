@@ -37,7 +37,7 @@ type ContactUsData = {
   workingHours: string;
   latitude: number | null;
   longitude: number | null;
-  supportAdminLink: string;
+  supportSmsNumber: string;
   telegramLink: string;
   whatsappLink: string;
   rubikaLink: string;
@@ -53,7 +53,7 @@ const EMPTY_CONTACT: ContactUsData = {
   workingHours: "",
   latitude: null,
   longitude: null,
-  supportAdminLink: "",
+  supportSmsNumber: "",
   telegramLink: "",
   whatsappLink: "",
   rubikaLink: "",
@@ -97,7 +97,7 @@ async function getContactUsSafe(): Promise<ContactUsData> {
       workingHours: doc.workingHours,
       latitude: doc.latitude,
       longitude: doc.longitude,
-      supportAdminLink: doc.supportAdminLink,
+      supportSmsNumber: doc.supportSmsNumber ?? "",
       telegramLink: doc.telegramLink.trim() || social.telegram || "",
       whatsappLink: doc.whatsappLink.trim() || social.whatsapp || "",
       rubikaLink: doc.rubikaLink.trim() || social.rubika || "",
@@ -123,11 +123,11 @@ type Channel = {
   glow: string;
 };
 
-const CHANNEL_ORDER = ["admin", "instagram", "telegram", "whatsapp", "rubika", "eitaa"] as const;
+const CHANNEL_ORDER = ["sms", "instagram", "telegram", "whatsapp", "rubika", "eitaa"] as const;
 
 const CHANNEL_STYLE: Record<string, { label?: string; tile: string; glow: string }> = {
-  admin: {
-    label: "پشتیبانی",
+  sms: {
+    label: "پیامک",
     tile: "linear-gradient(145deg, #022e5b, #031725)",
     glow: "rgba(2, 46, 91, 0.45)",
   },
@@ -148,8 +148,8 @@ const CHANNEL_STYLE: Record<string, { label?: string; tile: string; glow: string
     glow: "rgba(121, 67, 135, 0.5)",
   },
   eitaa: {
-    tile: "linear-gradient(145deg, #3d9af0, #1769c2)",
-    glow: "rgba(30, 136, 229, 0.5)",
+    tile: "linear-gradient(145deg, #f7a35c, #e06c10)",
+    glow: "rgba(242, 128, 34, 0.5)",
   },
 };
 

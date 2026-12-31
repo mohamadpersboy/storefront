@@ -1,10 +1,10 @@
 import type { ComponentType } from "react";
-import { Headphones, Phone } from "lucide-react";
+import { MessageSquareText, Phone } from "lucide-react";
 import { EitaaIcon, RubikaIcon, TelegramIcon, WhatsappIcon } from "@/components/storefront/social-icons";
 
 export interface SupportContactData {
   phone: string;
-  supportAdminLink: string;
+  supportSmsNumber: string;
   telegramLink: string;
   whatsappLink: string;
   rubikaLink: string;
@@ -21,16 +21,14 @@ export type SupportContactItem = {
   /**
    * رنگ اختصاصی هر پیام‌رسان («کد رنگ سازمانی خودشون» طبق درخواست
    * صریح کارفرما) — تلگرام/واتساپ رنگ رسمی برند خودشان هستند.
-   * روبیکا/ایتا چون هنوز رنگ رسمی تأییدشده‌ای در پروژه نداریم
-   * (نگاه کنید توضیح `RubikaIcon` در social-icons.tsx)، نزدیک‌ترین
-   * رنگ شناخته‌شدهٔ هرکدام تقریبی انتخاب شده — اگر بعداً رنگ رسمی
-   * از طرف کارفرما مشخص شد، فقط همین دو مقدار باید عوض شوند.
+   * رنگ ایتا از آیکون ارسالی کارفرما برداشته شده است (FIX-055).
+   * رنگ روبیکا تقریبی است.
    */
   color: string;
 };
 
 /**
- * فهرست راه‌های تماس سریع (تلفن + چت پشتیبانی + پیام‌رسان‌ها) را از
+ * فهرست راه‌های تماس سریع (تلفن + پیامک + پیام‌رسان‌ها) را از
  * روی «تنظیمات ← تماس با ما» می‌سازد. قبلاً این منطق فقط داخل
  * `support-popup.tsx` (Dropdown آیکون هدست در Top Bar) بود؛ چون صفحه
  * «تماس با ما» هم دقیقاً همین فهرست را (با همان آیکون/رنگ هر
@@ -52,15 +50,15 @@ export function buildSupportContactItems(data: SupportContactData): SupportConta
       color: "#16a34a",
     });
   }
-  if (data.supportAdminLink.trim()) {
+  if (data.supportSmsNumber.trim()) {
     items.push({
-      key: "admin",
-      title: "گفتگو با پشتیبانی",
-      description: "چت مستقیم با ادمین فروشگاه",
-      href: data.supportAdminLink.trim(),
-      external: true,
-      icon: Headphones,
-      color: "var(--color-primary)",
+      key: "sms",
+      title: "پشتیبانی پیامکی",
+      description: "ارسال پیامک",
+      href: `sms:${data.supportSmsNumber.trim()}`,
+      external: false,
+      icon: MessageSquareText,
+      color: "#4f46e5",
     });
   }
   if (data.telegramLink.trim()) {
@@ -104,7 +102,7 @@ export function buildSupportContactItems(data: SupportContactData): SupportConta
       href: data.eitaaLink.trim(),
       external: true,
       icon: EitaaIcon,
-      color: "#1E88E5",
+      color: "#F28022",
     });
   }
 

@@ -16,7 +16,7 @@ describe("updateContactUsSchema", () => {
       workingHours: "شنبه تا پنجشنبه، ۹ الی ۱۸",
       latitude: 35.7,
       longitude: 51.4,
-      supportAdminLink: "https://t.me/saghatchi_support",
+      supportSmsNumber: "09121234567",
       telegramLink: "https://t.me/saghatchi",
       whatsappLink: "https://wa.me/989121234567",
       rubikaLink: "https://rubika.ir/saghatchi",
@@ -27,7 +27,7 @@ describe("updateContactUsSchema", () => {
 
   it("accepts empty strings for all messenger links", () => {
     const result = updateContactUsSchema.safeParse({
-      supportAdminLink: "",
+      supportSmsNumber: "",
       telegramLink: "",
       whatsappLink: "",
       rubikaLink: "",
@@ -36,9 +36,10 @@ describe("updateContactUsSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejects an invalid support admin link", () => {
-    const result = updateContactUsSchema.safeParse({ supportAdminLink: "not-a-url" });
-    expect(result.success).toBe(false);
+  it("normalizes the support SMS number and rejects a wrong one (FIX-055)", () => {
+    expect(updateContactUsSchema.parse({ supportSmsNumber: "۰۹۱۲ ۱۲۳-۴۵۶۷" }).supportSmsNumber).toBe("09121234567");
+    expect(updateContactUsSchema.safeParse({ supportSmsNumber: "12" }).success).toBe(false);
+    expect(updateContactUsSchema.safeParse({ supportSmsNumber: "1".repeat(16) }).success).toBe(false);
   });
 
   it("rejects an invalid email", () => {
