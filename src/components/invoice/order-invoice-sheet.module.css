@@ -1,0 +1,421 @@
+/* اندازه‌ها با mm و pt هستند چون مقصد این برگه کاغذ A5 (148×210) است. */
+.sheet {
+  --ink: #14142b;
+  --soft-ink: #62627a;
+  --line: #e2e2ee;
+  --brand: var(--color-primary);
+  --brand-soft: #f5f5fe;
+  position: relative;
+  width: 148mm;
+  min-height: 210mm;
+  margin: 6mm auto;
+  overflow: hidden;
+  background: #fff;
+  color: var(--ink);
+  font-size: 8pt;
+  line-height: 1.75;
+  box-shadow: 0 10px 40px rgb(20 20 43 / 0.14);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.watermark {
+  position: absolute;
+  top: 105mm;
+  left: 50%;
+  width: 118mm;
+  height: 118mm;
+  color: var(--brand);
+  opacity: 0.055;
+  transform: translate(-50%, -50%);
+}
+
+.frame {
+  position: relative;
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.border {
+  height: 6.35mm;
+  margin-bottom: 6mm;
+  color: var(--brand);
+}
+
+.footerSpace {
+  height: 18mm;
+}
+
+.body {
+  padding: 0 9mm;
+  vertical-align: top;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 4.5mm;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+}
+
+.brand img {
+  width: 13.5mm;
+  height: 13.5mm;
+}
+
+.brandName {
+  color: var(--brand);
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.slogan {
+  color: var(--soft-ink);
+  font-size: 7.5pt;
+}
+
+.heading {
+  text-align: left;
+}
+
+.heading h1 {
+  font-size: 15pt;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.heading p {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.2mm;
+  color: var(--soft-ink);
+}
+
+.heading b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.heading i {
+  width: 1.1mm;
+  height: 1.1mm;
+  margin: 0 1.2mm;
+  background: var(--brand);
+  transform: rotate(45deg);
+}
+
+.parties {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  border: 0.3mm solid var(--line);
+  border-radius: 2.5mm;
+  break-inside: avoid;
+}
+
+.parties > div {
+  padding: 2.8mm 3.5mm 3mm;
+}
+
+.parties > div + div {
+  border-right: 0.3mm solid var(--line);
+}
+
+.parties h2 {
+  display: flex;
+  align-items: center;
+  gap: 1.5mm;
+  margin-bottom: 1mm;
+  color: var(--brand);
+  font-size: 8.5pt;
+  font-weight: 700;
+}
+
+.parties h2::before {
+  width: 1.6mm;
+  height: 1.6mm;
+  background: var(--brand);
+  content: "";
+  transform: rotate(45deg);
+}
+
+.field {
+  display: grid;
+  grid-template-columns: 13mm 1fr;
+  font-size: 7.5pt;
+}
+
+.field span {
+  color: var(--soft-ink);
+}
+
+.field b {
+  min-width: 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.items {
+  width: 100%;
+  margin-top: 4.5mm;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.items th {
+  padding: 1.6mm 2mm;
+  background: var(--brand);
+  color: #fff;
+  font-size: 7.5pt;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* درز مویی بین خانه‌های سرستون در بعضی بزرگ‌نمایی‌ها پیدا نباشد. */
+.items th:not(:first-child) {
+  box-shadow: 0.3mm 0 0 var(--brand);
+}
+
+.items th small {
+  font-size: 6pt;
+  font-weight: 400;
+}
+
+.items th:first-child {
+  width: 8mm;
+  border-radius: 0 2mm 2mm 0;
+}
+
+.items th:last-child {
+  border-radius: 2mm 0 0 2mm;
+}
+
+.items th:nth-child(2) {
+  text-align: right;
+}
+
+.items tbody tr {
+  break-inside: avoid;
+}
+
+.items td {
+  padding: 2mm;
+  border-bottom: 0.25mm solid var(--line);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.items td:first-child {
+  color: var(--soft-ink);
+}
+
+.items td:nth-child(2) {
+  text-align: right;
+  white-space: normal;
+}
+
+.items td:nth-child(2) b {
+  display: block;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.items td:nth-child(2) span {
+  color: var(--soft-ink);
+  font-size: 7pt;
+}
+
+.items td:last-child {
+  font-weight: 700;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: 1fr 66mm;
+  gap: 3.5mm 5mm;
+  align-items: start;
+  margin-top: 4.5mm;
+  break-inside: avoid;
+}
+
+.payment {
+  display: flex;
+  flex-direction: column;
+  gap: 1mm;
+}
+
+.stamp {
+  width: fit-content;
+  margin: 1mm 2mm 2.5mm;
+  padding: 1mm 5mm;
+  border: 0.55mm solid currentColor;
+  border-radius: 2mm;
+  outline: 0.25mm solid currentColor;
+  outline-offset: 0.7mm;
+  font-size: 11pt;
+  font-weight: 700;
+  transform: rotate(-4deg);
+}
+
+.good {
+  color: #15803d;
+}
+
+.warn {
+  color: #b45309;
+}
+
+.bad {
+  color: #dc2626;
+}
+
+.note {
+  color: var(--soft-ink);
+  font-size: 7.5pt;
+}
+
+.paymentRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  font-size: 7.5pt;
+}
+
+.paymentRow small {
+  display: block;
+  color: var(--soft-ink);
+  font-size: 6.5pt;
+  line-height: 1.4;
+}
+
+.paymentRow b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.due {
+  color: #b45309;
+}
+
+.totals {
+  overflow: hidden;
+  border: 0.3mm solid var(--line);
+  border-radius: 2.5mm;
+  background: #fff;
+}
+
+.totals p {
+  display: flex;
+  justify-content: space-between;
+  gap: 3mm;
+  padding: 1.4mm 3.5mm;
+}
+
+.totals span {
+  color: var(--soft-ink);
+}
+
+.totals b {
+  font-weight: 600;
+  text-align: left;
+}
+
+.totals .saving b {
+  color: #15803d;
+}
+
+.totals .grand {
+  align-items: center;
+  margin-top: 1mm;
+  padding: 2mm 3.5mm;
+  background: var(--brand);
+}
+
+.totals .grand span,
+.totals .grand b {
+  color: #fff;
+}
+
+.totals .grand b {
+  font-size: 11.5pt;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.words {
+  grid-column: 1 / -1;
+  padding: 1.6mm 3.5mm;
+  border-radius: 2mm;
+  background: var(--brand-soft);
+  font-weight: 600;
+}
+
+.words span {
+  color: var(--soft-ink);
+  font-weight: 400;
+}
+
+.signatures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10mm;
+  margin-top: 5mm;
+  break-inside: avoid;
+}
+
+.signatures p {
+  height: 17mm;
+  border-bottom: 0.25mm dashed #b9b9cc;
+  color: var(--soft-ink);
+  text-align: center;
+}
+
+.footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+}
+
+.footer p {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 9mm 2mm;
+  color: var(--soft-ink);
+  font-size: 7.5pt;
+}
+
+.footer b {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.footer div {
+  height: 6.35mm;
+  color: var(--brand);
+}
+
+@media print {
+  .sheet {
+    width: 100%;
+    min-height: 0;
+    margin: 0;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  /* عنصر fixed در چاپ روی همه صفحه‌ها تکرار می‌شود. */
+  .watermark,
+  .footer {
+    position: fixed;
+  }
+}

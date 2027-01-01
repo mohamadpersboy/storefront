@@ -1,6 +1,6 @@
 import { formatShipping } from "@/lib/shipping/quote";
 import { redirect, notFound } from "next/navigation";
-import { Calendar, CreditCard, MapPin } from "lucide-react";
+import { Calendar, CreditCard, MapPin, Printer } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth/current-user";
 import { connectToDatabase } from "@/lib/db/connect";
 import { getOrderDetailForCustomer, formatOrderDiscountLabel } from "@/lib/storefront/get-order-detail";
@@ -82,7 +82,17 @@ export default async function OrderDetailPage({ params }: OrderDetailPageProps) 
         <OrderStatusBanner status={order.status} note={latestNote} refundedAmount={order.refundedAmount} />
 
         <div className="rounded-[var(--radius-lg)] border border-black/5 bg-white p-5">
-          <p className="mb-4 text-sm font-bold text-[var(--sf-ink)]">اطلاعات سفارش</p>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-[var(--sf-ink)]">اطلاعات سفارش</p>
+            {/* بارگذاری کامل، نه Link: صفحه فاکتور عرض ثابت خودش را دارد (FIX-060). */}
+            <a
+              href={`/orders/${order.id}/invoice`}
+              className="flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--color-primary)] px-3.5 text-xs font-bold text-[var(--color-primary)] active:bg-[var(--color-primary-soft)]"
+            >
+              <Printer className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              فاکتور چاپی
+            </a>
+          </div>
 
           <div className="grid grid-cols-2 gap-3">
             <InfoStat icon={Calendar} label="تاریخ ثبت" value={formatJalali(order.createdAt)} />

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Printer } from "lucide-react";
 import { OrderDetailCard } from "@/components/orders/order-detail-card";
 import { connectToDatabase } from "@/lib/db/connect";
 import { computeOrderBalance } from "@/lib/payments/order-balance";
@@ -37,13 +37,23 @@ export default async function OrderDetailPage({
 
   return (
     <div className="flex flex-col gap-4">
-      <Link
-        href="/dashboard/orders"
-        className="flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground"
-      >
-        <ChevronRight className="size-4" />
-        بازگشت به لیست سفارش‌ها
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link
+          href="/dashboard/orders"
+          className="flex w-fit items-center gap-1 text-sm text-muted hover:text-foreground"
+        >
+          <ChevronRight className="size-4" />
+          بازگشت به لیست سفارش‌ها
+        </Link>
+        {/* بارگذاری کامل، نه Link: صفحه فاکتور عرض ثابت خودش را دارد (FIX-060). */}
+        <a
+          href={`/dashboard/orders/${id}/invoice`}
+          className="inline-flex h-9 shrink-0 items-center gap-2 rounded-[var(--radius-md)] border border-border bg-white px-3 text-sm font-medium text-foreground hover:bg-surface-subtle"
+        >
+          <Printer className="size-4" aria-hidden="true" />
+          فاکتور چاپی
+        </a>
+      </div>
       <OrderDetailCard
         order={{
           id: String(order._id),
