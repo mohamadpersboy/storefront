@@ -2,7 +2,7 @@ import { Headphones, ShieldCheck, Truck, Wallet } from "lucide-react";
 
 // ترتیب آرایه = ترتیب دیداری راست‌به‌چپ (چون Container راست‌به‌چپ
 // است، اولین آیتم سمت راست می‌نشیند) — دقیقاً طبق دستور صریح
-// کارفرما: ارسال سراسری → پرداخت در محل → ضمانت اصل بودن → پشتیبانی.
+// کارفرما: ارسال سراسری → پرداخت آنلاین → ضمانت اصل بودن → پشتیبانی.
 const FEATURES = [
   {
     icon: Truck,
@@ -11,7 +11,7 @@ const FEATURES = [
     // آیکون کامیون طبق درخواست کارفرما افقی Flip شده تا سمتش به چپ باشد.
     iconClassName: "-scale-x-100",
   },
-  { icon: Wallet, title: "پرداخت در محل", subtitle: "نقدی یا کارت" },
+  { icon: Wallet, title: "پرداخت آنلاین", subtitle: "درگاه امن" },
   { icon: ShieldCheck, title: "ضمانت اصل بودن", subtitle: "فرش ۱۰۰٪ اصل" },
   { icon: Headphones, title: "پشتیبانی", subtitle: "پاسخگوی شما" },
 ];
