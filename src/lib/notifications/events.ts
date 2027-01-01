@@ -69,6 +69,7 @@ export async function notifyOrderStatusChanged(p: {
     meta: { kind: "order", orderNumber: p.orderNumber, status: p.status },
     // وضعیت‌های سفارش فقط رو به جلو می‌روند؛ (سفارش، وضعیت) یکتاست.
     dedupeKey: dedupeKeys.orderStatus(orderId, p.status),
+    push: true,
   });
 }
 
@@ -296,6 +297,7 @@ export async function notifyBackInStock(
               userId,
               dateKey,
             ),
+        push: true,
       }),
     ),
   );

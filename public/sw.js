@@ -15,6 +15,9 @@
  *   می‌رود (Network-Only) — یعنی هیچ داده‌ای Cache/Stale نشان داده
  *   نمی‌شود. اگر در آینده نیاز به یک صفحه واقعی Offline Fallback
  *   بود، باید آگاهانه و با تأیید کارفرما اضافه شود.
+ *
+ * پوش نوتیفیکیشن (FIX-061): متن آماده از سرور می‌آید
+ * (`src/lib/notifications/push.ts`) و این‌جا فقط نشان داده می‌شود.
  */
 
 const STATIC_CACHE = "sf-static-v3";
@@ -73,6 +76,43 @@ self.addEventListener("fetch", (event) => {
         cache.put(request, response.clone());
       }
       return response;
+    }),
+  );
+});
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    // متن خراب: همان پیام کلی پایین نشان داده می‌شود.
+  }
+  // مرورگر اجازه پوش بی‌صدا نمی‌دهد، پس همیشه چیزی نشان داده می‌شود.
+  event.waitUntil(
+    self.registration.showNotification(data.title || "فرش سقطچی", {
+      body: data.body || "",
+      icon: "/icons/icon-192.png?v=3",
+      dir: "rtl",
+      lang: "fa",
+      tag: data.tag,
+      renotify: Boolean(data.tag),
+      data: { url: data.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || "/notifications", self.location.origin);
+  // فقط صفحه‌های خود سایت باز می‌شوند.
+  const url =
+    target.origin === self.location.origin
+      ? target.href
+      : new URL("/notifications", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((client) => client.url === url);
+      return open ? open.focus() : self.clients.openWindow(url);
     }),
   );
 });

@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const create = vi.fn();
 const insertMany = vi.fn();
+const sendPush = vi.hoisted(() => vi.fn());
+vi.mock("./push", () => ({ sendPushMessages: sendPush }));
 vi.mock("@/models/Notification", () => ({
   Notification: { create: (...a: unknown[]) => create(...a), insertMany: (...a: unknown[]) => insertMany(...a) },
 }));
@@ -16,6 +18,7 @@ import {
 beforeEach(() => {
   create.mockReset();
   insertMany.mockReset();
+  sendPush.mockReset();
 });
 
 describe("buildNotificationDoc", () => {
@@ -135,5 +138,41 @@ describe("createNotifications (bulk)", () => {
   it("rethrows when a non-duplicate write error is present", async () => {
     insertMany.mockRejectedValue({ writeErrors: [{ code: 11000 }, { code: 121 }] });
     await expect(createNotifications(inputs)).rejects.toBeTruthy();
+  });
+});
+
+describe("push beside the in-site notification", () => {
+  const input = {
+    audience: "user" as const,
+    userId: "u1",
+    type: "order" as const,
+    title: "t",
+    content: "c",
+    link: "/orders/1",
+    ref: { kind: "order" as const, id: "1" },
+    push: true,
+  };
+
+  it("pushes a newly created notification", async () => {
+    create.mockResolvedValue({ _id: "abc" });
+    await createNotification(input);
+    expect(sendPush).toHaveBeenCalledWith([
+      { userId: "u1", title: "t", body: "c", url: "/orders/1", tag: "order-1" },
+    ]);
+  });
+
+  it("does not push a duplicate, or a type that did not ask for it", async () => {
+    create.mockRejectedValue({ code: 11000 });
+    await createNotification(input);
+    create.mockResolvedValue({ _id: "abc" });
+    await createNotification({ ...input, push: undefined });
+    expect(sendPush).not.toHaveBeenCalled();
+  });
+
+  it("in a batch, pushes only the rows that were inserted", async () => {
+    insertMany.mockRejectedValue({ writeErrors: [{ code: 11000, index: 0 }] });
+    await createNotifications([input, { ...input, userId: "u2" }]);
+    expect(sendPush).toHaveBeenCalledTimes(1);
+    expect(sendPush.mock.calls[0]![0].map((m: { userId: string }) => m.userId)).toEqual(["u2"]);
   });
 });

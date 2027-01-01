@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogOut } from "lucide-react";
+import { disablePushBeforeLogout } from "@/lib/pwa/push-client";
 
 /**
  * دکمه خروج از حساب — عیناً هم‌الگو با `handleLogout` موجود در
@@ -16,6 +17,7 @@ export function AccountLogoutButton() {
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      await disablePushBeforeLogout();
       await fetch("/api/v1/auth/logout", { method: "POST" });
     } finally {
       router.push("/login");

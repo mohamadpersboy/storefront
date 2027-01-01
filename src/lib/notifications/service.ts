@@ -1,6 +1,7 @@
 import type { Types } from "mongoose";
 import { Notification, type INotification } from "@/models/Notification";
 import { sanitizeNotificationHtml } from "./sanitize";
+import { sendPushMessages } from "./push";
 import { isSafeNotificationImageUrl, isSafeNotificationLink } from "./links";
 import type {
   NotificationAudience,
@@ -36,6 +37,8 @@ export interface NewNotification {
   /** کلید یکتا برای اعلان خودکار؛ ساخت دوباره با همین کلید بی‌اثر است. */
   dedupeKey?: string;
   createdBy?: string | Types.ObjectId | null;
+  /** اعلان شخصی به دستگاه‌های کاربر هم پوش شود (`push.ts`). ذخیره نمی‌شود. */
+  push?: boolean;
 }
 
 export function buildNotificationDoc(input: NewNotification, now = new Date()) {
@@ -75,11 +78,32 @@ export function buildNotificationDoc(input: NewNotification, now = new Date()) {
 
 interface MongoErrorLike {
   code?: number;
-  writeErrors?: Array<{ code?: number; err?: { code?: number } }>;
+  writeErrors?: Array<{ code?: number; index?: number; err?: { code?: number; index?: number } }>;
 }
 
 export function isDuplicateKeyError(error: unknown): boolean {
   return (error as MongoErrorLike | null)?.code === 11000;
+}
+
+/**
+ * پوش در پس‌زمینه می‌رود تا ذخیره محصول یا تغییر وضعیت سفارش منتظر سرور گوگل و
+ * اپل نماند. `sendPushMessages` خطا پرتاب نمی‌کند.
+ */
+function pushCreated(inputs: NewNotification[]): void {
+  const messages = inputs.flatMap((input) =>
+    input.push && input.audience === "user" && input.userId
+      ? [
+          {
+            userId: String(input.userId),
+            title: input.title.trim(),
+            body: input.content ?? "",
+            url: input.link && isSafeNotificationLink(input.link) ? input.link : "/notifications",
+            tag: input.ref ? `${input.ref.kind}-${input.ref.id}` : undefined,
+          },
+        ]
+      : [],
+  );
+  if (messages.length > 0) void sendPushMessages(messages);
 }
 
 /** یک اعلان می‌سازد؛ اگر `dedupeKey` تکراری باشد `created: false` (نه خطا). */
@@ -88,6 +112,7 @@ export async function createNotification(
 ): Promise<{ created: boolean; id: string | null }> {
   try {
     const doc = await Notification.create(buildNotificationDoc(input));
+    pushCreated([input]);
     return { created: true, id: String(doc._id) };
   } catch (error) {
     if (isDuplicateKeyError(error)) return { created: false, id: null };
@@ -103,6 +128,7 @@ export async function createNotifications(
   const docs = inputs.map((input) => buildNotificationDoc(input));
   try {
     const inserted = await Notification.insertMany(docs, { ordered: false });
+    pushCreated(inputs);
     return { created: inserted.length };
   } catch (error) {
     const writeErrors = (error as MongoErrorLike).writeErrors;
@@ -111,6 +137,8 @@ export async function createNotifications(
       writeErrors.length > 0 &&
       writeErrors.every((w) => (w.code ?? w.err?.code) === 11000)
     ) {
+      const duplicates = new Set(writeErrors.map((w) => w.index ?? w.err?.index));
+      pushCreated(inputs.filter((_, index) => !duplicates.has(index)));
       return { created: docs.length - writeErrors.length };
     }
     if (isDuplicateKeyError(error) && !writeErrors) return { created: 0 };

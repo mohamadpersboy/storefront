@@ -68,6 +68,9 @@ const envSchema = z.object({
   CRON_SECRET: z.preprocess(emptyToUndefined, z.string().min(16).optional()),
   // Separate secret for the internal cache warm-up endpoint.
   WARMUP_SECRET: z.preprocess(emptyToUndefined, z.string().min(32).optional()),
+  // کلیدهای امضای پوش نوتیفیکیشن. بدون هر دو، پوش خاموش و دکمه‌اش پنهان است.
+  VAPID_PUBLIC_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  VAPID_PRIVATE_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   NOTIFICATION_TIMEZONE: z.preprocess(emptyToUndefined, z.string().default("Asia/Tehran")),
   SPECIAL_OFFER_NOTIFICATION_HOUR: z.preprocess(
     emptyToUndefined,

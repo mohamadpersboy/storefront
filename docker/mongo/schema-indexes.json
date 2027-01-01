@@ -638,6 +638,27 @@
         }
       ]
     },
+    "pushsubscriptions": {
+      "model": "PushSubscription",
+      "autoIndex": null,
+      "indexes": [
+        {
+          "key": {
+            "endpoint": 1
+          },
+          "options": {
+            "unique": true
+          }
+        },
+        {
+          "key": {
+            "user": 1,
+            "updatedAt": -1
+          },
+          "options": {}
+        }
+      ]
+    },
     "referralpayouts": {
       "model": "ReferralPayout",
       "autoIndex": null,

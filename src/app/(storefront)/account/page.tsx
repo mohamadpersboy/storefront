@@ -24,6 +24,7 @@ import { formatTomanGlyph } from "@/lib/utils/format";
 import { PageHeader } from "@/components/storefront/page-header";
 import { AccountNavRow } from "@/components/storefront/account-nav-row";
 import { ReferralAccountBanner } from "@/components/storefront/referral-account-banner";
+import { PushToggle } from "@/components/storefront/push-toggle";
 import { AccountLogoutButton } from "@/components/storefront/account-logout-button";
 
 /**
@@ -203,6 +204,8 @@ export default async function AccountPage() {
             />
           </div>
         </section>
+
+        <PushToggle />
 
         <AccountLogoutButton />
       </div>

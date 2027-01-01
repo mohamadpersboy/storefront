@@ -11,6 +11,7 @@ import { chatDayKey, formatChatDayLabel } from "@/lib/notifications/chat-format"
 import { PAGE_SIZE, type NotificationDetailDTO } from "@/lib/notifications/constants";
 import { toPersianDigits } from "@/lib/utils/format";
 import { NotificationBubble } from "@/components/storefront/notification-bubble";
+import { PushToggle } from "@/components/storefront/push-toggle";
 
 /** مدت نمایش «دیده‌نشده» قبل از ثبت خوانده‌شدن (تا کاربر وضعیت را ببیند). */
 const MARK_READ_DELAY_MS = 1500;
@@ -173,6 +174,7 @@ export function NotificationsChat({
         </header>
 
         <div className="flex flex-col gap-2 px-3 pb-6 pt-3">
+          {canMarkRead ? <PushToggle onlyWhenOff /> : null}
           {hasMore ? (
             <div className="flex flex-col items-center gap-1 pb-1">
               <button

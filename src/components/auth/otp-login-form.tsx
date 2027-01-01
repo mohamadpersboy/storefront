@@ -13,6 +13,7 @@ import {
   readPendingReferralCode,
   savePendingReferralCode,
 } from "@/lib/referrals/pending-code";
+import { claimPushAfterLogin } from "@/lib/pwa/push-client";
 import { mergeGuestFavorites } from "@/lib/storefront/guest-favorites";
 import { toPersianDigits } from "@/lib/utils/format";
 import { OTP_CODE_REGEX, OTP_LENGTH } from "@/lib/auth/otp-constants";
@@ -117,6 +118,7 @@ export function OtpLoginForm() {
 
       clearPendingReferralCode();
       await mergeGuestFavorites();
+      await claimPushAfterLogin();
       if (body.data.welcome) {
         setWelcome({ info: body.data.welcome, code: referralCode });
         setStep("welcome");

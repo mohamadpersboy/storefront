@@ -12,6 +12,7 @@ import {
   isNavItemActive,
   type DashboardNavItem,
 } from "@/lib/constants/dashboard-nav";
+import { disablePushBeforeLogout } from "@/lib/pwa/push-client";
 import { cn } from "@/lib/utils/cn";
 import type { Role } from "@/lib/constants/rbac";
 import { ROLE_LABELS as roleLabels } from "@/lib/constants/role-labels";
@@ -251,6 +252,7 @@ export function DashboardShell({
   async function handleLogout() {
     setLoggingOut(true);
     try {
+      await disablePushBeforeLogout();
       await fetch("/api/v1/auth/logout", { method: "POST" });
     } finally {
       router.push("/login");
