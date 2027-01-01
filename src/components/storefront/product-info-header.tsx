@@ -29,6 +29,9 @@ type ProductInfoHeaderProps = {
  *
  * **برند:** یک Chip جدا (Outline لاجوردی تم + پس‌زمینهٔ کم‌رنگ `--color-primary-soft`؛ بازخورد کاربر)، با عنوان «برند: نام‌برند» — فقط اگر محصول
  * برند داشته باشد (`Product.brand`)، وگرنه چیزی رندر نمی‌شود.
+ *
+ * ردیف Chipها همیشه یک خط است؛ اگر جا نشود تا لبهٔ صفحه ادامه پیدا
+ * می‌کند و با کشیدن افقی، بدون نوار اسکرول، دیده می‌شود (FIX-058).
  */
 export function ProductInfoHeader({ title, categories, brandName }: ProductInfoHeaderProps) {
   const hasChips = categories.length > 0 || brandName;
@@ -36,18 +39,18 @@ export function ProductInfoHeader({ title, categories, brandName }: ProductInfoH
   return (
     <section className="px-4 pt-4 tab:mx-auto tab:max-w-md tab:px-6">
       {hasChips && (
-        <div className="mb-2 flex flex-wrap items-center gap-2">
+        <div className="-mx-4 mb-2 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] tab:-mx-6 tab:px-6 [&::-webkit-scrollbar]:hidden">
           {categories.map((category) => (
             <Link
               key={category.slug}
               href={`/categories/${category.slug}`}
-              className="inline-block rounded-full border border-transparent bg-gray-200 px-2.5 py-1 text-[11px] font-medium text-gray-600 active:bg-gray-300"
+              className="shrink-0 whitespace-nowrap rounded-full border border-transparent bg-gray-200 px-2.5 py-1 text-[11px] font-medium text-gray-600 active:bg-gray-300"
             >
               {category.name}
             </Link>
           ))}
           {brandName && (
-            <span className="inline-block rounded-full border border-[var(--color-primary)] bg-[var(--color-primary-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-primary)]">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-[var(--color-primary)] bg-[var(--color-primary-soft)] px-2.5 py-1 text-[11px] font-medium text-[var(--color-primary)]">
               برند: {brandName}
             </span>
           )}
