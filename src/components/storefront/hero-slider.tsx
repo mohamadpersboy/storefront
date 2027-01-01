@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import Link from "next/link";
 import { MeshImage } from "@/components/storefront/mesh-image";
 import {
@@ -10,6 +10,7 @@ import {
   type Transition,
   type Variants,
 } from "framer-motion";
+import { resolveSwipeDirection, type SlideDirection } from "@/lib/storefront/hero-swipe";
 
 export type HeroBannerSlide = {
   id: string;
@@ -22,8 +23,8 @@ export type HeroBannerSlide = {
 };
 
 const AUTOPLAY_INTERVAL_MS = 5000;
-const SWIPE_OFFSET_PX = 40;
-const SWIPE_VELOCITY = 300;
+/** جابه‌جایی بیشتر از این، کلیک روی اسلاید حساب نمی‌شود. */
+const CLICK_TOLERANCE_PX = 6;
 
 const MotionLink = motion.create(Link);
 
@@ -51,7 +52,7 @@ type SlideState = "active" | "upcoming" | "exiting" | "hidden";
  */
 const slideVariants: Variants = {
   active: { x: 0, y: 0, scale: 1, rotate: 0, opacity: 1, filter: "blur(0px)" },
-  exiting: (direction: 1 | -1) => ({
+  exiting: (direction: SlideDirection) => ({
     x: -direction * EXIT_TRANSLATE_X_PX,
     y: 0,
     scale: 1,
@@ -103,9 +104,9 @@ const captionItemVariants: Variants = {
  * وضعیت هر اسلاید (`active`/`exiting`/`upcoming`/`hidden`) از
  * `index` و `exitingIndex` محاسبه و به `animate` داده می‌شود.
  *
- * Swipe با `onPan*` فقط ژست را تشخیص می‌دهد (چیزی جابه‌جا نمی‌شود؛
- * `touch-pan-y` اسکرول عمودی صفحه را آزاد می‌گذارد)؛ کلیک بعد از
- * Swipe لغو می‌شود. Autoplay هر ۵ ثانیه، با هر تغییر ریست و در حین
+ * Swipe افقی و عمودی فقط ژست را تشخیص می‌دهد (چیزی جابه‌جا نمی‌شود؛
+ * `touch-pan-y` اسکرول عمودی صفحه را آزاد می‌گذارد). قانون جهت در
+ * `resolveSwipeDirection` است. کلیک بعد از Swipe لغو می‌شود. Autoplay هر ۵ ثانیه، با هر تغییر ریست و در حین
  * ژست متوقف می‌شود. `initial={false}`: Render سرور همان حالت نهایی
  * است. `prefers-reduced-motion` رعایت می‌شود.
  *
@@ -115,9 +116,11 @@ const captionItemVariants: Variants = {
 export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
   const [index, setIndex] = useState(0);
   const [exitingIndex, setExitingIndex] = useState<number | null>(null);
-  const [direction, setDirection] = useState<1 | -1>(1);
+  const [direction, setDirection] = useState<SlideDirection>(1);
   const [isPanning, setIsPanning] = useState(false);
   const didPanRef = useRef(false);
+  const panStartedAtRef = useRef(0);
+  const touchStartRef = useRef<{ x: number; y: number; at: number } | null>(null);
   const reduceMotion = useReducedMotion();
 
   const length = banners.length;
@@ -134,30 +137,69 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
 
   if (length === 0) return null;
 
-  function goTo(rawIndex: number) {
+  // جهت را صدازننده می‌دهد، نه فاصلهٔ دو اندیس: با دو اسلاید، «بعدی» و
+  // «قبلی» یک اسلاید‌اند و جهت از روی اندیس معلوم نمی‌شود (FIX-057).
+  function goTo(rawIndex: number, nextDirection: SlideDirection) {
     const nextIndex = ((rawIndex % length) + length) % length;
     if (nextIndex === index) return;
-    setDirection((nextIndex - index + length) % length === 1 ? 1 : -1);
+    setDirection(nextDirection);
     setExitingIndex(index);
     setIndex(nextIndex);
   }
 
-  function handlePanStart() {
+  function finishSwipe(dx: number, dy: number, durationMs: number) {
+    const swipe = resolveSwipeDirection(dx, dy, durationMs);
+    if (swipe) goTo(index + swipe, swipe);
+  }
+
+  // لمس: رویداد touch، چون با شروع اسکرول عمودی مرورگر ژست pointer را
+  // لغو می‌کند ولی touchend همچنان می‌رسد.
+  function handleTouchStart(event: TouchEvent) {
     didPanRef.current = false;
+    if (event.touches.length !== 1) {
+      touchStartRef.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, at: event.timeStamp };
     setIsPanning(true);
   }
 
-  function handlePan(_: unknown, info: PanInfo) {
-    if (Math.abs(info.offset.x) > 6) didPanRef.current = true;
+  function handleTouchEnd(event: TouchEvent) {
+    setIsPanning(false);
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    didPanRef.current = Math.max(Math.abs(dx), Math.abs(dy)) > CLICK_TOLERANCE_PX;
+    finishSwipe(dx, dy, event.timeStamp - start.at);
   }
 
-  function handlePanEnd(_: unknown, info: PanInfo) {
+  function handleTouchCancel() {
+    touchStartRef.current = null;
     setIsPanning(false);
-    const far = Math.abs(info.offset.x) > SWIPE_OFFSET_PX;
-    const fast = Math.abs(info.velocity.x) > SWIPE_VELOCITY;
-    if (!far && !fast) return;
-    // کشیدن به راست = قبلی؛ کشیدن به چپ = بعدی.
-    goTo(info.offset.x > 0 ? index - 1 : index + 1);
+  }
+
+  // ماوس و قلم: ژست framer-motion. لمس بالا جدا رسیدگی می‌شود.
+  function handlePanStart(event: PointerEvent) {
+    if (event.pointerType === "touch") return;
+    panStartedAtRef.current = event.timeStamp;
+    setIsPanning(true);
+  }
+
+  function handlePan(event: PointerEvent, info: PanInfo) {
+    if (event.pointerType === "touch") return;
+    if (Math.max(Math.abs(info.offset.x), Math.abs(info.offset.y)) > CLICK_TOLERANCE_PX) {
+      didPanRef.current = true;
+    }
+  }
+
+  function handlePanEnd(event: PointerEvent, info: PanInfo) {
+    if (event.pointerType === "touch") return;
+    setIsPanning(false);
+    finishSwipe(info.offset.x, info.offset.y, event.timeStamp - panStartedAtRef.current);
   }
 
   function stateOf(slideIndex: number): SlideState {
@@ -179,6 +221,12 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
       <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl tab:aspect-[21/9]">
         <motion.div
           className="absolute inset-0 touch-pan-y"
+          onPointerDownCapture={() => {
+            didPanRef.current = false;
+          }}
+          onTouchStart={length > 1 ? handleTouchStart : undefined}
+          onTouchEnd={length > 1 ? handleTouchEnd : undefined}
+          onTouchCancel={length > 1 ? handleTouchCancel : undefined}
           onPanStart={length > 1 ? handlePanStart : undefined}
           onPan={length > 1 ? handlePan : undefined}
           onPanEnd={length > 1 ? handlePanEnd : undefined}
@@ -286,7 +334,7 @@ export function HeroSlider({ banners }: { banners: HeroBannerSlide[] }) {
                 type="button"
                 aria-label={`اسلاید ${slideIndex + 1}`}
                 aria-current={active}
-                onClick={() => goTo(slideIndex)}
+                onClick={() => goTo(slideIndex, slideIndex > index ? 1 : -1)}
                 className="relative h-1.5 rounded-full bg-gray-300"
                 initial={false}
                 animate={{ width: active ? 20 : 6 }}
